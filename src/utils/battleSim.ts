@@ -66,6 +66,7 @@ import {
   NationalPolicyId,
   PaladinSanctuaryState,
   PetSystemState,
+  UnifiedBonusSummary,
 } from '../types/game';
 import { computeActivePetBonuses } from '../data/petData';
 import {
@@ -100,7 +101,6 @@ import {
   evaluateLegionResonance,
   evaluateMasterTreasureLoadout,
   executeUnifiedBossMechanicTurn,
-  executeUnifiedComboSkill,
   getAoeDamageBalanceMultiplier,
   getBaekmaCounterBlockChance,
   getBingzhouCritMultiplier,
@@ -162,7 +162,6 @@ import {
   resolveHeroPortraitUrl,
   resolvePhysicalLinkAttackCandidates,
   resolveSimgongConsecutiveStrikes,
-  selectBestComboActionForUnit,
   syncPostHardCcImmunityOnStatusClear,
   tickUnitCcStateOnTurnEnd,
   unitHasArmor,
@@ -294,6 +293,7 @@ export interface SimPartyPreset {
     bossDmgPct?: number;
     expBonusPct?: number;
   };
+  unifiedCollectionBonuses?: UnifiedBonusSummary;
   activeTrainingSupplyId?: TrainingSupplyId | null;
   masterEmblems?: Record<string, MasterEmblemState>;
   specialTalismans?: Record<string, SpecialTalismanState>;
@@ -741,6 +741,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       rpgTraitLevels: preset.rpgTraitLevels,
       heroStatShopLevels: preset.heroStatShopLevels,
       familyUnionBonuses: preset.familyUnionBonuses,
+      unifiedCollectionBonuses: preset.unifiedCollectionBonuses,
       trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
       activeTrainingSupplyId: preset.activeTrainingSupplyId,
       masterEmblems: preset.masterEmblems,
@@ -2558,18 +2559,6 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
 
       const distAfterMove = manhattanDist(ally.x, ally.y, bestTarget.x, bestTarget.y);
-      const chosenCombo = selectBestComboActionForUnit({
-        caster: ally,
-        allUnits: units,
-        tiles,
-        bonds,
-        weather: currentWeather,
-        formationId,
-        formationLevels,
-        formationLevel: preset.formationLevel,
-        cols,
-        rows,
-      });
 
       const allySkills = allyAllSkillIds
         .map((sid) => SKILLS[sid] ?? HORSE_COMBAT_SKILLS[sid])
@@ -2586,21 +2575,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         });
 
       const newEffRange = getEffectiveAttackRange(ally, tiles[ally.y]?.[ally.x] ?? 'PLAIN');
-      if (chosenCombo) {
-        executeUnifiedComboSkill({
-          caster: ally,
-          partner: chosenCombo.partner,
-          combo: chosenCombo.combo,
-          tx: chosenCombo.tx,
-          ty: chosenCombo.ty,
-          allUnits: units,
-          tiles,
-          weather: currentWeather,
-          formationId,
-          formationDocLv: preset.formationLevel,
-          applyStatus,
-        });
-      } else if (allySkills.length > 0) {
+      if (allySkills.length > 0) {
         const chosen = [...allySkills].sort((a, b) => (b.powerRatio * 100 + b.aoeRadius * 20) - (a.powerRatio * 100 + a.aoeRadius * 20))[0];
         let castTx = bestTarget.x;
         let castTy = bestTarget.y;
@@ -2774,7 +2749,17 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         (!isRangedEnemy && curDist > enemyBaseEffRange && (offSkills.length === 0 || curDist > desiredRange))
       ) {
         const terrainCoverScore = (t: TerrainType) =>
-          t === 'FORTRESS' ? 24 : t === 'MOUNTAIN' ? 18 : t === 'FOREST' ? 14 : t === 'SCORCHED' ? -20 : 0;
+          t === 'FORTRESS'
+            ? 24
+            : t === 'MOUNTAIN'
+            ? 18
+            : t === 'FOREST'
+            ? 14
+            : t === 'SCORCHED'
+            ? enemy.hp / Math.max(1, enemy.stats.maxHp) < 0.5
+              ? -42
+              : -28
+            : 0;
         const scorePos = (px: number, py: number) => {
           const dToTarget = manhattanDist(px, py, bestAlly.x, bestAlly.y);
           const minThreat = Math.min(
@@ -2921,7 +2906,14 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       if (tile === 'FORTRESS') hp = Math.min(u.stats.maxHp, hp + Math.round(u.stats.maxHp * 0.06));
       else if (tile === 'SCORCHED') {
         const scorchScale = u.team === 'ALLY' ? (u.debuffMitigation?.scorchedDmgMult ?? 1) : 1;
-        hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.07 * scorchScale));
+        const wScale =
+          currentWeather === 'WIND'
+            ? 1.2
+            : currentWeather === 'RAIN' || currentWeather === 'SNOW'
+            ? 0.65
+            : 1.0;
+        const burnPct = Math.min(0.1, 0.06 * wScale * scorchScale);
+        hp = Math.max(0, hp - Math.round(u.stats.maxHp * burnPct));
       }
       if (u.statuses.some((s) => s.type === 'BURN')) {
         const burnMult = currentWeather === 'WIND' ? 1.25 : currentWeather === 'RAIN' ? 0.65 : currentWeather === 'SNOW' ? 0.8 : 1.0;
@@ -3001,10 +2993,11 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       }
       const passiveSpRegen = u.team === 'ALLY' ? getUnitPassiveSkillCombatEffects(u).spRegenPerTurn : 0;
       const debuffRallySpRegen = u.team === 'ALLY' ? (u.debuffMitigation?.moraleSpPerTurn ?? 0) : 0;
+      const unifiedColSpRegen = u.team === 'ALLY' ? (preset.unifiedCollectionBonuses?.spPerTurn ?? 0) : 0;
       return {
         ...u,
         hp,
-        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + artSp + sealSp + emblemSp + (u.team === 'ALLY' ? talismanSpRegen : 0) + horseSpRegen + weaponArmorSp + conduitRegen + passiveSpRegen + debuffRallySpRegen),
+        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + artSp + sealSp + emblemSp + (u.team === 'ALLY' ? talismanSpRegen : 0) + horseSpRegen + weaponArmorSp + conduitRegen + passiveSpRegen + debuffRallySpRegen + unifiedColSpRegen),
         movedDistThisTurn: 0,
         hasMoved: false,
         hasActed: false,

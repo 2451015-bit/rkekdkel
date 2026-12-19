@@ -138,6 +138,14 @@ import {
   normalizeFamilyChronicle,
 } from './data/familyUnionData';
 import {
+  claimCollectionReward,
+  claimUnionReward,
+  computeUnifiedCollectionBonuses,
+  normalizeUnifiedCollectionState,
+  recordHeroFirstAcquisition,
+  registerHeroToBondSlot,
+} from './utils/collectionSystem';
+import {
   MAX_TRAINING_SKILLS,
   ROULETTE_EXCLUSIVE_ITEM_IDS,
   TRAINING_GROUND_SKILL_IDS,
@@ -1291,6 +1299,11 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
       accumulatedSupplyDays:
         typeof parsed.accumulatedSupplyDays === 'number' ? parsed.accumulatedSupplyDays : base.accumulatedSupplyDays,
       heroMaterials: { ...(parsed.heroMaterials ?? {}) },
+      collectionState: normalizeUnifiedCollectionState(
+        parsed.collectionState,
+        hydratedRoster,
+        parsed.bonds
+      ),
       gachaPityCount:
         typeof parsed.gachaPityCount === 'number' ? Math.max(0, parsed.gachaPityCount) : 0,
       gachaHighPityCount:
@@ -2173,6 +2186,7 @@ export default function App() {
         ...prev,
         started: true,
         roster,
+        collectionState: normalizeUnifiedCollectionState(undefined, roster),
         formationSlots: slots,
         deployedIds: slots.map((s) => s.heroId),
       };
@@ -2360,6 +2374,13 @@ export default function App() {
         gachaHistory: [...newHistoryEntries, ...(prev.gachaHistory ?? [])].slice(0, 50),
         roster: nextRoster,
         heroMaterials: nextMaterials,
+        collectionState: (() => {
+          let cs = normalizeUnifiedCollectionState(prev.collectionState, prev.roster, prev.bonds);
+          for (const r of results) {
+            cs = recordHeroFirstAcquisition(cs, r.heroId);
+          }
+          return cs;
+        })(),
         formationSlots: nextSlots,
         deployedIds: nextSlots.map((s) => s.heroId),
         warChronicle: nextChronicle,
@@ -8293,6 +8314,67 @@ export default function App() {
     };
   };
 
+  const handleRegisterBondSlot = (bondId: string, heroId: string): { ok: boolean; message: string } => {
+    const curState = normalizeUnifiedCollectionState(save.collectionState, save.roster, save.bonds);
+    const check = registerHeroToBondSlot(curState, save.heroMaterials, bondId, heroId);
+    if (!check.ok) {
+      return { ok: false, message: check.message };
+    }
+    playSfx(check.completedBond ? 'levelup' : 'select');
+    setSave((prev) => {
+      const prevState = normalizeUnifiedCollectionState(prev.collectionState, prev.roster, prev.bonds);
+      const res = registerHeroToBondSlot(prevState, prev.heroMaterials, bondId, heroId);
+      if (!res.ok) return prev;
+      return {
+        ...prev,
+        collectionState: res.nextState,
+        heroMaterials: res.nextMaterials,
+        gold: prev.gold + (res.completedBond?.rewardGold ?? 0),
+        promotionSeals: prev.promotionSeals + (res.completedBond?.rewardSeals ?? 0),
+        recruitTickets: prev.recruitTickets + (res.completedBond?.rewardTickets ?? 0),
+      };
+    });
+    return { ok: true, message: check.message };
+  };
+
+  const handleClaimCollectionReward = (collectionId: string): { ok: boolean; message: string } => {
+    const curState = normalizeUnifiedCollectionState(save.collectionState, save.roster, save.bonds);
+    const check = claimCollectionReward(curState, collectionId);
+    if (!check.ok) return { ok: false, message: check.message };
+    playSfx('levelup');
+    setSave((prev) => {
+      const prevState = normalizeUnifiedCollectionState(prev.collectionState, prev.roster, prev.bonds);
+      const res = claimCollectionReward(prevState, collectionId);
+      if (!res.ok) return prev;
+      return {
+        ...prev,
+        collectionState: res.nextState,
+        gold: prev.gold + res.rewardGold,
+        giftWine: prev.giftWine + res.rewardWine,
+      };
+    });
+    return { ok: true, message: check.message };
+  };
+
+  const handleClaimUnionReward = (unionId: string): { ok: boolean; message: string } => {
+    const curState = normalizeUnifiedCollectionState(save.collectionState, save.roster, save.bonds);
+    const check = claimUnionReward(curState, unionId);
+    if (!check.ok) return { ok: false, message: check.message };
+    playSfx('levelup');
+    setSave((prev) => {
+      const prevState = normalizeUnifiedCollectionState(prev.collectionState, prev.roster, prev.bonds);
+      const res = claimUnionReward(prevState, unionId);
+      if (!res.ok) return prev;
+      return {
+        ...prev,
+        collectionState: res.nextState,
+        gold: prev.gold + res.rewardGold,
+        promotionSeals: prev.promotionSeals + res.rewardSeals,
+      };
+    });
+    return { ok: true, message: check.message };
+  };
+
   const handleClaimUnionRaidCoins = (): { ok: boolean; message: string } => {
     const fc = normalizeFamilyChronicle(save.familyChronicle);
     const pending = fc.pendingRaidCoins ?? 0;
@@ -11598,6 +11680,13 @@ export default function App() {
     () => evaluateFamilyUnion({ roster: save.roster, familyChronicle: save.familyChronicle }),
     [save.roster, save.familyChronicle]
   );
+  const unifiedCollectionBonuses = useMemo(
+    () =>
+      computeUnifiedCollectionBonuses(
+        normalizeUnifiedCollectionState(save.collectionState, save.roster, save.bonds)
+      ),
+    [save.collectionState, save.roster, save.bonds]
+  );
 
   const isFixedViewportContent = Boolean(
     activeBattle || (!isPortraitPhone && save.started)
@@ -12002,6 +12091,7 @@ export default function App() {
               rpgTraitLevels={save.rpgTraitLevels}
               heroStatShopLevels={save.heroStatShopLevels}
               familyUnionBonuses={familyUnionEval.bonuses}
+              unifiedCollectionBonuses={unifiedCollectionBonuses}
               activeTrainingSupplyId={save.activeTrainingSupplyId ?? null}
               formationWeaponLevels={save.formationWeaponLevels}
               formationWeaponGeuksal={save.formationWeaponGeuksal}
@@ -12303,6 +12393,7 @@ export default function App() {
                   rpgTraitLevels={save.rpgTraitLevels}
                   heroStatShopLevels={save.heroStatShopLevels}
                   familyUnionBonuses={familyUnionEval.bonuses}
+                  unifiedCollectionBonuses={unifiedCollectionBonuses}
                   citadelGovernance={citadelGovernance}
                   threeExcellencies={save.threeExcellencies}
                   trainingGlobalUnlocks={save.trainingGlobalUnlocks}
@@ -12479,6 +12570,8 @@ export default function App() {
                   claimedAffectionRewardKeys={save.claimedAffectionRewardKeys ?? []}
                   saveSnapshot={save}
                   familyChronicle={save.familyChronicle}
+                  heroMaterials={save.heroMaterials}
+                  collectionState={save.collectionState}
                   compact={isPhoneViewport || isCompactLandscape}
                   onPerformInteraction={handlePerformInteraction}
                   onTalkOrGiftHero={handleTalkOrGiftHero}
@@ -12501,6 +12594,9 @@ export default function App() {
                   onDiplomacyNegotiate={handleDiplomacyNegotiate}
                   onDiplomacySignTreaty={handleDiplomacySignTreaty}
                   onDiplomacyBreakTreaty={handleDiplomacyBreakTreaty}
+                  onRegisterBondSlot={handleRegisterBondSlot}
+                  onClaimCollectionReward={handleClaimCollectionReward}
+                  onClaimUnionReward={handleClaimUnionReward}
                   onOpenRecruit={() => setShowRecruit(true)}
                 />
               )}

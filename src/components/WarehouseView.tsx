@@ -461,11 +461,9 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
             });
             return (
               <>
-                <SmartImg
-                  src={portraitSrc}
-                  alt=""
+                <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.16)_0%,rgba(18,13,9,0.55)_72%,#0E0A07_100%)]"
                 />
                 <SmartImg
                   src={portraitSrc}

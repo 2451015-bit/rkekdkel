@@ -690,11 +690,9 @@ const ItemArtInner: React.FC<ItemArtProps> = ({
     >
       {hasValidExternalImg ? (
         <>
-          <SmartImg
-            src={src}
-            alt=""
+          <div
             aria-hidden="true"
-            className="absolute inset-0 w-full h-full object-cover blur-sm opacity-35 scale-110 pointer-events-none select-none"
+            className="absolute inset-0 pointer-events-none select-none bg-[radial-gradient(circle_at_50%_40%,rgba(212,168,83,0.18)_0%,rgba(20,14,10,0.45)_65%,rgba(10,7,5,0.8)_100%)]"
           />
           <SmartImg
             src={src}

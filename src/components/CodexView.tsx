@@ -4,7 +4,6 @@ import {
   BACKDROP_IMPERIAL_SCROLL,
   CITADEL_WORKSHOP_MATERIALS,
   CITADEL_WORKSHOP_RECIPES,
-  COMBO_SKILLS,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
@@ -115,8 +114,7 @@ type SkillCategoryFilter =
   | 'TACTICAL'
   | 'SIGNATURE'
   | 'AWAKENED'
-  | 'TREASURE'
-  | 'COMBO';
+  | 'TREASURE';
 type TreasureSlotFilter = 'ALL' | ItemSlot;
 
 const RARITY_COLOR: Record<Rarity, string> = {
@@ -242,7 +240,6 @@ export const CodexView: React.FC<CodexViewProps> = ({
     inspectHero,
     inspectEnemy,
     inspectSkill,
-    inspectComboSkill,
     inspectFormation,
     inspectTroopClass,
     inspectWarArt,
@@ -478,7 +475,6 @@ export const CodexView: React.FC<CodexViewProps> = ({
       if (skillCategory === 'AWAKENED' && !sk.id.startsWith('awk_') && !sk.isAwakenedUltimate)
         return false;
       if (skillCategory === 'TREASURE' && !isTreasureSkillId(sk.id)) return false;
-      if (skillCategory === 'COMBO') return false;
       if (skillFamilyFilter !== 'ALL' && resolveSkillEffectFamily(sk) !== skillFamilyFilter)
         return false;
       if (skillElementFilter !== 'ALL' && sk.element !== skillElementFilter) return false;
@@ -491,22 +487,6 @@ export const CodexView: React.FC<CodexViewProps> = ({
       return true;
     });
   }, [sectionTab, allSkillsList, skillCategory, skillFamilyFilter, skillElementFilter, skillQuery]);
-
-  const filteredCombos = useMemo(() => {
-    if (sectionTab !== 'SKILLS') return [];
-    if (skillCategory !== 'ALL' && skillCategory !== 'COMBO') return [];
-    const q = skillQuery.trim().toLowerCase();
-    return COMBO_SKILLS.filter((c) => {
-      if (skillElementFilter !== 'ALL' && c.element !== skillElementFilter) return false;
-      if (q) {
-        const h0 = HERO_TEMPLATES[c.heroPair[0]]?.name ?? '';
-        const h1 = HERO_TEMPLATES[c.heroPair[1]]?.name ?? '';
-        const hay = `${c.name} ${c.description} ${h0} ${h1}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [sectionTab, skillCategory, skillElementFilter, skillQuery]);
 
   return (
     <div className={`flex-1 min-h-0 h-full flex flex-col overflow-hidden ${compact ? 'gap-2' : 'gap-2.5'}`}>
@@ -528,11 +508,11 @@ export const CodexView: React.FC<CodexViewProps> = ({
               { id: 'LOOT_CODEX', label: `전리품 · 특산 · 생활 도감 (${EXPANSION_ITEM_LIST.length})` },
               { id: 'CRAFT_LIFE', label: `요리 · 생활생산 (${CRAFTING_RECIPES.length + CITADEL_WORKSHOP_RECIPES.length})` },
               { id: 'RELICS', label: `서책 · 도작 · 사대신기 (${WAR_ARTS.length + COMMAND_SEALS.length})` },
-              { id: 'SKILLS', label: `전체 스킬 (${allSkillsList.length + COMBO_SKILLS.length})` },
+              { id: 'SKILLS', label: `전체 스킬 (${allSkillsList.length})` },
               { id: 'WEAKNESS', label: '약점 · 지형 · 특징 설명' },
               { id: 'TACTICS', label: '진형 · 오행 · 치명' },
               { id: 'TROOPS', label: '병종 · 병서' },
-              { id: 'BONDS', label: '합동기 · 특징 도감' },
+              { id: 'BONDS', label: '역사 인연 · 특징 도감' },
             ] as const
           ).map((t) => (
             <button
@@ -799,12 +779,6 @@ export const CodexView: React.FC<CodexViewProps> = ({
                 const uniqueSkills = Array.from(new Set(entry.skillIds))
                   .map((sid) => SKILLS[sid])
                   .filter(Boolean);
-                const combosForHero =
-                  entry.kind === 'HERO'
-                    ? COMBO_SKILLS.filter(
-                        (c) => c.heroPair[0] === entry.id || c.heroPair[1] === entry.id
-                      )
-                    : [];
                 const bondsForHero =
                   entry.kind === 'HERO'
                     ? Object.entries(HISTORICAL_BONDS)
@@ -1107,32 +1081,13 @@ export const CodexView: React.FC<CodexViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Historical Bonds, Combos & Rivals (if any) */}
-                    {(bondsForHero.length > 0 || combosForHero.length > 0 || rivalMeta) && (
+                    {/* Historical Bonds & Rivals (if any) */}
+                    {(bondsForHero.length > 0 || rivalMeta) && (
                       <div className="rounded-lg bg-[#16100B] border border-[#4E3B29] p-3 space-y-2">
                         <div className="text-xs font-bold text-[#F472B6]">
-                          역사 인연 · 합동기 · 숙적 관계
+                          역사 인연 · 숙적 관계
                         </div>
                         <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
-                          {combosForHero.map((c) => {
-                            const partnerId = c.heroPair[0] === entry.id ? c.heroPair[1] : c.heroPair[0];
-                            const partnerTpl = HERO_TEMPLATES[partnerId];
-                            return (
-                              <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => inspectComboSkill(c.id)}
-                                className="text-left p-2 rounded bg-[#120D09] hover:bg-[#231912] border border-[#6E495A] cursor-pointer"
-                              >
-                                <div className="text-xs font-bold text-[#FDE047]">
-                                  합동기 · {c.name}
-                                </div>
-                                <div className="text-[11px] text-[#DFCAA2]">
-                                  파트너: {partnerTpl?.name ?? partnerId} (인연 Lv.{c.requiredBondLevel})
-                                </div>
-                              </button>
-                            );
-                          })}
                           {bondsForHero.map((b) => {
                             const partnerTpl = HERO_TEMPLATES[b.partnerId];
                             return (
@@ -2029,7 +1984,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               <div>
                 <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4] flex items-center gap-2">
                   <Zap className="w-4 h-4 text-[#F5B041]" />
-                  전체 스킬 도감 ({allSkillsList.length + COMBO_SKILLS.length}종 · 공통 효과 {sharedEffectGroups.size}군)
+                  전체 스킬 도감 ({allSkillsList.length}종 · 공통 효과 {sharedEffectGroups.size}군)
                 </h2>
                 <p className="text-xs text-[#C5B49C] mt-0.5">
                   피해 유형(물리·책략·치유·지원), 21종 효과군, 상태이상·지속시간, 획득 경로, 성장 배율 및 유사 효과 템플릿을 한눈에 비교·검색할 수 있습니다.
@@ -2051,7 +2006,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
               <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#140F0B] border border-[#4E3B29]">
                 {(
                   [
-                    { id: 'ALL', label: `전체 (${allSkillsList.length + COMBO_SKILLS.length})` },
+                    { id: 'ALL', label: `전체 (${allSkillsList.length})` },
                     { id: 'NEW', label: `신규 (${newSkillCount})` },
                     {
                       id: 'TRAINING',
@@ -2073,7 +2028,6 @@ export const CodexView: React.FC<CodexViewProps> = ({
                       id: 'TREASURE',
                       label: `보물 스킬 (${allSkillsList.filter((s) => isTreasureSkillId(s.id)).length})`,
                     },
-                    { id: 'COMBO', label: `인연 합동기 (${COMBO_SKILLS.length})` },
                   ] as const
                 ).map((cat) => (
                   <button
@@ -2299,45 +2253,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </div>
           )}
 
-          {filteredCombos.length > 0 && (
-            <div className="space-y-2.5 pt-2">
-              <h3 className="text-sm font-bold text-[#F5D68E]">인연 합동 궁극기 ({filteredCombos.length}종)</h3>
-              <div className="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-3">
-                {filteredCombos.map((c) => {
-                  const elem = ELEMENT_INFO[c.element] ?? ELEMENT_INFO.FIRE;
-                  return (
-                    <div
-                      key={c.id}
-                      onClick={() => inspectComboSkill(c.id)}
-                      title={`${c.name} 합동기 상세정보 보기`}
-                      className="p-3.5 rounded-xl bg-gradient-to-b from-[#2A2013] to-[#17110C] border border-[#D4A853]/65 hover:border-[#F5D68E] space-y-1.5 cursor-pointer transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-[#F5D68E]">{c.name}</span>
-                        <span className="text-[11px] font-bold text-[#4CA97E]">
-                          {HERO_TEMPLATES[c.heroPair[0]]?.name} + {HERO_TEMPLATES[c.heroPair[1]]?.name}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5 text-[10.5px] font-mono-num">
-                        <span className="px-1.5 py-0.5 rounded bg-black/35" style={{ color: elem.color }}>
-                          {elem.name}({elem.hanja})
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#7CC3F7]">
-                          SP {c.spCost} · 인연 Lv.{c.requiredBondLevel}+
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-black/35 text-[#DFD1BC]">
-                          배율 ×{c.powerRatio} · 범위 {c.aoeRadius}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#DFD1BC] leading-relaxed">{c.description}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {filteredSkills.length === 0 && filteredCombos.length === 0 && (
+          {filteredSkills.length === 0 && (
             <div className="py-12 text-center text-xs text-[#A2937E] rounded-xl bg-[#16100C] border border-[#443325]">
               조건에 일치하는 스킬이 없습니다.
             </div>
@@ -2737,34 +2653,42 @@ export const CodexView: React.FC<CodexViewProps> = ({
         </div>
       )}
 
-      {/* Section 4: Combo Ultimates & Traits */}
+      {/* Section 4: Historical Bonds & Traits */}
       {sectionTab === 'BONDS' && (
         <div className="grid grid-cols-1 @3xl:grid-cols-2 gap-4 @2xl:gap-6">
           <div className="rounded-xl bg-[#1C140E] border border-[#6E5333] p-4 @2xl:p-6 space-y-3">
-            <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">장수 인연 합동기 목록</h2>
-            <p className="text-xs text-[#C5B49C]">
-              해당 두 장수가 인연 Lv.2 이상이고 전장에서 2칸 이내에 인접해 있을 때 발동할 수 있습니다.
+            <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">역사적 인연 · 숙적 도감 안내</h2>
+            <p className="text-xs text-[#C5B49C] leading-relaxed">
+              기존 합동기 시스템은 역사적 인연 · 컬렉션 · 현대형 유니온 시스템으로 전면 통합 개편되었습니다.
+              중복 획득한 장수 증표를 인연 슬롯에 등록해 영구 능력치를 획득할 수 있으며, 출정 장수는 삭제되지 않습니다.
             </p>
-            <div className="space-y-2.5 pt-1">
-              {COMBO_SKILLS.map((c) => (
-                <div
-                  key={c.id}
-                  onClick={() => inspectComboSkill(c.id)}
-                  title={`${c.name} 상세정보 보기`}
-                  className="p-3.5 rounded-lg bg-[#140F0B] border border-[#4B392A] hover:border-[#D4A853] flex items-start gap-2.5 cursor-pointer transition-colors"
-                >
-                  <ItemArt src={SUPPLY_ART.scroll} name={c.name} rarity="LEGENDARY" size="xs" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="text-sm font-bold text-[#D4A853]">{c.name}</span>
-                      <span className="text-[#4CA97E] shrink-0">
-                        {HERO_TEMPLATES[c.heroPair[0]]?.name} + {HERO_TEMPLATES[c.heroPair[1]]?.name}
-                      </span>
+            <div className="space-y-2 pt-1 max-h-[520px] overflow-y-auto pr-1">
+              {Object.entries(HISTORICAL_BONDS).map(([pairKey, meta]) => {
+                const [idA, idB] = pairKey.split('::');
+                const hA = HERO_TEMPLATES[idA];
+                const hB = HERO_TEMPLATES[idB];
+                return (
+                  <div
+                    key={pairKey}
+                    className="p-3 rounded-lg bg-[#140F0B] border border-[#4B392A] flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="font-bold text-[#F5DFAD]">{meta.title}</span>
+                        {meta.isRival && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#4B1D1D] text-[#FCA5A5] text-[10px] font-bold">
+                            숙적
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#C8B89E] mt-0.5">{meta.bonusLabel}</p>
                     </div>
-                    <p className="text-xs text-[#DFD1BC] mt-1">{c.description}</p>
+                    <span className="text-[11px] font-bold text-[#4CA97E] shrink-0">
+                      {hA?.name ?? idA} · {hB?.name ?? idB}
+                    </span>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

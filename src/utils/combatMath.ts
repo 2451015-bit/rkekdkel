@@ -9,7 +9,6 @@ import {
   CITADEL_WORKSHOP_MATERIALS,
   CITADEL_WORKSHOP_RECIPES,
   COLLECTIONS,
-  COMBO_SKILLS,
   DIPLOMACY_FACTIONS,
   DIPLOMACY_NEGOTIATION_ACTIONS,
   DIPLOMACY_TREATY_DEFS,
@@ -170,7 +169,6 @@ import {
   CitadelWorkshopMaterialDef,
   CitadelWorkshopMaterialId,
   CollectionDef,
-  ComboSkillDef,
   CommandSealDef,
   CommandSealId,
   CommandSealState,
@@ -278,6 +276,7 @@ import {
   WeatherType,
   NationalMilitaryState,
   NationalPolicyId,
+  UnifiedBonusSummary,
 } from '../types/game';
 import {
   ensureThreeSuppressionAffixes,
@@ -2968,8 +2967,10 @@ export function getHeroRivalSynergies(
   heroId: string,
   roster?: Record<string, HeroInstance>,
   bonds?: Record<string, BondState>,
-  deployedIds?: string[]
+  deployedIds?: string[],
+  completedBondPairs?: Iterable<string>
 ): HeroRivalSynergyResult {
+  const suppressedPairs = completedBondPairs ? new Set(completedBondPairs) : null;
   const primaryMeta = HERO_PRIMARY_RIVAL[heroId];
   const candidateIds: string[] = [];
   if (primaryMeta?.rivalId && HERO_TEMPLATES[primaryMeta.rivalId]) {
@@ -2995,6 +2996,8 @@ export function getHeroRivalSynergies(
     const pairKey = makePairKey(heroId, rivalId);
     const bondTitle = HISTORICAL_BONDS[pairKey]?.title ?? primaryMeta?.title ?? '숙적';
     const bondLv = bonds?.[pairKey]?.level ?? 1;
+    // 통합 역사 인연(HISTORICAL_BOND_DEFS)에서 완성된 숙적 쌍은 중복 적립하지 않는다.
+    const absorbedByUnifiedBond = Boolean(suppressedPairs?.has(pairKey));
 
     let bonusCore = 0;
     let atkPct = 0;
@@ -3002,7 +3005,7 @@ export function getHeroRivalSynergies(
     let defPct = 0;
     let critBonus = 0;
 
-    if (ownedInRoster && rInst) {
+    if (ownedInRoster && rInst && !absorbedByUnifiedBond) {
       const tierBonus = (rInst.promotionTier ?? 0) >= 2 ? 1 : 0;
       const coDeployAtk = deployedInBattle ? 4 : 0;
       if (isPrimary) {
@@ -8523,6 +8526,7 @@ export function calculateHeroCoreAndDerived(
       dmgReductionPct?: number;
     };
     jinhaeChangryongUpgraded?: boolean;
+    unifiedCollectionBonuses?: UnifiedBonusSummary;
   }
 ): {
   core: CoreStats;
@@ -8534,7 +8538,14 @@ export function calculateHeroCoreAndDerived(
   const activeTroopClass = getHeroActiveTroopClass(hero, inventory);
   const cls = TROOP_CLASSES[activeTroopClass] ?? TROOP_CLASSES.spearman;
   const castleBuffs = getCastleGlobalBuffs(buildings, options?.citadelGovernance);
-  const rivalSynergy = getHeroRivalSynergies(hero.id, options?.roster, options?.bonds, options?.deployedIds);
+  const unifiedCol = options?.unifiedCollectionBonuses;
+  const rivalSynergy = getHeroRivalSynergies(
+    hero.id,
+    options?.roster,
+    options?.bonds,
+    options?.deployedIds,
+    unifiedCol?.completedBondPairs
+  );
   const edicts = new Set(options?.activeCitadelEdicts ?? []);
   const edictAtkPct = edicts.has('WAR_FURY') ? 15 : 0;
   const edictMagPct = edicts.has('WAR_FURY') ? 15 : 0;
@@ -8721,7 +8732,8 @@ export function calculateHeroCoreAndDerived(
       passiveBonuses.str +
       transBonuses.coreAll +
       paladinBonuses.coreStr +
-      getShopAmt('STR'),
+      getShopAmt('STR') +
+      (unifiedCol?.coreStr ?? 0),
     int:
       trainedWithOrbs.int +
       attrKeywordBonus.int +
@@ -8738,7 +8750,8 @@ export function calculateHeroCoreAndDerived(
       (mtStats?.int ?? 0) +
       passiveBonuses.int +
       transBonuses.coreAll +
-      getShopAmt('INT'),
+      getShopAmt('INT') +
+      (unifiedCol?.coreInt ?? 0),
     ldr:
       trainedWithOrbs.ldr +
       attrKeywordBonus.ldr +
@@ -8756,7 +8769,8 @@ export function calculateHeroCoreAndDerived(
       passiveBonuses.ldr +
       transBonuses.coreAll +
       paladinBonuses.coreLdr +
-      getShopAmt('LDR'),
+      getShopAmt('LDR') +
+      (unifiedCol?.coreLdr ?? 0),
     agi:
       trainedWithOrbs.agi +
       attrKeywordBonus.agi +
@@ -8773,7 +8787,8 @@ export function calculateHeroCoreAndDerived(
       (mtStats?.agi ?? 0) +
       passiveBonuses.agi +
       transBonuses.coreAll +
-      getShopAmt('AGI'),
+      getShopAmt('AGI') +
+      (unifiedCol?.coreAgi ?? 0),
   };
 
   // 생활 의복 · 거처 가구 · 일시적 생활 요리/약주 버프 반영
@@ -8856,7 +8871,8 @@ export function calculateHeroCoreAndDerived(
     (samgongEval?.armyBonuses.critBonus ?? 0) +
     transBonuses.critBonus +
     domesticCritBonus +
-    paladinBonuses.critBonus;
+    paladinBonuses.critBonus +
+    (unifiedCol?.critBonus ?? 0);
   let bonusMove =
     edictMove +
     (regTotals.moveBonus ?? 0) +
@@ -9027,7 +9043,8 @@ export function calculateHeroCoreAndDerived(
         lifeAtkPct +
         paladinBonuses.atkPct +
         (options?.petBonuses?.atkPct ?? 0) +
-        (nationalMilMods?.atkPct ?? 0)) /
+        (nationalMilMods?.atkPct ?? 0) +
+        (unifiedCol?.atkPct ?? 0)) /
         100) *
     (fBonus?.atkMult ?? 1);
   const magMult =
@@ -9067,7 +9084,8 @@ export function calculateHeroCoreAndDerived(
         domesticAtkMagPct +
         lifeMagPct +
         (options?.petBonuses?.magPct ?? 0) +
-        (nationalMilMods?.magPct ?? 0)) /
+        (nationalMilMods?.magPct ?? 0) +
+        (unifiedCol?.magPct ?? 0)) /
         100) *
     (fBonus?.magMult ?? 1);
   const defMult =
@@ -9105,7 +9123,8 @@ export function calculateHeroCoreAndDerived(
         lifeDefPct +
         paladinBonuses.defPct +
         (options?.petBonuses?.defPct ?? 0) +
-        (nationalMilMods?.defPct ?? 0)) /
+        (nationalMilMods?.defPct ?? 0) +
+        (unifiedCol?.defPct ?? 0)) /
         100) *
     (fBonus?.defMult ?? 1);
   const hpMult =
@@ -9138,7 +9157,8 @@ export function calculateHeroCoreAndDerived(
         lifeHpPct +
         paladinBonuses.hpPct +
         (options?.petBonuses?.hpPct ?? 0) +
-        (nationalMilMods?.hpPct ?? 0)) /
+        (nationalMilMods?.hpPct ?? 0) +
+        (unifiedCol?.hpPct ?? 0)) /
         100);
 
   const critTraitRateBonus = hero.critTraits
@@ -9214,7 +9234,8 @@ export function calculateHeroCoreAndDerived(
       equipSetEval.bonuses.magDef +
       (samgongEval?.armyBonuses.magDef ?? 0) +
       (options?.petBonuses?.magDef ?? 0) +
-      domesticMagDefBonus
+      domesticMagDefBonus +
+      (unifiedCol?.magDef ?? 0)
   );
   const dmgRedCap = transBonuses.tier > 0 ? 58 : 48;
   const dmgReductionPct = Math.min(
@@ -9240,7 +9261,8 @@ export function calculateHeroCoreAndDerived(
         transBonuses.dmgReductionPct +
         paladinBonuses.dmgReductionPct +
         mythicDmgReductionPct +
-        (options?.petBonuses?.dmgReductionPct ?? 0)) *
+        (options?.petBonuses?.dmgReductionPct ?? 0) +
+        (unifiedCol?.dmgReductionPct ?? 0)) *
         10
     ) / 10
   );
@@ -9256,7 +9278,8 @@ export function calculateHeroCoreAndDerived(
       techMilPierceLv * 6 +
       equipSetEval.bonuses.critDmgPct +
       mythicCritDmgPct +
-      (options?.petBonuses?.critDmgPct ?? 0)
+      (options?.petBonuses?.critDmgPct ?? 0) +
+      (unifiedCol?.critDmgPct ?? 0)
   );
   const stunAccuracyPct = Math.round(
     (rpgTotals.stunAccuracyPct +
@@ -9330,7 +9353,8 @@ export function calculateHeroCoreAndDerived(
           horseBonuses.evadeBonus +
           bonusEvade +
           (fBonus?.evadeBonus ?? 0) +
-          (options?.petBonuses?.evadeBonus ?? 0)
+          (options?.petBonuses?.evadeBonus ?? 0) +
+          (unifiedCol?.evadeBonus ?? 0)
       )
     ),
     moveRange: cls.moveRange + bonusMove + (fBonus?.moveBonus ?? 0),
@@ -9349,7 +9373,8 @@ export function calculateHeroCoreAndDerived(
         transBonuses.defPiercePct +
         paladinBonuses.defPiercePct +
         mythicDefPiercePct +
-        (unionBonuses?.defPiercePct ?? 0)
+        (unionBonuses?.defPiercePct ?? 0) +
+        (unifiedCol?.armorPiercePct ?? 0)
     ),
     bossDmgPct: Math.round((unionBonuses?.bossDmgPct ?? 0) * 10) / 10,
     counterDmgPct: Math.round(
@@ -9651,7 +9676,8 @@ export function calculateEnemyDerived(
     magDef:
       (d >= 4
         ? Math.round(int * 0.85 + (cls.family === 'STRATEGIST' ? 16 : 4) + (isBoss ? 12 : 0) + (d - 3) * 8)
-        : 0) + (fBonus?.magDefBonus ?? 0),
+        : Math.round(int * 0.5 + (cls.family === 'STRATEGIST' ? 10 : 3) + (isBoss ? 6 : 0))) +
+      (fBonus?.magDefBonus ?? 0),
     dmgReductionPct: Math.min(
       36,
       (isBoss && d >= 5 ? Math.min(28, (d - 4) * 3) : 0) + (fBonus?.dmgRedBonus ?? 0)
@@ -10760,9 +10786,14 @@ export function previewAttackDamage(params: {
       skill?.id === GUOJIA_MASTER_SKILL_META.id && guojiaRank >= 1 ? 12 : 0;
     const suyeonhwaSkillPierce =
       skill?.id === SUYEONHWA_MASTER_SKILL_META.id && suyeonhwaRank >= 1 ? 10 : 0;
+    const underLevelPhysPierce =
+      !isMagic && defender.level > attacker.level
+        ? Math.min(18, (defender.level - attacker.level) * 5)
+        : 0;
     const totalPierce = Math.min(
       76,
       (attacker.troopClass === 'crossbowman' ? 20 : 0) +
+        underLevelPhysPierce +
         (atkRegTotals?.defPiercePct ?? 0) +
         (atkFlagTotals?.defPiercePct ?? 0) +
         (atkWarArtTotals?.defPiercePct ?? 0) +
@@ -10831,7 +10862,7 @@ export function previewAttackDamage(params: {
     12,
     basePower * skillScale * atkBonusMult +
       cheonsimTalismanBonus -
-      (defReduction * (isMagic ? 0.42 : 0.62) + magDefenseBonus * 0.65)
+      (defReduction * (isMagic ? 0.48 : 0.6) + magDefenseBonus * 0.65)
   );
   raw *= troopCheck.mult * elemMult * formMatchup.mult;
 
@@ -11799,7 +11830,12 @@ export function getUnitTerrainModifiers(
   let rangeBonus = 0;
   const moveCost = Math.max(1, tInfo.moveCost - (tInfo.moveCost > 1 ? (unit.debuffMitigation?.roughTerrainCostDiscount ?? 0) : 0));
   const turnHpRegenPct = terrain === 'FORTRESS' ? 6 : 0;
-  const turnHpBurnPct = terrain === 'SCORCHED' ? Math.max(1, Math.round(7 * (unit.debuffMitigation?.scorchedDmgMult ?? 1))) : 0;
+  const scorchWeatherMult =
+    weather === 'WIND' ? 1.2 : weather === 'RAIN' || weather === 'SNOW' ? 0.65 : 1.0;
+  const turnHpBurnPct =
+    terrain === 'SCORCHED'
+      ? Math.max(1, Math.min(10, Math.round(6 * scorchWeatherMult * (unit.debuffMitigation?.scorchedDmgMult ?? 1))))
+      : 0;
   let elemTerrainBonusPct = 0;
   const notes: string[] = [];
 
@@ -11937,12 +11973,6 @@ export interface AssistAllyPreview {
   guaranteedCrit: boolean;
 }
 
-export interface AvailableComboPreview {
-  combo: ComboSkillDef;
-  partnerUid: string;
-  partnerName: string;
-}
-
 export interface BattleCoopForecast {
   unitUid: string;
   adjacentBondAllies: AdjacentBondAllyInfo[];
@@ -11951,7 +11981,6 @@ export interface BattleCoopForecast {
   supportingArchers: SupportArcherPreview[];
   assistAllies: AssistAllyPreview[];
   linkWingman?: PhysicalLinkWingmanCandidate | null;
-  availableCombos: AvailableComboPreview[];
   estimatedCoopBonusDmg: number;
   enemyCounter: {
     willCounter: boolean;
@@ -12214,34 +12243,7 @@ export function getBattleCoopForecast(params: {
       ? linkPlan?.wingman ?? null
       : null;
 
-  // 6. Available Combo Skills
-  const availableCombos: AvailableComboPreview[] = [];
-  if (unit.team === 'ALLY' && !unit.hasActed) {
-    for (const combo of COMBO_SKILLS) {
-      if (!combo.heroPair.includes(unit.heroId)) continue;
-      if (unit.sp < combo.spCost) continue;
-      const partnerHeroId = combo.heroPair.find((id: string) => id !== unit.heroId);
-      const partner = allUnits.find(
-        (u) =>
-          u.team === 'ALLY' &&
-          u.hp > 0 &&
-          u.heroId === partnerHeroId &&
-          !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
-          manhattanDist(u.x, u.y, unit.x, unit.y) <= 2
-      );
-      if (!partner) continue;
-      const bond = bonds[makePairKey(unit.heroId, partner.heroId)];
-      if (bond && bond.level >= combo.requiredBondLevel) {
-        availableCombos.push({
-          combo,
-          partnerUid: partner.uid,
-          partnerName: partner.name,
-        });
-      }
-    }
-  }
-
-  // 7. Total guaranteed/expected coop bonus damage & enemy counter prediction
+  // 6. Total guaranteed/expected coop bonus damage & enemy counter prediction
   let estimatedCoopBonusDmg = 0;
   for (const a of supportingArchers) {
     if (a.willFire) estimatedCoopBonusDmg += a.estDmg;
@@ -12324,7 +12326,6 @@ export function getBattleCoopForecast(params: {
     supportingArchers,
     assistAllies,
     linkWingman,
-    availableCombos,
     estimatedCoopBonusDmg,
     enemyCounter,
   };
@@ -13055,12 +13056,12 @@ export const COMMANDER_TACTICS: CommanderTacticDef[] = [
   },
   {
     id: 'CMD_CHAIN_FIRE',
-    name: '연환 화공',
-    hanja: '火攻',
-    cpCost: 45,
+    name: '단일 화계 진지',
+    hanja: '火陣',
+    cpCost: 35,
     targetMode: 'TILE_3X3',
     targetTeam: 'ENEMY',
-    summary: '지정 3×3 지대에 화염 계략 타격 + 화상(2턴) + 초토화',
+    summary: '지정한 1개 지형(평지·숲)에 화계 진지 설치 · 진입 적 화상(1~2턴) 견제',
     accentColor: '#E05A47',
   },
   {
@@ -15606,7 +15607,7 @@ export function applySkillOffenseTargetExtraEffects(params: {
       }
     } else if (ef.kind === 'SCORCH_TILE' && enemy.hp > 0) {
       const cur = tiles[enemy.y]?.[enemy.x];
-      if (cur && (!ef.preserveProtected || (cur !== 'RIVER' && cur !== 'FORTRESS'))) {
+      if (cur && cur !== 'RIVER' && cur !== 'FORTRESS') {
         tiles[enemy.y][enemy.x] = 'SCORCHED';
       }
     } else if (ef.kind === 'DISPEL_ENEMY_BUFFS' && enemy.hp > 0) {
@@ -15774,182 +15775,6 @@ export function toggleHeroGeneralSkillEquip(hero: HeroInstance, skillId: string)
   };
 }
 
-export const COMBO_PARTNER_SP_COST = 15;
-
-export interface ComboSkillOption {
-  combo: ComboSkillDef;
-  partner: BattleUnit;
-  ready: boolean;
-  cooldownLeft: number;
-  partnerSpOk: boolean;
-}
-
-export function getComboSkillOptionsForUnit(params: {
-  caster: BattleUnit | null | undefined;
-  allUnits: BattleUnit[];
-  bonds: Record<string, BondState>;
-}): ComboSkillOption[] {
-  const { caster, allUnits, bonds } = params;
-  if (!caster || caster.team !== 'ALLY' || caster.hp <= 0 || caster.hasActed) return [];
-  if (caster.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return [];
-
-  const options: ComboSkillOption[] = [];
-  for (const combo of COMBO_SKILLS) {
-    if (!combo.heroPair.includes(caster.heroId)) continue;
-    const partnerId = combo.heroPair[0] === caster.heroId ? combo.heroPair[1] : combo.heroPair[0];
-    const partner = allUnits.find(
-      (u) =>
-        u.team === 'ALLY' &&
-        u.heroId === partnerId &&
-        u.hp > 0 &&
-        !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
-        manhattanDist(u.x, u.y, caster.x, caster.y) <= 2
-    );
-    if (!partner) continue;
-    const bond = bonds[makePairKey(caster.heroId, partnerId)];
-    if (!bond || bond.level < combo.requiredBondLevel) continue;
-
-    const cooldownLeft = Math.max(
-      caster.cooldowns[combo.id] ?? 0,
-      partner.cooldowns[combo.id] ?? 0
-    );
-    const partnerSpOk = partner.sp >= COMBO_PARTNER_SP_COST;
-    const ready =
-      cooldownLeft === 0 &&
-      caster.sp >= combo.spCost &&
-      partnerSpOk;
-    options.push({ combo, partner, ready, cooldownLeft, partnerSpOk });
-  }
-  return options;
-}
-
-export function getAvailableComboSkillsForUnit(params: {
-  caster: BattleUnit | null | undefined;
-  allUnits: BattleUnit[];
-  bonds: Record<string, BondState>;
-}): { combo: ComboSkillDef; partner: BattleUnit }[] {
-  return getComboSkillOptionsForUnit(params)
-    .filter((o) => o.ready)
-    .map(({ combo, partner }) => ({ combo, partner }));
-}
-
-export interface ComboExecutionHit {
-  enemyUid: string;
-  x: number;
-  y: number;
-  dmg: number;
-  defeated: boolean;
-  statusApplied: StatusEffectType | null;
-}
-
-export function executeUnifiedComboSkill(params: {
-  caster: BattleUnit;
-  partner: BattleUnit;
-  combo: ComboSkillDef;
-  tx: number;
-  ty: number;
-  allUnits: BattleUnit[];
-  tiles: TerrainType[][];
-  weather: WeatherType;
-  formationId: FormationId;
-  formationDocLv: number;
-  applyStatus: (
-    target: BattleUnit,
-    status: StatusEffectType,
-    turns: number,
-    attacker?: BattleUnit,
-    baseChance?: number
-  ) => boolean;
-}): { hits: ComboExecutionHit[]; kills: number } {
-  const {
-    caster,
-    partner,
-    combo,
-    tx,
-    ty,
-    allUnits,
-    tiles,
-    weather,
-    formationId,
-    formationDocLv,
-    applyStatus,
-  } = params;
-
-  const comboType = combo.type ?? 'PHYSICAL';
-  const comboCd = combo.cooldown ?? 3;
-  caster.sp = Math.max(0, caster.sp - combo.spCost);
-  caster.cooldowns = { ...caster.cooldowns, [combo.id]: comboCd };
-  caster.hasActed = true;
-  caster.hasMoved = true;
-
-  partner.sp = Math.max(0, partner.sp - COMBO_PARTNER_SP_COST);
-  partner.cooldowns = { ...partner.cooldowns, [combo.id]: comboCd };
-
-  const fBonus = getFormationRowBonus(caster.formationId ?? formationId, caster.row, formationDocLv);
-  const casterPower = comboType === 'STRATAGEM' ? caster.stats.mag : caster.stats.atk;
-  const partnerPower =
-    comboType === 'STRATAGEM'
-      ? Math.max(partner.stats.mag, partner.stats.atk * 0.75)
-      : Math.max(partner.stats.atk, partner.stats.mag * 0.75);
-  const combinedPower = (casterPower + partnerPower * 0.48) * fBonus.skillMult;
-
-  const enemies = allUnits.filter(
-    (u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= combo.aoeRadius
-  );
-
-  const hits: ComboExecutionHit[] = [];
-  let kills = 0;
-
-  for (const enemy of enemies) {
-    const elemMult = getElementMultiplier(
-      combo.element,
-      enemy.element,
-      weather,
-      tiles[enemy.y]?.[enemy.x] ?? 'PLAIN'
-    ).mult;
-    const defTerm =
-      comboType === 'STRATAGEM'
-        ? enemy.stats.def * 0.35 + (enemy.stats.magDef ?? 0) * 0.55
-        : enemy.stats.def * 0.48;
-    const dmgRedMult = 1 - Math.min(0.45, (enemy.stats.dmgReductionPct ?? 0) / 100);
-    const shieldMult = enemy.statuses.some((s) => s.type === 'SHIELD') ? 0.75 : 1;
-    const dmg = Math.max(
-      40,
-      Math.round(
-        (combinedPower * combo.powerRatio * 0.72 - defTerm) *
-          elemMult *
-          dmgRedMult *
-          shieldMult
-      )
-    );
-    enemy.hp = Math.max(0, enemy.hp - dmg);
-    let statusApplied: StatusEffectType | null = null;
-    if (enemy.hp === 0) {
-      kills += 1;
-    } else if (combo.statusEffect) {
-      const chance = combo.statusChance ?? 1;
-      const applied = applyStatus(
-        enemy,
-        combo.statusEffect,
-        combo.statusDuration ?? 1,
-        caster,
-        chance
-      );
-      if (applied) statusApplied = combo.statusEffect;
-    }
-    hits.push({
-      enemyUid: enemy.uid,
-      x: enemy.x,
-      y: enemy.y,
-      dmg,
-      defeated: enemy.hp === 0,
-      statusApplied,
-    });
-  }
-
-  return { hits, kills };
-}
-
 export interface BossTelegraphInfo {
   bossUid: string;
   bossName: string;
@@ -16107,42 +15932,38 @@ export function executeUnifiedBossMechanicTurn(params: {
       affectedAllies.length > 0 ? `하고 충격파로 ${affectedAllies.length}부대를 타격` : ''
     }했습니다!`;
   } else if (mech === 'INFERNO_DOMAIN') {
-    for (let y = 0; y < tiles.length; y++) {
-      for (let x = 0; x < (tiles[y]?.length ?? 0); x++) {
-        if (manhattanDist(boss.x, boss.y, x, y) <= 2) {
-          const cur = tiles[y][x];
-          if (cur !== 'RIVER' && cur !== 'FORTRESS' && cur !== 'SCORCHED') {
-            tiles[y][x] = 'SCORCHED';
-            scorchCoords.push({ x, y });
-          }
-        }
+    const targetAlly = [...aliveAllies].sort(
+      (a, b) => manhattanDist(boss.x, boss.y, a.x, a.y) - manhattanDist(boss.x, boss.y, b.x, b.y)
+    )[0];
+    if (targetAlly) {
+      const cur = tiles[targetAlly.y]?.[targetAlly.x];
+      if (cur && cur !== 'RIVER' && cur !== 'FORTRESS' && cur !== 'SCORCHED') {
+        tiles[targetAlly.y][targetAlly.x] = 'SCORCHED';
+        scorchCoords.push({ x: targetAlly.x, y: targetAlly.y });
       }
-    }
-    for (const a of aliveAllies) {
-      if (manhattanDist(boss.x, boss.y, a.x, a.y) <= 2) {
-        const bossMit = 1 - (a.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
-        const redMult = 1 - Math.min(0.45, (a.stats.dmgReductionPct ?? 0) / 100);
-        const burnDmg = Math.max(
-          8,
-          Math.round(a.stats.maxHp * 0.12 * redMult * bossMit)
-        );
-        a.hp = Math.max(0, a.hp - burnDmg);
-        if (a.hp > 0) {
-          applyStatus(a, 'BURN', 2, boss);
-          applyStatus(a, 'MORALE_DOWN', 1, boss);
-        }
-        affectedAllies.push({
-          uid: a.uid,
-          x: a.x,
-          y: a.y,
-          dmg: burnDmg,
-          spDrain: 0,
-          popup: `업화 ↓${burnDmg}`,
-          popupKind: 'DAMAGE',
-        });
+      const bossMit = 1 - (targetAlly.debuffMitigation?.bossMechanicMitigationRatio ?? 0);
+      const redMult = 1 - Math.min(0.45, (targetAlly.stats.dmgReductionPct ?? 0) / 100);
+      const burnDmg = Math.max(
+        8,
+        Math.round(targetAlly.stats.maxHp * 0.1 * redMult * bossMit)
+      );
+      targetAlly.hp = Math.max(0, targetAlly.hp - burnDmg);
+      if (targetAlly.hp > 0) {
+        applyStatus(targetAlly, 'BURN', 2, boss);
       }
+      affectedAllies.push({
+        uid: targetAlly.uid,
+        x: targetAlly.x,
+        y: targetAlly.y,
+        dmg: burnDmg,
+        spDrain: 0,
+        popup: `화계 ↓${burnDmg}`,
+        popupKind: 'DAMAGE',
+      });
+      logMessage = `[보스 패턴 · ${mechDef.name}] ${boss.name}이(가) ${targetAlly.name}의 단일 지형(1칸)에 화계 진지를 설치했습니다!`;
+    } else {
+      logMessage = `[보스 패턴 · ${mechDef.name}] ${boss.name}의 화계가 빗나갔습니다.`;
     }
-    logMessage = `[보스 패턴 · ${mechDef.name}] ${boss.name}의 업화 영역이 반경 2칸을 불태워 아군 ${affectedAllies.length}부대에 화상을 입혔습니다!`;
   } else if (mech === 'PHANTOM_DOPPEL') {
     applyStatus(boss, 'SHIELD', 1);
     applyStatus(boss, 'ATK_UP', 2);
@@ -16585,190 +16406,6 @@ export function tickUnitCcStateOnTurnEnd(params: {
     hardCcChainCount: chain,
     hardCcDrResetTurns: drReset,
   };
-}
-
-export interface ComboActionCandidate {
-  combo: ComboSkillDef;
-  partner: BattleUnit;
-  tx: number;
-  ty: number;
-  hitCount: number;
-  totalExpectedDamage: number;
-  expectedKills: number;
-  score: number;
-}
-
-export function selectBestComboActionForUnit(params: {
-  caster: BattleUnit;
-  allUnits: BattleUnit[];
-  tiles: TerrainType[][];
-  bonds: Record<string, BondState>;
-  weather: WeatherType;
-  formationId: FormationId;
-  formationLevels?: Record<FormationId, number>;
-  formationLevel?: number;
-  doctrine?: AutoBattleDoctrine;
-  cols?: number;
-  rows?: number;
-}): ComboActionCandidate | null {
-  const {
-    caster,
-    allUnits,
-    tiles,
-    bonds,
-    weather,
-    formationId,
-    formationLevels,
-    formationLevel = 1,
-    doctrine = 'BALANCED',
-    cols = tiles[0]?.length ?? 8,
-    rows = tiles.length || 5,
-  } = params;
-
-  const readyCombos = getAvailableComboSkillsForUnit({
-    caster,
-    allUnits,
-    bonds,
-  });
-  if (readyCombos.length === 0) return null;
-
-  const aliveEnemies = allUnits.filter((u) => u.team === 'ENEMY' && u.hp > 0);
-  if (aliveEnemies.length === 0) return null;
-
-  const resolvedForm = caster.formationId ?? formationId;
-  const docLv = formationLevels?.[resolvedForm] ?? formationLevel;
-  const fBonus = getFormationRowBonus(resolvedForm, caster.row, docLv);
-
-  let best: ComboActionCandidate | null = null;
-
-  for (const { combo, partner } of readyCombos) {
-    const comboType = combo.type ?? 'PHYSICAL';
-    const casterPower = comboType === 'STRATAGEM' ? caster.stats.mag : caster.stats.atk;
-    const partnerPower =
-      comboType === 'STRATAGEM'
-        ? Math.max(partner.stats.mag, partner.stats.atk * 0.75)
-        : Math.max(partner.stats.atk, partner.stats.mag * 0.75);
-    const combinedPower = (casterPower + partnerPower * 0.48) * fBonus.skillMult;
-
-    for (let cy = 0; cy < rows; cy++) {
-      for (let cx = 0; cx < cols; cx++) {
-        if (manhattanDist(caster.x, caster.y, cx, cy) > combo.range) continue;
-        const hitEnemies = aliveEnemies.filter(
-          (e) => manhattanDist(e.x, e.y, cx, cy) <= combo.aoeRadius
-        );
-        if (hitEnemies.length === 0) continue;
-
-        let totalExpectedDamage = 0;
-        let expectedKills = 0;
-        let statusScore = 0;
-        let bossHitBonus = 0;
-
-        for (const enemy of hitEnemies) {
-          const elemMult = getElementMultiplier(
-            combo.element,
-            enemy.element,
-            weather,
-            tiles[enemy.y]?.[enemy.x] ?? 'PLAIN'
-          ).mult;
-          const defTerm =
-            comboType === 'STRATAGEM'
-              ? enemy.stats.def * 0.35 + (enemy.stats.magDef ?? 0) * 0.55
-              : enemy.stats.def * 0.48;
-          const dmgRedMult = 1 - Math.min(0.45, (enemy.stats.dmgReductionPct ?? 0) / 100);
-          const shieldMult = enemy.statuses.some((s) => s.type === 'SHIELD') ? 0.75 : 1;
-          const estDmg = Math.max(
-            40,
-            Math.round(
-              (combinedPower * combo.powerRatio * 0.72 - defTerm) *
-                elemMult *
-                dmgRedMult *
-                shieldMult
-            )
-          );
-          const effectiveDmg = Math.min(enemy.hp, estDmg);
-          totalExpectedDamage += effectiveDmg;
-          if (enemy.hp <= estDmg) {
-            expectedKills += 1;
-          }
-          if (enemy.isBoss) {
-            bossHitBonus += doctrine === 'AGGRESSIVE' ? 35 : 22;
-          }
-          if (combo.statusEffect && enemy.hp > estDmg) {
-            const chance = combo.statusChance ?? 1;
-            const alreadyHas = enemy.statuses.some((s) => s.type === combo.statusEffect);
-            const ccBlocked =
-              isHardCcStatus(combo.statusEffect) && (enemy.hardCcImmunityTurns ?? 0) > 0;
-            if (!alreadyHas && !ccBlocked) {
-              const baseUtility =
-                combo.statusEffect === 'STUN' || combo.statusEffect === 'CONFUSION'
-                  ? enemy.isBoss
-                    ? 72
-                    : 54
-                  : combo.statusEffect === 'ROUT' || combo.statusEffect === 'MORALE_DOWN'
-                  ? 32
-                  : combo.statusEffect === 'BURN'
-                  ? 28
-                  : 22;
-              const docMult = doctrine === 'DEFENSIVE' ? 1.25 : 1.0;
-              statusScore += baseUtility * chance * docMult;
-            }
-          }
-        }
-
-        const casterSpAfter = caster.sp - combo.spCost;
-        const partnerSpAfter = partner.sp - COMBO_PARTNER_SP_COST;
-        const spConservWeight = doctrine === 'DEFENSIVE' ? 1.2 : 0.9;
-        const spPenalty =
-          (combo.spCost + COMBO_PARTNER_SP_COST * 0.5) * spConservWeight +
-          (casterSpAfter < 15 ? 18 : 0) +
-          (partnerSpAfter < 15 ? 24 : 0);
-        const cdPenalty = (combo.cooldown ?? 3) * 6;
-        const dmgWeight = doctrine === 'AGGRESSIVE' ? 0.55 : 0.45;
-        const killWeight = doctrine === 'AGGRESSIVE' ? 185 : 155;
-
-        const score =
-          totalExpectedDamage * dmgWeight +
-          expectedKills * killWeight +
-          hitEnemies.length * 42 +
-          bossHitBonus +
-          statusScore -
-          spPenalty -
-          cdPenalty +
-          combo.range * 3;
-
-        const cand: ComboActionCandidate = {
-          combo,
-          partner,
-          tx: cx,
-          ty: cy,
-          hitCount: hitEnemies.length,
-          totalExpectedDamage,
-          expectedKills,
-          score,
-        };
-
-        if (
-          !best ||
-          cand.score > best.score ||
-          (cand.score === best.score &&
-            (cand.expectedKills > best.expectedKills ||
-              (cand.expectedKills === best.expectedKills &&
-                (cand.hitCount > best.hitCount ||
-                  (cand.hitCount === best.hitCount &&
-                    (cand.combo.spCost < best.combo.spCost ||
-                      (cand.combo.spCost === best.combo.spCost &&
-                        (cand.combo.id.localeCompare(best.combo.id) < 0 ||
-                          (cand.combo.id === best.combo.id &&
-                            (cand.ty < best.ty ||
-                              (cand.ty === best.ty && cand.tx < best.tx)))))))))))
-        ) {
-          best = cand;
-        }
-      }
-    }
-  }
-
-  return best;
 }
 
 // =====================================================================

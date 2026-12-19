@@ -166,11 +166,9 @@ const TroopCardArtInner: React.FC<TroopCardArtProps> = ({
     >
       {hasRealArt ? (
         <>
-          <SmartImg
-            src={artSrc}
-            alt=""
+          <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.18)_0%,rgba(18,13,9,0.55)_70%,#100B07_100%)]"
           />
           <SmartImg
             src={artSrc}

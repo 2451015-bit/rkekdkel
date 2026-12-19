@@ -745,7 +745,7 @@ export const COMMAND_SEALS: CommandSealDef[] = [
       },
       {
         label: '매 턴 SP 폭증',
-        text: '기력 수급량이 뛰어나 고비용 광역 화공 스킬을 매 턴 가깝게 회전시킵니다.',
+        text: '기력 수급량이 뛰어나 고비용 단일 지형 화계 및 책략 스킬을 매 턴 가깝게 회전시킵니다.',
       },
     ],
     maxLevelTrainingEffects: [

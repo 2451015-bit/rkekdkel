@@ -565,7 +565,7 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
     hanja: '朱雀大營',
     subtitle: '강동 궁술 · 근위 호위대',
     systemOverview:
-      '십자 화살 합공, 연환 화공 전이, 인접 아군 대수호·정화에 특화된 주작 군단입니다.',
+      '십자 화살 합공, 단일 지형 화계 진지, 인접 아군 대수호·정화에 특화된 주작 군단입니다.',
     regiments: [
       {
         id: 'gongyaoji_guard',
@@ -717,9 +717,9 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
           },
         ],
         heirloomHeroIds: ['sunquan', 'zhouyu', 'luxun', 'lusu'],
-        heirloomFeatureName: '연환 화공 전이',
+        heirloomFeatureName: '단일 지형 화계 진지',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 화(火)/책략 명중 시 십자 1칸 적에게 2턴 화상 전이 + 목표 타일 화염지대 전환, 지휘관 생존 시 전 아군 화상 적 대상 피해 +22%(만렙 +28%).',
+          '전승 무장 지휘 시 화(火)/책략 명중 시 목표 1칸 타일에 화계 진지 설치, 지휘관 생존 시 전 아군 화상 적 대상 피해 +22%(만렙 +28%).',
         heirloomStatBonuses: { coreInt: 2, magPct: 5, fireDmgPct: 8 },
         skillEffects: [
           {

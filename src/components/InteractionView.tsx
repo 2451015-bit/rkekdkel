@@ -30,7 +30,6 @@ import {
 import {
   BACKDROP_BANQUET_HALL,
   BACKDROP_IMPERIAL_SCROLL,
-  COMBO_SKILLS,
   DIPLOMACY_FACTIONS,
   DIPLOMACY_NEGOTIATION_ACTIONS,
   DIPLOMACY_TREATY_DEFS,
@@ -88,7 +87,9 @@ import {
 import { HeroPortrait } from './HeroPortrait';
 import { ItemArt } from './ItemArt';
 import { SmartImg } from './SmartImg';
+import { HistoricalBondUnionHub } from './HistoricalBondUnionHub';
 import { useDetailInspect } from '../context/DetailInspectContext';
+import type { UnifiedCollectionState } from '../types/game';
 
 interface InteractionViewProps {
   roster: Record<string, HeroInstance>;
@@ -103,6 +104,8 @@ interface InteractionViewProps {
   claimedAffectionRewardKeys?: string[];
   saveSnapshot?: GameSaveState;
   familyChronicle?: FamilyChronicleState;
+  heroMaterials?: Record<string, number>;
+  collectionState?: UnifiedCollectionState;
   compact?: boolean;
   onPerformInteraction: (
     heroA: string,
@@ -140,6 +143,9 @@ interface InteractionViewProps {
     treatyType: Exclude<TreatyType, 'NONE'>
   ) => { ok: boolean; message: string };
   onDiplomacyBreakTreaty?: (factionId: DiplomacyFactionId) => { ok: boolean; message: string };
+  onRegisterBondSlot?: (bondId: string, heroId: string) => { ok: boolean; message: string };
+  onClaimCollectionReward?: (collectionId: string) => { ok: boolean; message: string };
+  onClaimUnionReward?: (unionId: string) => { ok: boolean; message: string };
   onOpenRecruit: () => void;
 }
 
@@ -293,12 +299,7 @@ const TOTAL_HERO_TEMPLATE_COUNT = ALL_HERO_TEMPLATES_LIST.length;
 const TOTAL_HISTORICAL_BOND_COUNT = Object.keys(HISTORICAL_BONDS).length;
 const HISTORICAL_BOND_ENTRIES = Object.entries(HISTORICAL_BONDS).map(([pairKey, meta]) => {
   const [idA, idB] = pairKey.split('::');
-  const linkedCombo = COMBO_SKILLS.find(
-    (c) =>
-      (c.heroPair[0] === idA && c.heroPair[1] === idB) ||
-      (c.heroPair[1] === idA && c.heroPair[0] === idB)
-  );
-  return { pairKey, idA, idB, meta, linkedCombo };
+  return { pairKey, idA, idB, meta };
 });
 const RIVAL_HERO_PAIRS = ALL_HERO_TEMPLATES_LIST.flatMap((h) => {
   const pr = HERO_PRIMARY_RIVAL[h.id];
@@ -347,6 +348,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   claimedAffectionRewardKeys = [],
   saveSnapshot,
   familyChronicle,
+  heroMaterials,
+  collectionState,
   compact = false,
   onPerformInteraction,
   onTalkOrGiftHero,
@@ -368,11 +371,14 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   onDiplomacyNegotiate,
   onDiplomacySignTreaty,
   onDiplomacyBreakTreaty,
+  onRegisterBondSlot,
+  onClaimCollectionReward,
+  onClaimUnionReward,
   onOpenRecruit,
 }) => {
-  const { inspectHero, inspectComboSkill, inspectGeneric } = useDetailInspect();
+  const { inspectHero, inspectGeneric } = useDetailInspect();
   const recruitedIds = useMemo(() => Object.keys(roster), [roster]);
-  const [subTab, setSubTab] = useState<'CAMP' | 'CODEX' | 'FAMILY' | 'DIPLOMACY'>('CAMP');
+  const [subTab, setSubTab] = useState<'HUB' | 'CAMP' | 'CODEX' | 'FAMILY' | 'DIPLOMACY'>('HUB');
   const [bookmarks, setBookmarks] = useState<InteractionBookmarks>(() => loadInteractionBookmarks());
   const [campSearch, setCampSearch] = useState('');
   const [campFilter, setCampFilter] = useState<'ALL' | 'BOOKMARKED' | 'BOND_LINKED' | 'AFF_OPEN'>('ALL');
@@ -380,7 +386,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   const [codexSection, setCodexSection] = useState<'BONDS' | 'SQUAD' | 'RIVAL' | 'ALL'>('BONDS');
   const [codexOwnedOnly, setCodexOwnedOnly] = useState<'ALL' | 'OWNED_BOTH' | 'BOOKMARKED'>('ALL');
   const [codexHeroFilter, setCodexHeroFilter] = useState<string>('ALL');
-  const [codexCatFilter, setCodexCatFilter] = useState<'ALL' | 'OATH_TRUST' | 'RIVAL' | 'COMBO'>('ALL');
+  const [codexCatFilter, setCodexCatFilter] = useState<'ALL' | 'OATH_TRUST' | 'RIVAL'>('ALL');
   const [rivalFilter, setRivalFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [familyMemberSearch, setFamilyMemberSearch] = useState('');
   const [unionSubTab, setUnionSubTab] = useState<'BOARD' | 'ARTIFACT' | 'CHAMPION' | 'SHOP' | 'LINEAGE'>('BOARD');
@@ -456,11 +462,6 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
 
   const bond = validA && validB && validA !== validB ? bonds[makePairKey(validA, validB)] : undefined;
   const currentPairKey = validA && validB && validA !== validB ? makePairKey(validA, validB) : '';
-  const combo = COMBO_SKILLS.find(
-    (c) =>
-      (c.heroPair[0] === validA && c.heroPair[1] === validB) ||
-      (c.heroPair[1] === validA && c.heroPair[0] === validB)
-  );
 
   const normalizedCampSearch = campSearch.trim().toLowerCase();
 
@@ -546,7 +547,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   const codexEntries = useMemo(() => {
     if (subTab !== 'CODEX') return [];
     return HISTORICAL_BOND_ENTRIES
-      .map(({ pairKey, idA, idB, meta, linkedCombo }) => {
+      .map(({ pairKey, idA, idB, meta }) => {
         const live = bonds[pairKey];
         const recruitedA = Boolean(roster[idA]);
         const recruitedB = Boolean(roster[idB]);
@@ -556,7 +557,6 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           idB,
           meta,
           live,
-          linkedCombo,
           recruitedBoth: recruitedA && recruitedB,
           recruitedA,
           recruitedB,
@@ -571,7 +571,6 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
         if (codexCatFilter === 'OATH_TRUST' && entry.meta.category !== 'OATH' && entry.meta.category !== 'TRUST') {
           return false;
         }
-        if (codexCatFilter === 'COMBO' && !entry.linkedCombo) return false;
         if (codexOwnedOnly === 'OWNED_BOTH' && !entry.recruitedBoth) return false;
         if (codexOwnedOnly === 'BOOKMARKED' && !entry.bookmarked) return false;
         if (normalizedCodexSearch) {
@@ -581,8 +580,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
             nameA.toLowerCase().includes(normalizedCodexSearch) ||
             nameB.toLowerCase().includes(normalizedCodexSearch) ||
             entry.meta.title.toLowerCase().includes(normalizedCodexSearch) ||
-            entry.meta.bonusLabel.toLowerCase().includes(normalizedCodexSearch) ||
-            (entry.linkedCombo?.name.toLowerCase().includes(normalizedCodexSearch) ?? false);
+            entry.meta.bonusLabel.toLowerCase().includes(normalizedCodexSearch);
           if (!hit) return false;
         }
         return true;
@@ -691,6 +689,20 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A120B]/92 via-[#1F160F]/80 to-[#1A120B]/92" />
         <div className="relative z-10 flex items-center gap-1.5 p-1 bg-[#140F0B]/90 border border-[#5B4532] rounded-lg w-fit max-w-full overflow-x-auto no-scrollbar">
           <button
+            data-testid="interaction-tab-hub"
+            onClick={() => setSubTab('HUB')}
+            className={`inline-flex items-center gap-1.5 ${
+              compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-4 py-2 text-xs'
+            } rounded font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              subTab === 'HUB'
+                ? 'bg-gradient-to-b from-[#C99C4A] to-[#8F6B32] text-[#1A120A] shadow'
+                : 'text-[#CBBAA0] hover:text-[#FFF3D6]'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            인연 · 컬렉션 · 유니온
+          </button>
+          <button
             onClick={() => setSubTab('CAMP')}
             className={`inline-flex items-center gap-1.5 ${
               compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-4 py-2 text-xs'
@@ -714,7 +726,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
             }`}
           >
             <Library className="w-3.5 h-3.5" />
-            인연·합동기 도감 ({discoveredCount}/{TOTAL_HISTORICAL_BOND_COUNT})
+            인연·관계 도감 ({discoveredCount}/{TOTAL_HISTORICAL_BOND_COUNT})
           </button>
           <button
             data-testid="interaction-tab-family"
@@ -728,7 +740,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            가족 연대기 · 유니온 (Lv.{unionEval.totalUnionLevel})
+            가족 연대기 · 배치판 (Lv.{unionEval.totalUnionLevel})
           </button>
           <button
             data-testid="interaction-tab-diplomacy"
@@ -758,6 +770,21 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           </span>
         </div>
       </div>
+
+      {subTab === 'HUB' && (
+        <HistoricalBondUnionHub
+          roster={roster}
+          heroMaterials={heroMaterials ?? saveSnapshot?.heroMaterials ?? {}}
+          collectionState={collectionState ?? saveSnapshot?.collectionState}
+          saveSnapshot={saveSnapshot}
+          compact={compact}
+          onRegisterBondSlot={onRegisterBondSlot}
+          onClaimCollectionReward={onClaimCollectionReward}
+          onClaimUnionReward={onClaimUnionReward}
+          onOpenRecruit={onOpenRecruit}
+          onOpenFamilyChronicle={() => setSubTab('FAMILY')}
+        />
+      )}
 
       {/* Pinned Registration (등록/비등록) Quick-Jump Strip */}
       {(subTab === 'CAMP' || subTab === 'CODEX') && (
@@ -1406,26 +1433,6 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                         </p>
                       )}
                     </div>
-
-                    {combo && (
-                      <button
-                        type="button"
-                        onClick={() => inspectComboSkill(combo.id)}
-                        className="w-full text-left p-3.5 rounded-lg bg-gradient-to-r from-[#2D2114] to-[#1D160F] border border-[#D4A853]/70 hover:border-[#F5D689] space-y-1 text-xs cursor-pointer transition-colors"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-[#F5D689] flex items-center gap-1.5">
-                            <Sparkles className="w-3.5 h-3.5" /> 전용 합동 궁극기: {combo.name}
-                          </span>
-                          <span className="font-mono-num text-[#75D488] font-semibold">
-                            {bond.level >= combo.requiredBondLevel
-                              ? '전장 사용 가능'
-                              : `인연 Lv.${combo.requiredBondLevel} 필요`}
-                          </span>
-                        </div>
-                        <p className="text-[#E6DAC5]">{combo.description}</p>
-                      </button>
-                    )}
                   </div>
                 )}
 
@@ -1583,7 +1590,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             badge: '영구 +3 · Lv.3',
                             accentColor: '#65D16E',
                             imageUrl: SUPPLY_ART.scroll,
-                            summary: '결속 친밀도가 220에 도달한 두 장수가 천하 결의를 맺어 영구 능력치 +3과 인연 Lv.3(합동기 최대 활용)을 달성합니다.',
+                            summary: '결속 친밀도가 220에 도달한 두 장수가 천하 결의를 맺어 영구 능력치 +3과 인연 Lv.3(최대 인연 결속 보너스)을 달성합니다.',
                             sourceText: '인연 교류 · 막사 연회',
                           });
                         }}
@@ -1670,7 +1677,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
               <div className="flex items-center gap-1 p-1 bg-[#140F0B] border border-[#4E3B29] rounded-lg overflow-x-auto no-scrollbar max-w-full">
                 {(
                   [
-                    { id: 'BONDS', label: `인연 · 합동기 (${codexEntries.length})` },
+                    { id: 'BONDS', label: `역사 인연 (${codexEntries.length})` },
                     { id: 'SQUAD', label: `세력 시너지 (${filteredSquadSynergies.length})` },
                     { id: 'RIVAL', label: `숙적 시너지 (${filteredRivalPairs.length})` },
                     { id: 'ALL', label: '모두 보기' },
@@ -1722,7 +1729,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   type="text"
                   value={codexSearch}
                   onChange={(e) => setCodexSearch(e.target.value)}
-                  placeholder="도감 검색: 장수명 · 인연명 · 합동기명 · 효과 검색..."
+                  placeholder="도감 검색: 장수명 · 인연명 · 효과 검색..."
                   className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-[#140F0B] border border-[#5B4532] focus:border-[#D4A853] outline-none text-xs text-[#FFF3D6] placeholder:text-[#7D6C58]"
                 />
                 {codexSearch && (
@@ -1944,7 +1951,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   緣
                 </div>
                 <div>
-                  <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">영웅 인연 · 합동기 도감</h2>
+                  <h2 className="text-base @2xl:text-lg font-bold text-[#F7E6C4]">영웅 역사 인연 도감</h2>
                   <p className="text-xs text-[#C5B49C] mt-0.5">
                     등용된 명장 {recruitedIds.length}명 · 활성 인연 페어 {discoveredCount}쌍 / 총{' '}
                     {TOTAL_HISTORICAL_BOND_COUNT}쌍 (검색결과 {codexEntries.length}건)
@@ -1958,7 +1965,6 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     { id: 'ALL', label: '전체' },
                     { id: 'OATH_TRUST', label: '결의·신뢰' },
                     { id: 'RIVAL', label: '숙적' },
-                    { id: 'COMBO', label: '합동기' },
                   ] as const
                 ).map((cat) => (
                   <button
@@ -1982,7 +1988,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                   검색 및 필터 조건에 맞는 인연 페어가 없습니다.
                 </div>
               ) : (
-              codexEntries.map(({ pairKey, idA, idB, meta, live, linkedCombo, recruitedBoth, recruitedA, recruitedB, bookmarked }) => {
+              codexEntries.map(({ pairKey, idA, idB, meta, live, recruitedBoth, recruitedA, recruitedB, bookmarked }) => {
                 const hA = HERO_TEMPLATES[idA];
                 const hB = HERO_TEMPLATES[idB];
                 const currentLv = live?.level ?? 0;
@@ -2044,24 +2050,6 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                     </div>
 
                     <p className="text-xs text-[#DFD1BC] leading-relaxed">{meta.bonusLabel}</p>
-
-                    {linkedCombo && (
-                      <button
-                        type="button"
-                        onClick={() => inspectComboSkill(linkedCombo.id)}
-                        className="w-full text-left p-2.5 rounded bg-[#140F0A] border border-[#D4A853]/45 hover:border-[#F5D689] text-xs cursor-pointer transition-colors"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-[#F5D689] flex items-center gap-1">
-                            <Sparkles className="w-3.5 h-3.5" /> 합동기: {linkedCombo.name}
-                          </span>
-                          <span className="font-mono-num text-[11px] text-[#C2B097]">
-                            인연 Lv.{linkedCombo.requiredBondLevel} 해금
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#C5B49C] mt-1">{linkedCombo.description}</p>
-                      </button>
-                    )}
 
                     <div className="pt-2 border-t border-[#3E3022] flex items-center justify-between gap-2 text-xs">
                       <button

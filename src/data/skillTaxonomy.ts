@@ -1,5 +1,4 @@
 import {
-  ComboSkillDef,
   SkillAcquisitionSource,
   SkillDef,
   SkillEffectFamily,
@@ -807,7 +806,6 @@ export function migrateStoredSkillBooksRecord(
 
 export interface SkillDuplicationAuditSummary {
   totalSkillsRecordCount: number;
-  totalComboSkillsCount: number;
   totalCombinedCount: number;
   templateSharingTotalCount: number;
   sharedTemplateOnlyCount: number;
@@ -819,7 +817,6 @@ export interface SkillDuplicationAuditSummary {
   awakenedExactDuplicateGroups: SkillDef[][];
   nurtureExactDuplicateGroups: SkillDef[][];
   regimentExactDuplicateGroups: SkillDef[][];
-  comboExactDuplicateGroups: ComboSkillDef[][];
   heroUniquePreservedCount: number;
   regimentPreservedCount: number;
 }
@@ -860,11 +857,9 @@ function buildStrictSkillFingerprint(sk: SkillDef): string {
 }
 
 export function auditSkillDuplicationSummary(
-  skills: Record<string, SkillDef>,
-  comboSkills: ComboSkillDef[] | Record<string, ComboSkillDef>
+  skills: Record<string, SkillDef>
 ): SkillDuplicationAuditSummary {
   const skillList = Object.values(skills);
-  const comboList = Array.isArray(comboSkills) ? comboSkills : Object.values(comboSkills);
 
   const templateGroups = buildSharedEffectGroups(skills);
   let templateSharingTotalCount = 0;
@@ -903,31 +898,10 @@ export function auditSkillDuplicationSummary(
     (g) => resolveSkillAcquisitionSource(g[0]) === 'REGIMENT'
   );
 
-  const comboBySig = new Map<string, ComboSkillDef[]>();
-  for (const c of comboList) {
-    const key = JSON.stringify({
-      type: c.type ?? 'PHYSICAL',
-      element: c.element,
-      spCost: c.spCost,
-      cooldown: c.cooldown ?? 3,
-      range: c.range,
-      aoeRadius: c.aoeRadius,
-      powerRatio: c.powerRatio,
-      statusEffect: c.statusEffect ?? null,
-      statusDuration: c.statusDuration ?? 0,
-      statusChance: c.statusChance ?? 1,
-    });
-    const list = comboBySig.get(key);
-    if (list) list.push(c);
-    else comboBySig.set(key, [c]);
-  }
-  const comboExactDuplicateGroups = Array.from(comboBySig.values()).filter((g) => g.length > 1);
-
-  const heroUniqueCount =
-    skillList.filter((sk) => {
-      const acq = resolveSkillAcquisitionSource(sk);
-      return acq === 'SIGNATURE' || acq === 'AWAKENED' || acq === 'NURTURE';
-    }).length + comboList.length;
+  const heroUniqueCount = skillList.filter((sk) => {
+    const acq = resolveSkillAcquisitionSource(sk);
+    return acq === 'SIGNATURE' || acq === 'AWAKENED' || acq === 'NURTURE';
+  }).length;
 
   const regimentPreservedCount = skillList.filter(
     (sk) => resolveSkillAcquisitionSource(sk) === 'REGIMENT'
@@ -935,8 +909,7 @@ export function auditSkillDuplicationSummary(
 
   return {
     totalSkillsRecordCount: skillList.length,
-    totalComboSkillsCount: comboList.length,
-    totalCombinedCount: skillList.length + comboList.length,
+    totalCombinedCount: skillList.length,
     templateSharingTotalCount,
     sharedTemplateOnlyCount: Math.max(0, templateSharingTotalCount - exactIdenticalTotalCount),
     exactIdenticalTotalCount,
@@ -947,7 +920,6 @@ export function auditSkillDuplicationSummary(
     awakenedExactDuplicateGroups,
     nurtureExactDuplicateGroups,
     regimentExactDuplicateGroups,
-    comboExactDuplicateGroups,
     heroUniquePreservedCount: heroUniqueCount,
     regimentPreservedCount,
   };

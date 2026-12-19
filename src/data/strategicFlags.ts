@@ -930,7 +930,7 @@ export const STRATEGIC_FLAG_CAMPS: StrategicFlagCampDef[] = [
     hanja: '軍陣策略旗',
     subtitle: '화공 폭증 · 방진 수호 · 기력 순환 중심의 전략 군기',
     systemOverview:
-      '청풍기문과 적벽의 연환 화공, 팔진도의 철벽 수비를 구현하는 책략 군기 진영입니다. 주변 아군에게 화력 또는 피해 경감 오라를 전파하고 SP 순환을 책임집니다.',
+      '청풍기문과 적벽의 정밀 화계 진지, 팔진도의 철벽 수비를 구현하는 책략 군기 진영입니다. 주변 아군에게 화력 또는 피해 경감 오라를 전파하고 SP 순환을 책임집니다.',
     flags: STRATEGIC_FLAGS.filter((f) => f.campId === 'strategy_banners'),
   },
   {

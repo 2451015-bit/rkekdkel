@@ -527,7 +527,7 @@ export const FORMATION_DOCTRINE_DEFS: Record<FormationId, FormationDoctrineDef> 
     primaryDesc: (pct, lv3Pct) =>
       `삼재진 사용 시, 천·지·인 삼재 호응으로 인접 아군의 공격·방어·책략 위력이 ${pct.toFixed(1)}% 상승합니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
     altDesc: (pct, lv3Pct) =>
-      `삼재진 연환기: 턴 개시마다 아군 기력이 추가 회복되고 합동기 피해가 ${pct.toFixed(1)}% 강화됩니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
+      `삼재진 연환기: 턴 개시마다 아군 기력이 추가 회복되고 고유 책략·전법 위력이 ${pct.toFixed(1)}% 강화됩니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
   },
   TAEGEUK: {
     formationId: 'TAEGEUK',

@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  COMBO_SKILLS,
   ELEMENT_INFO,
   FORMATIONS,
   FORMATION_GRADE_DEFS,
@@ -62,7 +61,7 @@ export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
   onClose,
   compact = false,
 }) => {
-  const { inspectFormation, inspectComboSkill, inspectHero } = useDetailInspect();
+  const { inspectFormation } = useDetailInspect();
   const [activeTab, setActiveTab] = useState<GuideTab>('OVERVIEW');
 
   // Interactive simulator inputs
@@ -122,7 +121,7 @@ export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
   const tabs: { id: GuideTab; label: string; icon: React.ReactNode }[] = [
     { id: 'OVERVIEW', label: '종합 상호작용', icon: <Layers className="w-3.5 h-3.5" /> },
     { id: 'FORMATION', label: '진형 · 진법', icon: <Compass className="w-3.5 h-3.5" /> },
-    { id: 'BOND', label: '인연 · 합동기 · 숙적', icon: <HeartHandshake className="w-3.5 h-3.5" /> },
+    { id: 'BOND', label: '인연 · 컬렉션 · 유니온', icon: <HeartHandshake className="w-3.5 h-3.5" /> },
     { id: 'ELEMENT', label: '오행 · 단련', icon: <Flame className="w-3.5 h-3.5" /> },
   ];
 
@@ -241,7 +240,7 @@ export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
                   <p className="text-[11.5px] text-[#CBBBA3] leading-relaxed">
                     인연 <strong className="text-[#F5D689]">Lv.2 이상</strong> 장수와 맨해튼 거리 1칸 내에 인접해 적을 공격할 수
                     있으면 공격력이 <strong className="text-[#75D488]">+8%</strong> 상승하고(충의 수호{' '}
-                    <strong className="text-[#75D488]">+14%</strong>), Lv.3·전용 페어는 합동기를 해방합니다. 숙적과 맞서면 피해가{' '}
+                    <strong className="text-[#75D488]">+14%</strong>)하며, 역사적 인연 슬롯 등록 시 영구 능력치가 누적됩니다. 숙적과 맞서면 피해가{' '}
                     <strong className="text-[#FF8A75]">+15%</strong> 더 증가합니다.
                   </p>
                 </div>
@@ -425,7 +424,7 @@ export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
                       <option value={0}>없음 (미인접)</option>
                       <option value={1}>Lv.1 인연 (수호 활성)</option>
                       <option value={2}>Lv.2 인연 (공 +8%)</option>
-                      <option value={3}>Lv.3 인연 (합동기 + 공 8%)</option>
+                      <option value={3}>Lv.3 인연 (역사 결속 + 공 8%)</option>
                     </select>
                   </label>
                 </div>
@@ -495,7 +494,6 @@ export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
                     <span className="block text-[10px] text-[#A89680]">인연 · 숙적 보너스</span>
                     <span className="text-xs font-bold text-[#63B3ED]">
                       +{simResult.adjacentBondAtkPct + simResult.rivalEncounterPct}%
-                      {simResult.comboSkillUnlocked ? ' · 합동기 해방' : ''}
                     </span>
                   </div>
 
@@ -611,102 +609,28 @@ export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#55422D] bg-[#1C1611] p-3 space-y-1">
-                  <div className="text-xs font-bold text-[#B589F2]">인연 Lv.2 (친밀도 120+)</div>
+                  <div className="text-xs font-bold text-[#B589F2]">장수 최초 획득 · 조합 컬렉션</div>
                   <p className="text-[11.5px] text-[#CBBBA3] leading-relaxed">
-                    전장에서 인접하고 타깃을 함께 사정거리에 둔 인연 아군 1명당 <strong>공격력 +8%</strong> 패시브가
-                    누적 적용되며, 역사적 연환 합동기가 해방됩니다.
+                    장수를 처음 획득하면 역할·병종 특성에 맞는 영구 수집 보너스가 계정에 기록되며, 특정 조합 장수를
+                    모으면 추가 조합 컬렉션 보너스가 자동 해금됩니다.
                   </p>
                 </div>
                 <div className="rounded-lg border border-[#55422D] bg-[#1C1611] p-3 space-y-1">
-                  <div className="text-xs font-bold text-[#F5B041]">인연 Lv.3 & 숙적 시너지</div>
+                  <div className="text-xs font-bold text-[#F5B041]">역사적 인연 & 유니온</div>
                   <p className="text-[11.5px] text-[#CBBBA3] leading-relaxed">
-                    Lv.3(친밀도 220+) 달성 시 주 숙적 핵심 스탯 +1이 추가됩니다. 숙적 보유 시 기본 공·책 +8%(동시 출정 시
-                    +4%), 적 숙적과 직접 교전 시 <strong>피해 +15%</strong>를 획득합니다.
+                    중복 획득한 장수 증표를 역사적 인연 슬롯에 등록해 영구 완성할 수 있습니다. 기존 합동기·광역 화공
+                    중심 전투에서 벗어나 병종 상성, 진형, 단일 지형 화공의 전략적 가치를 극대화했습니다.
                   </p>
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-[#F5E3BC]">주요 인연 합동기 목록 ({COMBO_SKILLS.length}종)</h3>
-                  <span className="text-[11px] text-[#BBA98E]">파트너와 거리 2칸 이내 배치 시 SP를 소모해 발동</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {COMBO_SKILLS.map((combo) => {
-                    const h1 = HERO_TEMPLATES[combo.heroPair[0]]?.name ?? combo.heroPair[0];
-                    const h2 = HERO_TEMPLATES[combo.heroPair[1]]?.name ?? combo.heroPair[1];
-                    const elemMeta = ELEMENT_INFO[combo.element];
-                    return (
-                      <div
-                        key={combo.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => inspectComboSkill(combo.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            inspectComboSkill(combo.id);
-                          }
-                        }}
-                        title={`${combo.name} 합동기 상세정보`}
-                        className="rounded-lg border border-[#4E3C29] hover:border-[#D4A853] bg-[#19140F] hover:bg-[#221A13] p-2.5 space-y-1 cursor-pointer transition-colors"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-[#FFF1D0]">{combo.name}</span>
-                          <span
-                            className="px-1.5 py-0.5 rounded text-[10px] font-bold"
-                            style={{ color: elemMeta.color, backgroundColor: elemMeta.bgTint }}
-                          >
-                            {elemMeta.name}({elemMeta.hanja}) · 위력 {Math.round(combo.powerRatio * 100)}%
-                          </span>
-                        </div>
-                        <div className="text-[10.5px] font-semibold text-[#63B3ED]">
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              inspectHero(combo.heroPair[0]);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                inspectHero(combo.heroPair[0]);
-                              }
-                            }}
-                            className="hover:underline hover:text-[#90CDF4] cursor-pointer"
-                            title={`${h1} 상세정보`}
-                          >
-                            {h1}
-                          </span>{' '}
-                          ×{' '}
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              inspectHero(combo.heroPair[1]);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                inspectHero(combo.heroPair[1]);
-                              }
-                            }}
-                            className="hover:underline hover:text-[#90CDF4] cursor-pointer"
-                            title={`${h2} 상세정보`}
-                          >
-                            {h2}
-                          </span>{' '}
-                          · 필요 인연 Lv.{combo.requiredBondLevel} · SP {combo.spCost} · 사거리 {combo.range}
-                        </div>
-                        <p className="text-[11px] text-[#C5B398] leading-snug">{combo.description}</p>
-                      </div>
-                    );
-                  })}
-                </div>
+              <div className="rounded-lg border border-[#4E3C29] bg-[#19140F] p-3 space-y-1.5">
+                <h3 className="text-sm font-bold text-[#F5E3BC]">단일 지형 화공 전술 안내</h3>
+                <p className="text-[11.5px] text-[#C5B398] leading-relaxed">
+                  기존 연환·광역 화공 책략이 모두 제거되고, <strong>한 지형 화공(화계 진지)</strong>으로 개편되었습니다.
+                  평지와 숲 단 1칸에만 불길을 설치할 수 있으며(강·요새 불가), 날씨에 따라 2~4턴간 지속된 뒤 원래 지형으로
+                  복귀합니다. 강풍 시 피해가 증가하고 비·눈 시 약화되며, 감우 기우령으로 즉시 소화할 수 있습니다.
+                </p>
               </div>
             </div>
           )}

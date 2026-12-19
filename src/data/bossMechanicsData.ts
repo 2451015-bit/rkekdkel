@@ -23,13 +23,13 @@ export const BOSS_SKILL_MECHANICS: Record<BossSkillMechanicId, BossSkillMechanic
   },
   INFERNO_DOMAIN: {
     id: 'INFERNO_DOMAIN',
-    name: '업화 초토 진영',
-    hanja: '業火',
+    name: '단일 화계 진지',
+    hanja: '火陣',
     accentColor: '#EF4444',
-    triggerLabel: '짝수 턴 반경 2칸 화염 지대 폭발',
+    triggerLabel: '짝수 턴 가장 가까운 아군 1칸 화계 설치',
     effectSummary:
-      '적 보스가 반경 2칸 타일을 [초토화]로 태우고 범위 내 아군 전원에게 화염 피해와 2턴 [화상]·1턴 [사기 저하]를 겁니다.',
-    counterTip: '짝수 턴 전 반경 2칸 밖으로 물러나거나 강·성채·우천·원거리 사격으로 제압하세요.',
+      '적 보스가 가장 가까운 아군 1명의 발밑 지형(1칸)에 [화계 진지]를 설치하고 화염 피해와 2턴 [화상]을 부여합니다.',
+    counterTip: '화계 지형을 우회하거나 감우 기우령·강우 기상으로 소화하여 대응하세요.',
   },
   PHANTOM_DOPPEL: {
     id: 'PHANTOM_DOPPEL',

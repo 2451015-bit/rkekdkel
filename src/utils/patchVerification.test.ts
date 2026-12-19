@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   CITADEL_WORKSHOP_RECIPES,
-  COMBO_SKILLS,
   ENEMY_TEMPLATES,
   GUOJIA_REJUVENATED_PORTRAIT_URL,
   GUOJIA_REJUVENATION_ITEM_ID,
@@ -47,7 +46,6 @@ import {
 } from '../data/skillTaxonomy';
 import {
   COMMANDER_TACTICS,
-  COMBO_PARTNER_SP_COST,
   EQUIPMENT_SET_DEFS,
   MAX_DEPLOY_UNITS,
   MAX_SAMGONG_RANK,
@@ -62,7 +60,6 @@ import {
   evaluateGuojiaUnitRejuvenation,
   evaluateThreeExcellencies,
   executeUnifiedBossMechanicTurn,
-  executeUnifiedComboSkill,
   getAoeDamageBalanceMultiplier,
   getBossMechanicTelegraphs,
   getBuildingUpgradeCost,
@@ -81,7 +78,6 @@ import {
   resolveBattleSpawnPositions,
   resolveHeroPortraitUrl,
   sanitizeHeroSkillIsolation,
-  selectBestComboActionForUnit,
   syncPostHardCcImmunityOnStatusClear,
   tickUnitCcStateOnTurnEnd,
   toggleHeroGeneralSkillEquip,
@@ -747,71 +743,26 @@ test('8. All 7 tg_* vs tac_* pairs have distinct tactical roles with non-dominat
   assert.ok(SKILLS.tac_battle_medic.cooldown >= 2);
 });
 
-test('9. Unified Combo AI evaluates all 32 COMBO_SKILLS consistently between BattleView and battleSim', () => {
-  assert.equal(COMBO_SKILLS.length, 32);
+test('9. Combo skills and AoE fire stratagems are completely removed while single-tile fire terrain remains', () => {
   const battleViewSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/BattleView.tsx'), 'utf8');
   const battleSimSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/battleSim.ts'), 'utf8');
-  assert.ok(battleViewSrc.includes('selectBestComboActionForUnit('));
-  assert.ok(battleSimSrc.includes('selectBestComboActionForUnit('));
+  assert.ok(!battleViewSrc.includes('selectBestComboActionForUnit('));
+  assert.ok(!battleSimSrc.includes('selectBestComboActionForUnit('));
+  assert.ok(!battleViewSrc.includes('COMBO_SKILLS'));
+  assert.ok(!battleSimSrc.includes('executeUnifiedComboSkill'));
 
-  const tiles: TerrainType[][] = Array.from({ length: 5 }, () => Array<TerrainType>(8).fill('PLAIN'));
-  for (const combo of COMBO_SKILLS) {
-    const [h1Id, h2Id] = combo.heroPair;
-    const bonds = createInitialBonds();
-    const pairKey = makePairKey(h1Id, h2Id);
-    bonds[pairKey] = { ...bonds[pairKey], affinity: 220, level: 3 };
-
-    const caster = makeTestUnit(h1Id, 'ALLY', 2, 2, { sp: 120 });
-    const partner = makeTestUnit(h2Id, 'ALLY', 3, 2, { sp: 80 });
-    // Place clustered enemies at distance within combo range so AoE / single target has clear optimal tile
-    const txCluster = Math.min(7, 2 + Math.max(1, combo.range));
-    const eMain = makeTestUnit('caocao', 'ENEMY', txCluster, 2, { uid: 'e_main', hp: 1500 });
-    const eAdj = makeTestUnit('xiahoudun', 'ENEMY', txCluster, 3, { uid: 'e_adj', hp: 1500 });
-
-    const choice = selectBestComboActionForUnit({
-      caster,
-      allUnits: [caster, partner, eMain, eAdj],
-      tiles,
-      bonds,
-      weather: 'CLEAR',
-      formationId: 'CRANE',
-      formationLevel: 3,
-      doctrine: 'BALANCED',
-      cols: 8,
-      rows: 5,
-    });
-    assert.ok(choice, `Combo ${combo.id} should be selected when ready and in range`);
-    assert.equal(choice.combo.id, combo.id);
-    assert.ok(choice.hitCount >= 1);
-
-    const execRes = executeUnifiedComboSkill({
-      caster,
-      partner,
-      combo: choice.combo,
-      tx: choice.tx,
-      ty: choice.ty,
-      allUnits: [caster, partner, eMain, eAdj],
-      tiles,
-      weather: 'CLEAR',
-      formationId: 'CRANE',
-      formationDocLv: 3,
-      applyStatus: (u, st, t, src, bc) =>
-        evaluateAndApplyUnitStatus({ unit: u, statusType: st, turns: t, attacker: src, baseChance: bc, rng: () => 0 })
-          .applied,
-    });
-    assert.ok(execRes.hits.length >= 1, `Combo ${combo.id} execution must deal damage`);
-    assert.equal(caster.sp, 120 - combo.spCost);
-    assert.equal(partner.sp, 80 - COMBO_PARTNER_SP_COST);
-  }
+  const aoeFireStratagems = Object.values(SKILLS).filter(
+    (sk) => sk.element === 'FIRE' && sk.type === 'STRATAGEM' && (sk.aoeRadius ?? 0) >= 1
+  );
+  assert.equal(aoeFireStratagems.length, 0, 'All FIRE STRATAGEM skills must be single-tile (aoeRadius === 0)');
+  assert.equal(SKILLS.tac_fire_ploy.aoeRadius, 0);
 });
 
 test('10. Legacy save import, equipment-skill isolation, and protected data invariants remain intact', () => {
   // Protected counts check
-  const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
+  const audit = auditSkillDuplicationSummary(SKILLS);
   assert.equal(audit.totalSkillsRecordCount, 306);
-  assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 338);
-  assert.equal(audit.heroUniquePreservedCount, 190);
+  assert.equal(audit.heroUniquePreservedCount, 158);
   assert.equal(audit.regimentPreservedCount, 32);
   assert.equal(audit.exactIdenticalTotalCount, 0);
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
@@ -1486,13 +1437,17 @@ test('24. Five new regular historical generals (wangping, lidian, lingtong, huan
     assert.ok(CHARACTER_CHRONICLES[id], `Missing biography for ${id}`);
     assert.ok(HERO_PRIMARY_RIVAL[id], `Missing primary rival for ${id}`);
     assert.ok(HERO_BATTLE_DIALOGUES[id], `Missing battle dialogue for ${id}`);
+    const optimizedUrl = resolveOptimizedAssetUrl(tpl.portraitUrl);
+    const expectedWebp = tpl.portraitUrl.replace(/\.(jpe?g|png)$/i, '.webp');
     assert.equal(
-      resolveOptimizedAssetUrl(tpl.portraitUrl),
-      tpl.portraitUrl,
-      `JPEG portrait ${tpl.portraitUrl} must bypass .webp rewrite`
+      optimizedUrl,
+      expectedWebp,
+      `Portrait ${tpl.portraitUrl} should resolve to optimized WebP ${expectedWebp}`
     );
     const diskPath = path.join(process.cwd(), tpl.portraitUrl.replace(/^\//, ''));
-    assert.ok(fs.existsSync(diskPath), `Portrait file missing on disk: ${diskPath}`);
+    const webpDiskPath = path.join(process.cwd(), optimizedUrl.replace(/^\//, ''));
+    assert.ok(fs.existsSync(diskPath), `Original portrait missing on disk: ${diskPath}`);
+    assert.ok(fs.existsSync(webpDiskPath), `Optimized WebP missing on disk: ${webpDiskPath}`);
   }
 
   assert.ok(getSquadSynergySummary(['zhangliao', 'lidian']).some((s) => s.id === 'syn_wei_xiaoyao_hefei'));

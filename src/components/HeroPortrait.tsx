@@ -301,14 +301,14 @@ const HeroPortraitInner: React.FC<HeroPortraitProps> = ({
       />
 
       {!isEnemy && masterHighlighted && size !== 'xs' && (
-        <div className="absolute top-1 left-1 px-1.5 py-[2px] rounded text-[10px] font-bold tracking-tight leading-none backdrop-blur-md border bg-[#6E4916]/90 border-[#E5BC66]/85 text-[#FFF5DD]">
+        <div className="absolute top-1 left-1 px-1.5 py-[2px] rounded text-[10px] font-bold tracking-tight leading-none border bg-[#6E4916]/95 border-[#E5BC66]/85 text-[#FFF5DD]">
           {gRank >= 1 ? `명장 ${gRank}성` : '명장'}
         </div>
       )}
 
       {tierMeta && size !== 'xs' && (
         <div
-          className="absolute bottom-1 right-1 px-1.5 py-[2px] bg-[#0D0B09]/85 backdrop-blur-md border border-white/15 rounded text-[10px] font-bold font-mono-num leading-none shadow-sm"
+          className="absolute bottom-1 right-1 px-1.5 py-[2px] bg-[#0D0B09]/92 border border-white/15 rounded text-[10px] font-bold font-mono-num leading-none shadow-sm"
           style={{ color: masterHighlighted ? '#F5D689' : isOtherworldPaladin ? '#7AD8F6' : tierMeta.color }}
         >
           {tierMeta.text}

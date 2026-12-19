@@ -170,12 +170,9 @@ export const BattleDialoguePopup: React.FC<BattleDialoguePopupProps> = ({
           >
             {current.portraitUrl && failedSrc !== current.portraitUrl ? (
               <>
-                <SmartImg
-                  src={current.portraitUrl}
-                  alt=""
+                <div
                   aria-hidden="true"
-                  loading="lazy"
-                  className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.2)_0%,rgba(20,14,10,0.6)_72%,#0E0A07_100%)]"
                 />
                 <SmartImg
                   src={current.portraitUrl}

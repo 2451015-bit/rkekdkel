@@ -18,7 +18,6 @@ import { BOSS_SKILL_MECHANICS } from '../data/bossMechanicsData';
 import { COMMAND_SEALS } from '../data/commandSeals';
 import {
   CASTLE_BUILDINGS,
-  COMBO_SKILLS,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
@@ -299,11 +298,6 @@ export const GlobalDetailModal: React.FC = () => {
     headerTitle = sk ? getSkillDisplayName(sk, active.level ?? 1) : '무예·책략 상세';
     headerSub = sk ? SKILL_TYPE_KO[sk.type].label : '';
     accentColor = sk ? ELEMENT_INFO[sk.element].color : '#38BDF8';
-  } else if (active.kind === 'COMBO_SKILL') {
-    const cb = COMBO_SKILLS.find((c) => c.id === active.comboId);
-    headerTitle = cb?.name ?? '인연 합동기';
-    headerSub = '협동 합동기';
-    accentColor = cb ? ELEMENT_INFO[cb.element].color : '#F59E0B';
   } else if (active.kind === 'TRAINING_SUPPLY') {
     const sup = TRAINING_SUPPLIES[active.supplyId];
     headerTitle = sup?.name ?? '연무 보급품';
@@ -526,7 +520,6 @@ export const GlobalDetailModal: React.FC = () => {
                 const partnerId = id1 === tpl.id ? id2 : id1;
                 return { pairKey, partnerId, ...b };
               });
-            const comboList = COMBO_SKILLS.filter((c) => c.heroPair.includes(tpl.id));
             const rivalEntry = getHeroRivalSynergies(
               tpl.id,
               save?.roster,
@@ -1097,43 +1090,11 @@ export const GlobalDetailModal: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Bonds & Combo Skills */}
-                    {(bondsForHero.length > 0 || comboList.length > 0 || rivalEntry) && (
+                    {/* Historical Bonds & Rival Relations */}
+                    {(bondsForHero.length > 0 || rivalEntry) && (
                       <div className="rounded-lg border border-[#453425] bg-[#1D150F] p-2.5 space-y-2">
-                        <div className="font-bold text-[#F472B6]">인연 · 합동기 · 숙적 관계</div>
+                        <div className="font-bold text-[#F472B6]">역사적 인연 · 숙적 관계</div>
                         <div className="space-y-1.5">
-                          {comboList.map((c) => {
-                            const partnerId = c.heroPair[0] === tpl.id ? c.heroPair[1] : c.heroPair[0];
-                            const partnerTpl = HERO_TEMPLATES[partnerId];
-                            return (
-                              <div
-                                key={c.id}
-                                className="flex items-center justify-between gap-2 p-2 rounded bg-[#130E0A] border border-[#5B3B48]"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => inspectTarget({ kind: 'COMBO_SKILL', comboId: c.id })}
-                                  className="text-left min-w-0 flex-1 cursor-pointer hover:underline"
-                                >
-                                  <div className="font-bold text-[#FDE047] truncate">
-                                    합동기 · {c.name}
-                                  </div>
-                                  <div className="text-[10.5px] text-[#DFCAA2] truncate">
-                                    파트너: {partnerTpl?.name ?? partnerId} (인연 Lv.{c.requiredBondLevel})
-                                  </div>
-                                </button>
-                                {partnerTpl && (
-                                  <HeroPortrait
-                                    src={partnerTpl.portraitUrl}
-                                    name={partnerTpl.name}
-                                    element={partnerTpl.element}
-                                    size="xs"
-                                    onClick={() => inspectTarget({ kind: 'HERO', heroId: partnerTpl.id })}
-                                  />
-                                )}
-                              </div>
-                            );
-                          })}
                           {bondsForHero.map((b) => {
                             const partnerTpl = HERO_TEMPLATES[b.partnerId];
                             return (
@@ -1718,55 +1679,6 @@ export const GlobalDetailModal: React.FC = () => {
                     </div>
                   </button>
                 )}
-              </div>
-            );
-          })()}
-
-          {/* ======================== COMBO SKILL ======================== */}
-          {active.kind === 'COMBO_SKILL' && (() => {
-            const cb = COMBO_SKILLS.find((c) => c.id === active.comboId);
-            if (!cb) return <p>합동기 정보를 찾을 수 없습니다.</p>;
-            const [idA, idB] = cb.heroPair;
-            const heroA = HERO_TEMPLATES[idA];
-            const heroB = HERO_TEMPLATES[idB];
-            const elem = ELEMENT_INFO[cb.element];
-
-            return (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  {[heroA, heroB].map((h) =>
-                    h ? (
-                      <button
-                        key={h.id}
-                        type="button"
-                        onClick={() => inspectTarget({ kind: 'HERO', heroId: h.id })}
-                        className="flex items-center gap-2 p-2 rounded-lg bg-[#1F1711] hover:bg-[#2C2017] border border-[#6E532F] text-left cursor-pointer"
-                      >
-                        <HeroPortrait src={h.portraitUrl} name={h.name} element={h.element} size="sm" />
-                        <div className="min-w-0">
-                          <div className="font-bold text-[#FAF0DC] truncate">{h.name}</div>
-                          <div className="text-[10px] text-[#C8B89A] truncate">{h.title}</div>
-                        </div>
-                      </button>
-                    ) : null
-                  )}
-                </div>
-
-                <div className="rounded-lg border border-[#5A442C] bg-[#1B140E] p-3 space-y-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      className="px-2 py-0.5 rounded text-[10.5px] font-black border"
-                      style={{ borderColor: elem.color, color: elem.color }}
-                    >
-                      {elem.name}({elem.hanja})
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#140F0B] border border-[#5A442C] text-[10.5px] font-mono-num">
-                      필요 인연 Lv.{cb.requiredBondLevel} · SP {cb.spCost} · 위력 ×{cb.powerRatio}
-                    </span>
-                  </div>
-                  <p className="text-[11.5px] italic text-[#F5DFAD]">“{cb.battleCry}”</p>
-                  <p className="text-[12px] text-[#E6D6BC] leading-relaxed">{cb.description}</p>
-                </div>
               </div>
             );
           })()}

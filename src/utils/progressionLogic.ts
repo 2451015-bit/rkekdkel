@@ -72,6 +72,10 @@ import { evaluateNationalOfficers } from '../systems/governance/officerSystem';
 import { getActiveNationalPolicy } from '../systems/governance/policySystem';
 import { getHeroDomesticStats } from '../systems/rpg/heroGrowthSystem';
 import { evaluateFamilyUnion } from '../data/familyUnionData';
+import {
+  computeUnifiedCollectionBonuses,
+  normalizeUnifiedCollectionState,
+} from './collectionSystem';
 import { SimPartyPreset, SimResult, simulateBattle } from './battleSim';
 
 export function createEmptyDailyQuestState(): DailyQuestState {
@@ -298,6 +302,9 @@ export function calculateHeroCombatPower(
   const synCrit = squadSynergies.reduce((acc, s) => acc + s.critBonus, 0);
   const effectiveFormId: FormationId = hero.formationId ?? save.formationId;
   const familyUnionBonuses = evaluateFamilyUnion(save).bonuses;
+  const unifiedCollectionBonuses = computeUnifiedCollectionBonuses(
+    normalizeUnifiedCollectionState(save.collectionState, save.roster, save.bonds)
+  );
   const res = calculateHeroCoreAndDerived(hero, save.inventory, save.buildings, {
     formationId: effectiveFormId,
     formationLevel: save.formationLevels?.[effectiveFormId] ?? 1,
@@ -322,6 +329,7 @@ export function calculateHeroCombatPower(
     rpgTraitLevels: save.rpgTraitLevels,
     heroStatShopLevels: save.heroStatShopLevels,
     familyUnionBonuses,
+    unifiedCollectionBonuses,
     threeExcellencies: save.threeExcellencies,
     paladinSanctuary: save.paladinSanctuary,
     citadelGovernance: {
@@ -368,6 +376,9 @@ export function evaluateExpeditionMatchup(
   const allyFamilies = new Set<TroopFamily>();
   const allyForms = new Set<FormationId>();
   const familyUnionBonuses = evaluateFamilyUnion(save).bonuses;
+  const unifiedCollectionBonuses = computeUnifiedCollectionBonuses(
+    normalizeUnifiedCollectionState(save.collectionState, save.roster, save.bonds)
+  );
 
   for (const sl of slots) {
     const hero = save.roster[sl.heroId];
@@ -398,6 +409,7 @@ export function evaluateExpeditionMatchup(
       rpgTraitLevels: save.rpgTraitLevels,
       heroStatShopLevels: save.heroStatShopLevels,
       familyUnionBonuses,
+      unifiedCollectionBonuses,
       trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
       activeTrainingSupplyId: save.activeTrainingSupplyId,
       threeExcellencies: save.threeExcellencies,
@@ -1455,7 +1467,7 @@ export const SPARRING_SCENARIOS: MissionDef[] = [
   }),
   makeSparringScenario({
     id: 'spar_wind_stratagem',
-    title: '제4연무 · 방통 연환 화공 시험',
+    title: '제4연무 · 방통 화계 진지 시험',
     difficulty: 7,
     recommendedLevel: 18,
     enemyFormationId: 'CRESCENT',
@@ -1529,6 +1541,9 @@ export function buildSparringPartyFromSave(save: GameSaveState): SimPartyPreset 
     rpgTraitLevels: save.rpgTraitLevels,
     heroStatShopLevels: save.heroStatShopLevels,
     familyUnionBonuses: evaluateFamilyUnion(save).bonuses,
+    unifiedCollectionBonuses: computeUnifiedCollectionBonuses(
+      normalizeUnifiedCollectionState(save.collectionState, save.roster, save.bonds)
+    ),
     activeTrainingSupplyId: save.activeTrainingSupplyId,
     bondLevel: Math.max(0, Math.min(3, avgBondLv)) as 0 | 1 | 2 | 3,
   };

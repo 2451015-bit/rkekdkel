@@ -51,6 +51,7 @@ export const SmartImg: React.FC<SmartImgProps> = ({
       loading={loading}
       decoding={decoding}
       referrerPolicy={referrerPolicy}
+      fetchPriority={rest.fetchPriority ?? (loading === 'eager' ? 'high' : 'low')}
       onError={(e) => {
         if (!useFallback && src && optimized !== src) {
           setUseFallback(true);

@@ -63,7 +63,6 @@ test('tactical interaction preview combines formation, bond bonuses, and element
   assert.equal(result.elementMatchupMult, 1.94);
   assert.equal(result.adjacentBondAtkPct, 22);
   assert.equal(result.rivalEncounterPct, 15);
-  assert.equal(result.comboSkillUnlocked, true);
   // 1.16 * 1.18 * 1.37 * 1.24 * 1.9435 = 4.5208 -> 4.52
   assert.equal(result.combinedPhysicalMult, 4.52);
 });
@@ -92,7 +91,6 @@ test('tactical interaction preview handles neutral and disadvantaged scenarios',
   assert.equal(result.elementMatchupMult, 0.56);
   assert.equal(result.elementMasteryPct, 0);
   assert.equal(result.adjacentBondAtkPct, 0);
-  assert.equal(result.comboSkillUnlocked, false);
   // 1.0 * 1.0 * 1.0 * 0.8 * 0.56 = 0.448 -> 0.45
   assert.equal(result.combinedPhysicalMult, 0.45);
 });

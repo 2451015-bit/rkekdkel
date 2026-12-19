@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeftRight, HeartHandshake, Shield, Sparkles, Swords, X } from 'lucide-react';
 import {
-  COMBO_SKILLS,
   ELEMENT_INFO,
   HERO_PRIMARY_RIVAL,
   HERO_TEMPLATES,
@@ -95,7 +94,7 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
   onSelectHeroInRoster,
   onClose,
 }) => {
-  const { inspectHero, inspectComboSkill } = useDetailInspect();
+  const { inspectHero } = useDetailInspect();
   const defaultRightId =
     heroes.find((h) => h.id !== initialLeftId)?.id ?? initialLeftId;
   const [leftId, setLeftId] = useState<string>(initialLeftId);
@@ -218,11 +217,6 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
   const pairKey = makePairKey(leftData.hero.id, rightData.hero.id);
   const histBond = HISTORICAL_BONDS[pairKey];
   const activeBond = bonds[pairKey];
-  const comboSkill = COMBO_SKILLS.find(
-    (c) =>
-      (c.heroPair[0] === leftData.hero.id && c.heroPair[1] === rightData.hero.id) ||
-      (c.heroPair[1] === leftData.hero.id && c.heroPair[0] === rightData.hero.id)
-  );
   const isPrimaryRival =
     HERO_PRIMARY_RIVAL[leftData.hero.id]?.rivalId === rightData.hero.id ||
     HERO_PRIMARY_RIVAL[rightData.hero.id]?.rivalId === leftData.hero.id;
@@ -411,7 +405,7 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <span className="font-bold text-[#F2C15A] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
-                상성 · 인연 · 합동기 분석
+                상성 · 역사 인연 분석
               </span>
               <span
                 className={`font-bold ${
@@ -448,18 +442,6 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
                 ) : (
                   <div className="text-[#9E8E78]">
                     특수 역사 인연 없음 · 동시 출진 시 기본 전우 유대 누적
-                  </div>
-                )}
-                {comboSkill && (
-                  <div
-                    onClick={() => inspectComboSkill(comboSkill.id)}
-                    title={`${comboSkill.name} 상세정보 보기`}
-                    className="flex items-center gap-1.5 text-[#F5D689] hover:underline cursor-pointer"
-                  >
-                    <Shield className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      전용 합동기 해금 대상: <strong>{comboSkill.name}</strong> (필요 인연 Lv.{comboSkill.requiredBondLevel})
-                    </span>
                   </div>
                 )}
                 {isPrimaryRival && (

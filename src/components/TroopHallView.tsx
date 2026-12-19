@@ -2007,11 +2007,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     <div className="absolute inset-0 overflow-hidden bg-[#140E08]">
                       {!imgFailed ? (
                         <>
-                          <SmartImg
-                            src={art.imageUrl}
-                            alt=""
+                          <div
                             aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
+                            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.18)_0%,rgba(20,14,8,0.65)_75%,#0E0905_100%)] @xl:hidden"
                           />
                           <SmartImg
                             src={art.imageUrl}
@@ -2839,11 +2837,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     <div className="absolute inset-0 overflow-hidden bg-[#140E08]">
                       {!imgFailed ? (
                         <>
-                          <SmartImg
-                            src={seal.imageUrl}
-                            alt=""
+                          <div
                             aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
+                            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.18)_0%,rgba(20,14,8,0.65)_75%,#0E0905_100%)] @xl:hidden"
                           />
                           <SmartImg
                             src={seal.imageUrl}
@@ -3755,11 +3751,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     <div className="absolute inset-0 overflow-hidden bg-[#140E08]">
                       {!imgFailed ? (
                         <>
-                          <SmartImg
-                            src={flag.imageUrl}
-                            alt=""
+                          <div
                             aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
+                            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.18)_0%,rgba(20,14,8,0.65)_75%,#0E0905_100%)] @xl:hidden"
                           />
                           <SmartImg
                             src={flag.imageUrl}
@@ -4760,11 +4754,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     title={`${ytReg.name} 상세 정보`}
                     className="relative rounded-lg overflow-hidden border-2 border-[#A47D3B] hover:border-[#F5C451] bg-[#140E08] aspect-[3/4] max-w-[260px] mx-auto @xl:max-w-none @xl:aspect-auto w-full min-h-[250px] flex flex-col justify-between cursor-pointer transition-colors"
                   >
-                    <SmartImg
-                      src={ytReg.imageUrl}
-                      alt=""
+                    <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
+                      className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(245,196,81,0.16)_0%,rgba(20,14,8,0.65)_75%,#0E0905_100%)] @xl:hidden"
                     />
                     <SmartImg
                       src={ytReg.imageUrl}
@@ -5040,11 +5032,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     title={`${gjReg.name} 상세 정보`}
                     className="relative rounded-lg overflow-hidden border-2 border-[#4B8DB5] hover:border-[#7DD3FC] bg-[#0B151F] aspect-[3/4] max-w-[260px] mx-auto @xl:max-w-none @xl:aspect-auto w-full min-h-[250px] flex flex-col justify-between cursor-pointer transition-colors"
                   >
-                    <SmartImg
-                      src={gjReg.imageUrl}
-                      alt=""
+                    <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
+                      className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(125,211,252,0.16)_0%,rgba(11,21,31,0.65)_75%,#070D14_100%)] @xl:hidden"
                     />
                     <SmartImg
                       src={gjReg.imageUrl}
@@ -5448,11 +5438,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                     title={`${syReg.name} 상세 정보`}
                     className="relative rounded-lg overflow-hidden border-2 border-[#E06A6A] hover:border-[#FCA5A5] bg-[#1A0B0E] aspect-[3/4] max-w-[260px] mx-auto @xl:max-w-none @xl:aspect-auto w-full min-h-[250px] flex flex-col justify-between cursor-pointer transition-colors"
                   >
-                    <SmartImg
-                      src={syReg.imageUrl}
-                      alt=""
+                    <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 @xl:hidden"
+                      className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(252,165,165,0.16)_0%,rgba(26,11,14,0.65)_75%,#100709_100%)] @xl:hidden"
                     />
                     <SmartImg
                       src={syReg.imageUrl}
@@ -6369,11 +6357,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 <div className="absolute inset-0 overflow-hidden bg-[#140E08]">
                   {!imgFailed ? (
                     <>
-                      <SmartImg
-                        src={reg.imageUrl}
-                        alt=""
+                      <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110 @xl:hidden"
+                        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.16)_0%,rgba(20,14,8,0.6)_75%,#0E0905_100%)] @xl:hidden"
                       />
                       <SmartImg
                         src={reg.imageUrl}

@@ -68,7 +68,7 @@ const STARTER_CAMPS = [
     hanja: '蜀漢',
     title: '도원결의 결사대',
     subtitle: '유비 · 관우 · 장비',
-    desc: '강력한 도원결의 합동기와 치유·돌파 밸런스로 안정적인 초반 육성이 가능한 진영입니다.',
+    desc: '도원결의 역사 인연과 치유·돌파 밸런스로 안정적인 초반 육성이 가능한 진영입니다.',
     heroes: ['liubei', 'guanyu', 'zhangfei'],
     accent: '#4CA97E',
     sealBg: 'from-[#225E3A] to-[#133822]',
@@ -88,7 +88,7 @@ const STARTER_CAMPS = [
     hanja: '孫吳',
     title: '강동 적벽 화공단',
     subtitle: '주유 · 손상향 · 조운',
-    desc: '화(火) 속성 광역 화공과 장거리 저격, 신출귀몰한 기동타격이 돋보이는 진영입니다.',
+    desc: '화(火) 속성 단일 지형 화계와 장거리 저격, 신출귀몰한 기동타격이 돋보이는 진영입니다.',
     heroes: ['zhouyu', 'sunshangxiang', 'zhaoyun'],
     accent: '#E05A47',
     sealBg: 'from-[#8D2522] to-[#541412]',
@@ -493,11 +493,9 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
         }}
       >
         <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#120E0B]">
-          <SmartImg
-            src={resolvedPortrait}
-            alt=""
+          <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.16)_0%,rgba(18,13,9,0.58)_72%,#0E0A07_100%)]"
           />
           <SmartImg
             src={resolvedPortrait}
@@ -1415,11 +1413,9 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                               }}
                             >
                               <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#120E0B]">
-                                <SmartImg
-                                  src={tpl.portraitUrl}
-                                  alt=""
+                                <div
                                   aria-hidden="true"
-                                  className="pointer-events-none absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110"
+                                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.16)_0%,rgba(18,13,9,0.58)_72%,#0E0A07_100%)]"
                                 />
                                 <SmartImg
                                   src={tpl.portraitUrl}

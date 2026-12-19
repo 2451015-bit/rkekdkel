@@ -76,6 +76,7 @@ import {
   WarArtState,
   PaladinSanctuaryState,
   PetSystemState,
+  UnifiedBonusSummary,
 } from '../types/game';
 import { computeActivePetBonuses } from '../data/petData';
 import {
@@ -198,6 +199,7 @@ export interface HeroRosterViewProps {
   heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>;
   trainingGlobalUnlocks?: TrainingGlobalUnlocks;
   familyUnionBonuses?: FamilyUnionBonuses;
+  unifiedCollectionBonuses?: UnifiedBonusSummary;
   onAutoEquipHeroGear?: (heroId: string) => string;
   onUnequipAllHeroGear?: (heroId: string) => void;
   onUpgradeGongsunSkill?: (mode: 'ONE' | 'FAST', heroId?: string) => string;
@@ -355,6 +357,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   heroStatShopLevels,
   trainingGlobalUnlocks,
   familyUnionBonuses,
+  unifiedCollectionBonuses,
   onAutoEquipHeroGear,
   onUnequipAllHeroGear,
   onUpgradeGongsunSkill,
@@ -531,6 +534,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         rpgTraitLevels,
         heroStatShopLevels,
         familyUnionBonuses,
+        unifiedCollectionBonuses,
         battleScope: 'GLOBAL',
         trainingGlobalUnlocks,
         unlockedFormations,
@@ -605,6 +609,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         rpgTraitLevels,
         heroStatShopLevels,
         familyUnionBonuses,
+        unifiedCollectionBonuses,
         petBonuses,
         jinhaeChangryongUpgraded,
       },

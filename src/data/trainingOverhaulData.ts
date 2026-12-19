@@ -327,7 +327,7 @@ export const TRAINING_BATTLEFIELDS: TrainingBattlefieldDef[] = [
   },
   {
     id: 'tb_chibi_inferno',
-    name: '적벽대전 · 동남풍 연환 화공',
+    name: '적벽대전 · 동남풍 화계 진지',
     subtitle: '화공 책략·방어·스턴저항 연마',
     eraCategory: 'THREE_KINGDOMS',
     eraLabel: '삼국지',

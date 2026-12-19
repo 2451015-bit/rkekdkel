@@ -508,7 +508,7 @@ const TOWER_FLOOR_TEMPLATES: {
     escortIds: ['en_huaxiong', 'en_gaoshun', 'en_xuchu', 'en_yanliang'],
   },
   {
-    title: '13층 · 적벽 연환 화공',
+    title: '13층 · 적벽 화계 진지',
     subtitle: '봉추 방통과 태평도',
     region: '적벽 강안',
     weather: 'WIND',

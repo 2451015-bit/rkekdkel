@@ -38,7 +38,6 @@ export type InspectTarget =
     }
   | { kind: 'ITEM'; templateId: string; instance?: InventoryItem; ownerHeroId?: string }
   | { kind: 'SKILL'; skillId: string; level?: number; heroId?: string }
-  | { kind: 'COMBO_SKILL'; comboId: string }
   | { kind: 'TRAINING_SUPPLY'; supplyId: TrainingSupplyId }
   | {
       kind: 'TRAINING_BATTLEFIELD';
@@ -79,7 +78,6 @@ export interface DetailInspectActions {
   inspectEnemy: (params: Omit<Extract<InspectTarget, { kind: 'ENEMY' }>, 'kind'>) => void;
   inspectItem: (templateId: string, instance?: InventoryItem, ownerHeroId?: string) => void;
   inspectSkill: (skillId: string, level?: number, heroId?: string) => void;
-  inspectComboSkill: (comboId: string) => void;
   inspectSupply: (supplyId: TrainingSupplyId) => void;
   inspectBattlefield: (battlefieldId: TrainingBattlefieldId, difficulty?: MissionDifficulty) => void;
   inspectOrb: (grade: OrbGrade) => void;
@@ -113,7 +111,6 @@ const FALLBACK_CONTEXT: DetailInspectActions = {
   inspectEnemy: noop,
   inspectItem: noop,
   inspectSkill: noop,
-  inspectComboSkill: noop,
   inspectSupply: noop,
   inspectBattlefield: noop,
   inspectOrb: noop,
@@ -167,7 +164,6 @@ export const DetailInspectProvider: React.FC<{
         inspectTarget({ kind: 'ITEM', templateId, instance, ownerHeroId }),
       inspectSkill: (skillId, level, heroId) =>
         inspectTarget({ kind: 'SKILL', skillId, level, heroId }),
-      inspectComboSkill: (comboId) => inspectTarget({ kind: 'COMBO_SKILL', comboId }),
       inspectSupply: (supplyId) => inspectTarget({ kind: 'TRAINING_SUPPLY', supplyId }),
       inspectBattlefield: (battlefieldId, difficulty) =>
         inspectTarget({ kind: 'TRAINING_BATTLEFIELD', battlefieldId, difficulty }),

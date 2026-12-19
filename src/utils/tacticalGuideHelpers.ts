@@ -191,7 +191,6 @@ export interface TacticalInteractionSummary {
   elementRelation: 'ADVANTAGE' | 'DISADVANTAGE' | 'NEUTRAL';
   adjacentBondAtkPct: number;
   rivalEncounterPct: number;
-  comboSkillUnlocked: boolean;
   combinedPhysicalMult: number;
   combinedStratagemMult: number;
 }
@@ -255,7 +254,6 @@ export function computeTacticalInteractionPreview(
     elementRelation: elemCheck.relation,
     adjacentBondAtkPct,
     rivalEncounterPct,
-    comboSkillUnlocked: input.adjacentBondLevel >= 3,
     combinedPhysicalMult,
     combinedStratagemMult,
   };

@@ -715,25 +715,6 @@ export interface SkillDef {
   learnableFamilies: TroopFamily[] | 'ALL';
 }
 
-export interface ComboSkillDef {
-  id: string;
-  name: string;
-  heroPair: [string, string];
-  requiredBondLevel: number;
-  type?: 'PHYSICAL' | 'STRATAGEM';
-  element: ElementType;
-  spCost: number;
-  cooldown?: number;
-  range: number;
-  aoeRadius: number;
-  powerRatio: number;
-  statusEffect?: StatusEffectType;
-  statusDuration?: number;
-  statusChance?: number;
-  description: string;
-  battleCry: string;
-}
-
 export interface TreasureSkillDef {
   id: string;
   name: string;
@@ -2213,6 +2194,68 @@ export interface TowerFloorSpec {
   firstClearReward: ProgressionRewardBundle;
 }
 
+export type HistoricalBondCategory = 'HISTORICAL' | 'IF' | 'FACTION' | 'RIVAL' | 'GROUP';
+
+export type ModernUnionCategory = 'FACTION' | 'ERA' | 'EVENT' | 'ROLE' | 'RIVAL';
+
+export interface UnifiedBonusPayload {
+  coreStr?: number;
+  coreInt?: number;
+  coreLdr?: number;
+  coreAgi?: number;
+  atkPct?: number;
+  magPct?: number;
+  defPct?: number;
+  hpPct?: number;
+  critBonus?: number;
+  critDmgPct?: number;
+  evadeBonus?: number;
+  magDef?: number;
+  spPerTurn?: number;
+  armorPiercePct?: number;
+  dmgReductionPct?: number;
+}
+
+export interface UnifiedCollectionState {
+  /** 최초 획득 기록(중복 조각 소모나 재편성으로 절대 삭제되지 않음) */
+  acquiredHeroIds: string[];
+  /** 역사적 인연 슬롯별 중복 장수 등록 기록 (bondId -> registered heroIds[]) */
+  registeredBondSlots: Record<string, string[]>;
+  /** 모든 슬롯 등록 완료된 인연 ID 목록 */
+  completedBondIds: string[];
+  /** 보상 수령 완료한 장수 조합 컬렉션 ID 목록 */
+  claimedCollectionIds: string[];
+  /** 보상 수령 완료한 현대화 유니온 그룹 ID 목록 */
+  claimedUnionIds: string[];
+  /** 구버전 인연 데이터 마이그레이션 완료 여부 */
+  migratedLegacyBonds?: boolean;
+}
+
+export interface UnifiedBonusSummary {
+  coreStr: number;
+  coreInt: number;
+  coreLdr: number;
+  coreAgi: number;
+  atkPct: number;
+  magPct: number;
+  defPct: number;
+  hpPct: number;
+  critBonus: number;
+  critDmgPct: number;
+  evadeBonus: number;
+  magDef: number;
+  spPerTurn: number;
+  armorPiercePct: number;
+  dmgReductionPct: number;
+  completedBondPairs: string[];
+  sourceCounts: {
+    heroCollection: number;
+    comboCollection: number;
+    historicalBonds: number;
+    unionGroups: number;
+  };
+}
+
 export interface GameSaveState {
   started: boolean;
   day: number;
@@ -2321,6 +2364,8 @@ export interface GameSaveState {
   unlockedFormations?: FormationId[]; // 해금된 진형 목록 (기본 8종 + 연무장 해금 4종)
   heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>; // 장수 능력 강화 상점 누적 단계
   familyChronicle?: FamilyChronicleState; // 가족 연대기 · 2세 아이 육성 · 가문 유니온
+  /** 통합 역사 인연 · 최초 획득 컬렉션 · 조합 컬렉션 · 현대화 유니온 상태 */
+  collectionState?: UnifiedCollectionState;
   // 성채 RPG 개편: 군량·약초 · 출정 식량 배급 · 무기 재료 & 진형 무기 강도 · 시설 일일 가동/숙련 · 돌발 사건
   food?: number;
   herbs?: number;

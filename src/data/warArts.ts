@@ -475,7 +475,7 @@ export const WAR_ARTS: WarArtDef[] = [
     rarityColor: '#E5B85C',
     commanderHint: '제갈량 · 주유 · 사마의',
     imageUrl: '/src/assets/images/art_dunjia_heaven_manhwa_1797595649750.jpg',
-    suitability: '천기 책략·광역 화공·선제 궁극기 회전 지휘',
+    suitability: '천기 책략·단일 지형 화계·선제 궁극기 회전 지휘',
     artRoleLabel: '천명 비전 서책',
     description:
       '천시와 지리, 팔문의 생사를 꿰뚫는 전설의 기문둔갑 천서입니다. 책략 위력과 개전 SP, 회피율과 치명타를 천명 수준으로 끌어올립니다.',

@@ -14,7 +14,6 @@ import {
   CITADEL_WORKSHOP_MATERIALS,
   CITADEL_WORKSHOP_RECIPES,
   COLLECTIONS,
-  COMBO_SKILLS,
   DEFAULT_HERO_PORTRAIT,
   DEFAULT_UNLOCKED_FORMATIONS,
   ELEMENT_INFO,
@@ -297,13 +296,10 @@ import {
   evaluateDuelExchange,
   computeEffectiveStatusChance,
   feedHorse,
-  COMBO_PARTNER_SP_COST,
   applySkillHealExtraEffects,
   applySkillOffensePostCastExtraEffects,
   executeUnifiedBossMechanicTurn,
-  executeUnifiedComboSkill,
   getAllEnemyThreatTiles,
-  getAvailableComboSkillsForUnit,
   getBaekmaCounterBlockChance,
   getBaekmaReflectDmgReduction,
   getBossMechanicTelegraphs,
@@ -311,7 +307,6 @@ import {
   getCheonsimSanctuaryAura,
   getCheonsimTalismanStrikeBonus,
   getCitadelReadinessStanceDef,
-  getComboSkillOptionsForUnit,
   getEffectiveAttackRange,
   getElementMultiplier,
   getGuixinDebuffBonus,
@@ -1722,7 +1717,7 @@ test('getUnitTerrainModifiers computes exact unit-specific ATK/DEF/evade/range m
   const scorchedFire = getUnitTerrainModifiers(archerUnit, 'SCORCHED');
   assert.equal(scorchedFire.defBonusPct, -10);
   assert.equal(scorchedFire.elemTerrainBonusPct, 15);
-  assert.equal(scorchedFire.turnHpBurnPct, 7);
+  assert.equal(scorchedFire.turnHpBurnPct, 6);
 
   const fortressMod = getUnitTerrainModifiers(archerUnit, 'FORTRESS');
   assert.equal(fortressMod.defBonusPct, 25);
@@ -5498,7 +5493,7 @@ test('Random Roulette rotates 2 featured items per spin and drops exclusive item
 test('Korean skill names are intuitive while keeping stg_nancham and stg_simgong test display compatibility', () => {
   assert.equal(getSkillDisplayName(SKILLS.stg_nancham, 1), '난참(1단계)');
   assert.equal(getSkillDisplayName(SKILLS.stg_simgong, 2), '심공(2단계)');
-  assert.equal(SKILLS.tac_fire_ploy.name, '불길 공격');
+  assert.equal(SKILLS.tac_fire_ploy.name, '단일 지형 화공');
   assert.equal(SKILLS.tac_calm.name, '치료 및 상태 정화');
   assert.equal(SKILLS.wpn_qinglong_crescent.name, '방어 뚫는 일격');
 });
@@ -6187,10 +6182,6 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
       assert.ok(sk.powerRatio > 0, `Active skill ${sk.id} must have positive powerRatio`);
     }
   }
-  for (const csk of Object.values(COMBO_SKILLS)) {
-    assert.ok(validElements.has(csk.element), `Combo skill ${csk.id} has invalid element: ${csk.element}`);
-    assert.ok(ELEMENT_INFO[csk.element], `Missing ELEMENT_INFO entry for combo skill ${csk.id}`);
-  }
 
   // Rebalanced kunlun fan storm & tactical / awakened band checks
   assert.equal(SKILLS.wpn_mythic_kunlun_tempest.element, 'WOOD');
@@ -6532,11 +6523,9 @@ test('Rebalanced STRATAGEM attack skills stay tuned while protected regiments, f
   assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 32);
 });
 
-test('Skill duplication audit verifies zero exact-identical skills across all categories and 338-skill accounting', () => {
-  const audit = auditSkillDuplicationSummary(SKILLS, COMBO_SKILLS);
+test('Skill duplication audit verifies zero exact-identical skills across all categories and 306-skill accounting', () => {
+  const audit = auditSkillDuplicationSummary(SKILLS);
   assert.equal(audit.totalSkillsRecordCount, 306);
-  assert.equal(audit.totalComboSkillsCount, 32);
-  assert.equal(audit.totalCombinedCount, 338);
 
   // 모든 카테고리에서 완전 중복 스킬 0건
   assert.equal(audit.exactIdenticalTotalCount, 0);
@@ -6546,10 +6535,9 @@ test('Skill duplication audit verifies zero exact-identical skills across all ca
   assert.equal(audit.awakenedExactDuplicateGroups.length, 0);
   assert.equal(audit.nurtureExactDuplicateGroups.length, 0);
   assert.equal(audit.regimentExactDuplicateGroups.length, 0);
-  assert.equal(audit.comboExactDuplicateGroups.length, 0);
 
   // 고유/보호 스킬 보존 수치 정확성 검증
-  assert.equal(audit.heroUniquePreservedCount, 190);
+  assert.equal(audit.heroUniquePreservedCount, 158);
   assert.equal(audit.regimentPreservedCount, 32);
 });
 
@@ -6659,76 +6647,14 @@ test('Awakened heals restore ally SP, mandate scroll buffs around caster, and no
   assert.ok(SKILLS.sig_tianyu_frontier_pacify.cooldown >= 2);
 });
 
-test('COMBO_SKILLS normalize type/cooldown/partner SP/status effects across options and unified execution', () => {
-  assert.equal(COMBO_SKILLS.length, 32);
-  for (const c of COMBO_SKILLS) {
-    assert.ok(c.type === 'PHYSICAL' || c.type === 'STRATAGEM', `Combo ${c.id} missing type`);
-    assert.ok((c.cooldown ?? 0) >= 3, `Combo ${c.id} missing cooldown >= 3`);
-    assert.ok(Boolean(c.statusEffect), `Combo ${c.id} missing statusEffect`);
-    assert.ok((c.statusChance ?? 0) > 0 && (c.statusChance ?? 0) <= 1, `Combo ${c.id} invalid statusChance`);
-  }
-
-  const bonds = createInitialBonds();
-  const key = makePairKey('zhugeliang', 'zhouyu');
-  bonds[key] = { ...bonds[key], affinity: 200, level: 3 };
-
-  const zhuge = makeBattleUnitFixture('zhugeliang', 'BAGUA', 'ALLY', 2, 2);
-  zhuge.stats.mag = 240;
-  zhuge.stats.atk = 90;
-  zhuge.sp = 100;
-  const zhouyu = makeBattleUnitFixture('zhouyu', 'BAGUA', 'ALLY', 3, 2);
-  zhouyu.stats.mag = 220;
-  zhouyu.sp = 10; // Below COMBO_PARTNER_SP_COST (15)
-
-  const enemy = makeBattleUnitFixture('caocao', 'SQUARE', 'ENEMY', 4, 2);
-  enemy.stats.maxHp = 2000;
-  enemy.hp = 2000;
-  enemy.stats.def = 180;
-  enemy.stats.magDef = 60;
-
-  const optsLowSp = getComboSkillOptionsForUnit({ caster: zhuge, allUnits: [zhuge, zhouyu, enemy], bonds });
-  assert.ok(optsLowSp.length >= 1);
-  assert.equal(optsLowSp[0].partnerSpOk, false);
-  assert.equal(optsLowSp[0].ready, false);
-  assert.equal(getAvailableComboSkillsForUnit({ caster: zhuge, allUnits: [zhuge, zhouyu, enemy], bonds }).length, 0);
-
-  zhouyu.sp = 50;
-  const avail = getAvailableComboSkillsForUnit({ caster: zhuge, allUnits: [zhuge, zhouyu, enemy], bonds });
-  assert.ok(avail.length >= 1);
-  const combo = avail[0].combo;
-  assert.equal(combo.type, 'STRATAGEM');
-
-  const tiles: TerrainType[][] = Array.from({ length: 5 }, () => Array<TerrainType>(8).fill('PLAIN'));
-  const execRes = executeUnifiedComboSkill({
-    caster: zhuge,
-    partner: zhouyu,
-    combo,
-    tx: enemy.x,
-    ty: enemy.y,
-    allUnits: [zhuge, zhouyu, enemy],
-    tiles,
-    weather: 'CLEAR',
-    formationId: 'BAGUA',
-    formationDocLv: 1,
-    applyStatus: (target, st, turns) => {
-      target.statuses = [...target.statuses.filter((s) => s.type !== st), { type: st, turns }];
-      return true;
-    },
-  });
-
-  assert.equal(execRes.hits.length, 1);
-  assert.ok(execRes.hits[0].dmg > 40);
-  assert.equal(zhuge.sp, 100 - combo.spCost);
-  assert.equal(zhouyu.sp, 50 - COMBO_PARTNER_SP_COST);
-  assert.equal(zhuge.cooldowns[combo.id], combo.cooldown);
-  assert.equal(zhouyu.cooldowns[combo.id], combo.cooldown);
-  assert.ok(enemy.statuses.some((s) => s.type === combo.statusEffect));
-
-  // Cooldown prevents immediate re-use even if SP restored
-  zhuge.hasActed = false;
-  zhuge.sp = 100;
-  zhouyu.sp = 100;
-  assert.equal(getAvailableComboSkillsForUnit({ caster: zhuge, allUnits: [zhuge, zhouyu, enemy], bonds }).length, 0);
+test('AoE FIRE stratagems are converted to single-tile fire terrain hazards', () => {
+  const badFireSkills = Object.values(SKILLS).filter(
+    (sk) => sk.element === 'FIRE' && sk.type === 'STRATAGEM' && (sk.aoeRadius ?? 0) >= 1
+  );
+  assert.equal(badFireSkills.length, 0);
+  assert.equal(SKILLS.sig_red_cliff_fire.aoeRadius, 0);
+  assert.equal(SKILLS.tac_fire_ploy.aoeRadius, 0);
+  assert.equal(SKILLS.sig_pangtong_chain_ploy.aoeRadius, 0);
 });
 
 test('BOSS_SKILL_MECHANICS provide telegraphs, HP/CC counterplay, and unified execution', () => {
@@ -6782,7 +6708,7 @@ test('BOSS_SKILL_MECHANICS provide telegraphs, HP/CC counterplay, and unified ex
   });
   assert.ok(res && res.triggered);
   assert.equal(tiles[2][4], 'RIVER');
-  assert.equal(tiles[2][5], 'SCORCHED');
+  assert.equal(tiles[2][5], 'PLAIN');
   assert.ok(nearAlly.hp < 600);
   assert.equal(farAlly.hp, 500);
   assert.ok(nearAlly.statuses.some((s) => s.type === 'BURN'));

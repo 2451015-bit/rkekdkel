@@ -34,7 +34,6 @@ import {
 } from 'lucide-react';
 import {
   BACKDROP_WAR_MAP,
-  COMBO_SKILLS,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
@@ -96,7 +95,6 @@ import {
   CitadelEdictId,
   CitadelReadinessStanceId,
   CitadelStratagemOpId,
-  ComboSkillDef,
   CommandSealState,
   CommanderTacticId,
   DiplomacyActiveBonuses,
@@ -135,6 +133,7 @@ import {
   NationalPolicyId,
   PaladinSanctuaryState,
   PetSystemState,
+  UnifiedBonusSummary,
 } from '../types/game';
 import { computeActivePetBonuses } from '../data/petData';
 import {
@@ -161,7 +160,6 @@ import {
   applySkillOffenseTargetExtraEffects,
   applySkillSupportAllyExtraEffects,
   applySkillSupportPostCastExtraEffects,
-  COMBO_PARTNER_SP_COST,
   calculateEnemyDerived,
   calculateHeroCoreAndDerived,
   canCastConditionalMasterSkill,
@@ -178,7 +176,6 @@ import {
   evaluateLegionResonance,
   evaluateMasterTreasureLoadout,
   executeUnifiedBossMechanicTurn,
-  executeUnifiedComboSkill,
   getAdjacentBondedAllies,
   getAllEnemyThreatTiles,
   getAoeDamageBalanceMultiplier,
@@ -190,7 +187,6 @@ import {
   getBossMechanicTelegraphs,
   getCastleGlobalBuffs,
   getCitadelReadinessStanceDef,
-  getComboSkillOptionsForUnit,
   getCoveringSpearman,
   getEffectiveAttackRange,
   getElementMultiplier,
@@ -264,7 +260,6 @@ import {
   resolvePhysicalLinkAttackCandidates,
   resolveSimgongConsecutiveStrikes,
   rollMasterTreasureBattleDrops,
-  selectBestComboActionForUnit,
   shouldShowUnitBanner,
   syncPostHardCcImmunityOnStatusClear,
   tickUnitCcStateOnTurnEnd,
@@ -323,6 +318,7 @@ interface BattleViewProps {
   rpgTraitLevels?: Partial<Record<RpgTraitId, number>>;
   heroStatShopLevels?: Partial<Record<HeroStatShopKey, number>>;
   familyUnionBonuses?: FamilyUnionBonuses;
+  unifiedCollectionBonuses?: UnifiedBonusSummary;
   activeTrainingSupplyId?: TrainingSupplyId | null;
   formationWeaponLevels?: Partial<Record<FormationWeaponId, number>>;
   formationWeaponGeuksal?: Partial<Record<FormationWeaponId, boolean>>;
@@ -351,7 +347,6 @@ interface BattleViewProps {
 type ActionMode =
   | { kind: 'MOVE_OR_ATTACK' }
   | { kind: 'SKILL'; skill: SkillDef }
-  | { kind: 'COMBO'; combo: ComboSkillDef; partner: BattleUnit }
   | { kind: 'COMMANDER_TACTIC'; tacticId: CommanderTacticId };
 
 type InfoModalTab = 'ABILITY' | 'TREASURE' | 'MASTER';
@@ -384,7 +379,7 @@ type ScreenFlashKind =
   | 'WOOD'
   | 'METAL'
   | 'EARTH';
-type SkillCutInLayoutStyle = 'MARTIAL' | 'STRATAGEM' | 'COMBO' | 'ENEMY' | 'AWAKENED';
+type SkillCutInLayoutStyle = 'MARTIAL' | 'STRATAGEM' | 'ENEMY' | 'AWAKENED';
 
 interface PhaseCurtainState {
   id: string;
@@ -410,12 +405,8 @@ interface SkillDialogueCutInState {
   skillName: string;
   skillGradeLabel?: string;
   isAwakened?: boolean;
-  isCombo?: boolean;
   layoutStyle: SkillCutInLayoutStyle;
   troopFamily?: TroopFamily;
-  partnerName?: string;
-  partnerPortraitUrl?: string;
-  partnerElement?: BattleUnit['element'];
   quote: string;
   durationMs: number;
 }
@@ -479,7 +470,7 @@ const TERRAIN_SHORT_BADGE: Record<TerrainType, string> = {
   MOUNTAIN: '방+18·고지',
   RIVER: '수+15%·이동2',
   FORTRESS: '방+25·회복6%',
-  SCORCHED: '화상-7%',
+  SCORCHED: '화계-6%',
 };
 
 const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain }) => {
@@ -998,6 +989,7 @@ interface BattleGridCellProps {
   x: number;
   y: number;
   terrain: TerrainType;
+  fireTurnsLeft?: number;
   unit: BattleUnit | undefined;
   isSelected: boolean;
   isReachable: boolean;
@@ -1047,6 +1039,7 @@ function areIdArraysEqual<T extends { id: string }>(a: T[] | undefined, b: T[] |
 
 function areBattleGridCellPropsEqual(prev: BattleGridCellProps, next: BattleGridCellProps): boolean {
   if (prev.x !== next.x || prev.y !== next.y || prev.terrain !== next.terrain) return false;
+  if (prev.fireTurnsLeft !== next.fireTurnsLeft) return false;
   if (prev.unit !== next.unit) return false;
   if (
     prev.isSelected !== next.isSelected ||
@@ -1094,6 +1087,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
   x,
   y,
   terrain,
+  fireTurnsLeft,
   unit,
   isSelected,
   isReachable,
@@ -1304,7 +1298,11 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
           }`}
         >
           {TERRAIN_ICONS[terrain]}
-          <span className="truncate">{tInfo.name}</span>
+          <span className="truncate">
+            {terrain === 'SCORCHED' && fireTurnsLeft && fireTurnsLeft > 0
+              ? `화계${fireTurnsLeft}`
+              : tInfo.name}
+          </span>
         </span>
 
         {unit && (
@@ -1617,6 +1615,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   rpgTraitLevels,
   heroStatShopLevels,
   familyUnionBonuses,
+  unifiedCollectionBonuses,
   activeTrainingSupplyId = null,
   formationWeaponLevels,
   formationWeaponGeuksal,
@@ -1656,6 +1655,32 @@ export const BattleView: React.FC<BattleViewProps> = ({
     ? TRAINING_SUPPLIES[activeTrainingSupplyId]
     : null;
   const [tiles, setTiles] = useState<TerrainType[][]>(() => mission.tiles.map((row) => [...row]));
+  const [fireTileTimers, setFireTileTimers] = useState<Record<string, number>>({});
+  const originalTilesRef = useRef<Record<string, TerrainType>>({});
+  const fireTileTimersRef = useRef<Record<string, number>>({});
+  fireTileTimersRef.current = fireTileTimers;
+
+  const igniteSingleTile = (
+    nextTiles: TerrainType[][],
+    tx: number,
+    ty: number,
+    weather: WeatherType = currentWeatherRef.current
+  ): boolean => {
+    const cur = nextTiles[ty]?.[tx];
+    if (!cur || cur === 'RIVER' || cur === 'FORTRESS') return false;
+    const key = `${tx},${ty}`;
+    if (cur !== 'SCORCHED') {
+      originalTilesRef.current[key] = cur;
+    }
+    const baseTurns = weather === 'WIND' ? 4 : weather === 'RAIN' || weather === 'SNOW' ? 2 : 3;
+    const forestBonus = originalTilesRef.current[key] === 'FOREST' ? 1 : 0;
+    const duration = Math.min(5, baseTurns + forestBonus);
+    nextTiles[ty][tx] = 'SCORCHED';
+    const nextTimers = { ...fireTileTimersRef.current, [key]: duration };
+    fireTileTimersRef.current = nextTimers;
+    setFireTileTimers(nextTimers);
+    return true;
+  };
   const rows = tiles.length || 5;
   const cols = tiles[0]?.length ?? 8;
   const gridCells = useMemo(
@@ -1804,6 +1829,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           rpgTraitLevels,
           heroStatShopLevels,
           familyUnionBonuses,
+          unifiedCollectionBonuses,
           trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
           activeTrainingSupplyId: activeTrainingSupplyId ?? undefined,
           formationWeaponLevels,
@@ -2756,7 +2782,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }, 1050);
 
     return () => {
+      endedRef.current = true;
       clearAllBattleTimers();
+      contributionRef.current = {};
+      bossMechanicTurnUsedRef.current.clear();
+      enragedBossUidsRef.current.clear();
+      nanchamUsedUnitUidsRef.current.clear();
+      josaengTurnUsedUidsRef.current.clear();
+      gwanlanTurnUsedUidsRef.current.clear();
+      yeolgongTurnUsesRef.current.clear();
+      originalTilesRef.current = {};
+      fireTileTimersRef.current = {};
     };
   }, []);
 
@@ -3001,13 +3037,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
       skillId?: string;
       skillGradeLabel?: string;
       isAwakened?: boolean;
-      isCombo?: boolean;
       skillType?: SkillDef['type'];
       element?: BattleUnit['element'];
       troopFamily?: TroopFamily;
-      partnerName?: string;
-      partnerPortraitUrl?: string;
-      partnerElement?: BattleUnit['element'];
       customQuote?: string;
     }
   ) => {
@@ -3022,9 +3054,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     });
     const troopFamily = opts?.troopFamily ?? TROOP_CLASSES[caster.troopClass]?.family;
     const skillElement = opts?.element ?? caster.element;
-    const layoutStyle: SkillCutInLayoutStyle = opts?.isCombo
-      ? 'COMBO'
-      : opts?.isAwakened
+    const layoutStyle: SkillCutInLayoutStyle = opts?.isAwakened
       ? 'AWAKENED'
       : caster.team === 'ENEMY'
       ? 'ENEMY'
@@ -3035,18 +3065,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
       ? 'STRATAGEM'
       : 'MARTIAL';
     const shakeStyle: Exclude<BoardShakeKind, 'NONE'> =
-      opts?.isCombo || opts?.isAwakened
+      opts?.isAwakened
         ? 'ULTIMATE'
         : caster.isBoss || skillElement === 'EARTH' || troopFamily === 'GUARDIAN'
         ? 'QUAKE'
         : layoutStyle === 'MARTIAL'
         ? 'SLASH_JOLT'
         : 'HEAVY';
-    const flashKind: ScreenFlashKind = opts?.isCombo
-      ? 'ULT'
-      : caster.team === 'ENEMY'
-      ? 'ENEMY'
-      : skillElement;
+    const flashKind: ScreenFlashKind =
+      caster.team === 'ENEMY' ? 'ENEMY' : skillElement;
     triggerBoardShake(shakeStyle);
     triggerScreenFlash(flashKind);
     const durationMs = battleSpeedRef.current >= 3 ? 720 : battleSpeedRef.current === 2 ? 1100 : 1550;
@@ -3061,12 +3088,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       skillName,
       skillGradeLabel: opts?.skillGradeLabel,
       isAwakened: opts?.isAwakened,
-      isCombo: opts?.isCombo,
       layoutStyle,
       troopFamily,
-      partnerName: opts?.partnerName,
-      partnerPortraitUrl: opts?.partnerPortraitUrl,
-      partnerElement: opts?.partnerElement,
       quote,
       durationMs,
     });
@@ -3175,22 +3198,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
       budgetOverride: cantoMode ? cantoBudget : undefined,
     });
   }, [selectedUnit, phase, actionMode, units, tiles, cantoUnitUid, cols, rows, currentWeather]);
-
-  // Combo Skill Options & Available Combo Skills for currently selected unit
-  const comboOptionsForSelected = useMemo(
-    () =>
-      getComboSkillOptionsForUnit({
-        caster: selectedUnit,
-        allUnits: units,
-        bonds,
-      }),
-    [selectedUnit, units, bonds]
-  );
-
-  const availableCombosForSelected = useMemo(
-    () => comboOptionsForSelected.filter((o) => o.ready).map(({ combo, partner }) => ({ combo, partner })),
-    [comboOptionsForSelected]
-  );
 
   // Boss Skill Mechanic Telegraphs & Danger Tiles (for counterplay visibility)
   const bossTelegraphs = useMemo(
@@ -5826,20 +5833,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (casterRef.team === 'ALLY' && casterRef.specialRegimentHeirloomActive && casterRef.specialRegimentId) {
           if (
             casterRef.specialRegimentId === 'haebeon' &&
-            (skill.element === 'FIRE' || skill.type === 'STRATAGEM')
+            skill.element === 'FIRE' &&
+            skill.type === 'STRATAGEM'
           ) {
-            if (nextTiles[enemy.y][enemy.x] !== 'RIVER' && nextTiles[enemy.y][enemy.x] !== 'FORTRESS') {
-              nextTiles[enemy.y][enemy.x] = 'SCORCHED';
-            }
-            const spreadTargets = nextUnits.filter(
-              (u) =>
-                u.team === 'ENEMY' &&
-                u.hp > 0 &&
-                manhattanDist(u.x, u.y, enemy.x, enemy.y) === 1
-            );
-            spreadTargets.forEach((st) => applyStatusSafe(st, 'BURN', 2));
-            if (spreadTargets.length > 0) {
-              addLog(`[해번군 · 연환 화공] ${enemy.name} 주변 적 ${spreadTargets.length}부대에 2턴 화상 전이 & 화염지대 생성!`, 'SYNERGY');
+            if (igniteSingleTile(nextTiles, enemy.x, enemy.y, currentWeatherRef.current)) {
+              addLog(`[해번군 · 단일 화계] ${enemy.name}의 지형(1칸)에 화계 진지를 설치했습니다!`, 'SYNERGY');
             }
           }
           if (casterRef.specialRegimentId === 'seondeung') {
@@ -6665,10 +6663,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       });
     }
 
-    if (skill.element === 'FIRE' && effectiveSkillAoe > 0) {
-      if (nextTiles[ty][tx] === 'FOREST' || nextTiles[ty][tx] === 'PLAIN') {
-        nextTiles[ty][tx] = 'SCORCHED';
-      }
+    if (skill.element === 'FIRE' && skill.type === 'STRATAGEM') {
+      igniteSingleTile(nextTiles, tx, ty, currentWeatherRef.current);
     }
 
     recordContributionDiff(snapshotUnits, nextUnits, casterRef);
@@ -6687,111 +6683,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     }
     return { nextUnits, nextKills, nextTiles };
-  };
-
-  // Handle Combo Bond Ultimate (Unified across manual, auto, and battleSim)
-  const executeComboSkill = (
-    caster: BattleUnit,
-    partner: BattleUnit,
-    combo: ComboSkillDef,
-    tx: number,
-    ty: number,
-    snapshotUnits: BattleUnit[] = units,
-    snapshotKills: Record<string, number> = killTracker,
-    snapshotTiles: TerrainType[][] = tiles
-  ) => {
-    if (endedRef.current) {
-      return { nextUnits: snapshotUnits, nextKills: snapshotKills };
-    }
-    setUndoMove(null);
-    playSfx('combo');
-    setCantoUnitUid(null);
-
-    const nextUnits = snapshotUnits.map((u) => ({ ...u }));
-    const nextKills = { ...snapshotKills };
-    const casterRef = nextUnits.find((u) => u.uid === caster.uid)!;
-    const partnerRef = nextUnits.find((u) => u.uid === partner.uid)!;
-    const comboType = combo.type ?? 'PHYSICAL';
-
-    const { hits } = executeUnifiedComboSkill({
-      caster: casterRef,
-      partner: partnerRef,
-      combo,
-      tx,
-      ty,
-      allUnits: nextUnits,
-      tiles: snapshotTiles,
-      weather: currentWeatherRef.current,
-      formationId,
-      formationDocLv: getDocLv(casterRef.formationId ?? formationId),
-      applyStatus: (target, st, turns, src, baseChance = 1) =>
-        applyStatusSafe(target, st, turns, src, nextUnits, baseChance),
-    });
-
-    triggerActiveActorRibbon(casterRef.name, 'ALLY');
-    setTroopBannerCutIn(null);
-    setHorseChargeCutIn(null);
-    triggerSkillDialogueCutIn(casterRef, combo.name, {
-      skillId: combo.id,
-      skillGradeLabel: '합동기',
-      isCombo: true,
-      skillType: comboType,
-      element: combo.element,
-      troopFamily: TROOP_CLASSES[casterRef.troopClass]?.family,
-      partnerName: partnerRef.name,
-      partnerPortraitUrl: partnerRef.portraitUrl,
-      partnerElement: partnerRef.element,
-      customQuote: combo.battleCry,
-    });
-    triggerActingAnim(casterRef.uid, 'CAST');
-    triggerActingAnim(partnerRef.uid, 'CAST');
-    triggerBoardShake('ULTIMATE');
-    triggerScreenFlash('ULT');
-    triggerImpactBanner(
-      `인연 합동기 · ${combo.name}`,
-      `${casterRef.name} · ${partnerRef.name} ${comboType === 'STRATAGEM' ? '합동 책략' : '동시 일격'}`,
-      ELEMENT_INFO[combo.element].color
-    );
-    triggerBoardTrajectory(
-      casterRef.x,
-      casterRef.y,
-      tx,
-      ty,
-      comboType === 'STRATAGEM' ? 'STRATAGEM_BEAM' : 'BLADE_WAVE',
-      ELEMENT_INFO[combo.element].color,
-      true
-    );
-    triggerBoardTrajectory(partnerRef.x, partnerRef.y, tx, ty, 'STRATAGEM_BEAM', '#F5B041', true);
-    triggerCellVfx(tx, ty, comboType === 'STRATAGEM' ? 'BAGUA_SEAL' : 'GOLDEN_CROSS_SLASH', '#F5B041');
-    triggerCellVfx(tx, ty, 'GOLDEN_RING_SLASH', '#F5B041');
-
-    for (const hit of hits) {
-      const enemyRef = nextUnits.find((u) => u.uid === hit.enemyUid);
-      if (enemyRef) {
-        triggerTroopStrikeVfx(casterRef, enemyRef, true, { skipTrajectory: true });
-      }
-      triggerCellVfx(hit.x, hit.y, 'CRIT_SLASH', ELEMENT_INFO[combo.element].color);
-      triggerHitFlash(hit.enemyUid, true);
-      spawnPopup(hit.x, hit.y, `합동 ↓${hit.dmg}!`, 'CRIT');
-      const statusText = hit.statusApplied ? ` (${STATUS_SHORT[hit.statusApplied] ?? hit.statusApplied})` : '';
-      addLog(
-        `[합동기 · ${combo.name}] → ${enemyRef?.name ?? '적군'}에게 ${hit.dmg} 폭발 피해${statusText}!`,
-        'CRIT'
-      );
-      if (hit.defeated) {
-        nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
-        triggerKillExplosion(hit.x, hit.y, enemyRef?.name ?? '적군', 'ALLY', Boolean(enemyRef?.isBoss));
-        addLog(`${enemyRef?.name ?? '적군'} 격파!`, 'VICTORY');
-      }
-    }
-
-    recordContributionDiff(snapshotUnits, nextUnits, casterRef);
-    setKillTracker(nextKills);
-    setUnits(nextUnits);
-    setActionMode({ kind: 'MOVE_OR_ATTACK' });
-    const ended = endedRef.current || checkBattleEnd(nextUnits, nextKills, turn);
-    if (!ended) advanceFocusToNextReadyAlly(nextUnits, casterRef.uid);
-    return { nextUnits, nextKills };
   };
 
   // Guard / Wait
@@ -6887,7 +6778,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
           const cy = targetY + dy;
           if (cx < 0 || cx >= cols || cy < 0 || cy >= rows) continue;
           if (nextTiles[cy][cx] === 'SCORCHED') {
-            nextTiles[cy][cx] = 'PLAIN';
+            const k = `${cx},${cy}`;
+            nextTiles[cy][cx] = originalTilesRef.current[k] ?? 'PLAIN';
+            delete originalTilesRef.current[k];
+            const nextTimers = { ...fireTileTimersRef.current };
+            delete nextTimers[k];
+            fireTileTimersRef.current = nextTimers;
+            setFireTileTimers(nextTimers);
           }
           triggerCellVfx(cx, cy, 'HEAL_AURA', '#48C4E8');
         }
@@ -6919,45 +6816,52 @@ export const BattleView: React.FC<BattleViewProps> = ({
         livingAllies.length > 0
           ? livingAllies.reduce((acc, u) => acc + (u.int ?? 70), 0) / livingAllies.length
           : 70;
+      const curTile = nextTiles[targetY]?.[targetX];
+      const ignited = igniteSingleTile(nextTiles, targetX, targetY, currentWeatherRef.current);
+      if (ignited) {
+        triggerCellVfx(targetX, targetY, 'FIRE', '#E05A47');
+      }
       let hitCount = 0;
       let killCount = 0;
-      for (let dy = -1; dy <= 1; dy += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) {
-          const cx = targetX + dx;
-          const cy = targetY + dy;
-          if (cx < 0 || cx >= cols || cy < 0 || cy >= rows) continue;
-          if (nextTiles[cy][cx] === 'PLAIN' || nextTiles[cy][cx] === 'FOREST') {
-            nextTiles[cy][cx] = 'SCORCHED';
-          }
-          triggerCellVfx(cx, cy, 'FIRE', '#E05A47');
+      const targetEnemy = nextUnits.find(
+        (u) => u.team === 'ENEMY' && u.hp > 0 && u.x === targetX && u.y === targetY
+      );
+      if (targetEnemy) {
+        hitCount = 1;
+        const wMult =
+          currentWeatherRef.current === 'WIND'
+            ? 1.2
+            : currentWeatherRef.current === 'RAIN' || currentWeatherRef.current === 'SNOW'
+            ? 0.7
+            : 1.0;
+        const rawDmg = Math.round((85 + avgInt * 1.15) * wMult);
+        const dmg = Math.max(30, rawDmg - Math.round(targetEnemy.stats.def * 0.25));
+        targetEnemy.hp = Math.max(0, targetEnemy.hp - dmg);
+        triggerHitFlash(targetEnemy.uid, true);
+        spawnPopup(targetEnemy.x, targetEnemy.y, `화계 ↓${dmg}`, 'CRIT');
+        if (targetEnemy.hp > 0) {
+          applyStatusSafe(targetEnemy, 'BURN', 2);
+        } else {
+          killCount = 1;
+          const leadAlly = livingAllies[0];
+          if (leadAlly) nextKills[leadAlly.heroId] = (nextKills[leadAlly.heroId] ?? 0) + 1;
+          triggerKillExplosion(targetEnemy.x, targetEnemy.y, targetEnemy.name, 'ALLY', Boolean(targetEnemy.isBoss));
         }
       }
-      nextUnits.forEach((u) => {
-        if (
-          u.team === 'ENEMY' &&
-          u.hp > 0 &&
-          Math.abs(u.x - targetX) <= 1 &&
-          Math.abs(u.y - targetY) <= 1
-        ) {
-          hitCount += 1;
-          const rawDmg = Math.round((110 + avgInt * 1.45) * (currentWeatherRef.current === 'WIND' ? 1.2 : 1));
-          const dmg = Math.max(45, rawDmg - Math.round(u.stats.def * 0.2));
-          u.hp = Math.max(0, u.hp - dmg);
-          triggerHitFlash(u.uid, true);
-          spawnPopup(u.x, u.y, `연환 화공 ↓${dmg}`, 'CRIT');
-          if (u.hp > 0) {
-            applyStatusSafe(u, 'BURN', 2);
-          } else {
-            killCount += 1;
-            const leadAlly = livingAllies[0];
-            if (leadAlly) nextKills[leadAlly.heroId] = (nextKills[leadAlly.heroId] ?? 0) + 1;
-            triggerKillExplosion(u.x, u.y, u.name, 'ALLY', Boolean(u.isBoss));
-          }
-        }
-      });
-      triggerBoardShake(true);
-      triggerImpactBanner('군주 책략 · 연환 화공', `적 ${hitCount}부대 화염 강타${killCount > 0 ? ` · ${killCount}격파` : ''}`, '#E05A47');
-      addLog(`[군주 책략] 연환 화공 — 지정 3×3 초토화 및 적 ${hitCount}부대 화상 피해!`, 'CRIT');
+      triggerBoardShake('HEAVY');
+      triggerImpactBanner(
+        '군주 책략 · 단일 화계 진지',
+        ignited
+          ? `지정 1칸 화계 설치${hitCount > 0 ? ` · 적 1부대 화상${killCount > 0 ? ' (격파)' : ''}` : ''}`
+          : `강·성채 지형(${curTile})은 점화할 수 없습니다`,
+        '#E05A47'
+      );
+      addLog(
+        ignited
+          ? `[군주 책략] 단일 화계 진지 — (${targetX + 1},${targetY + 1}) 1칸 점화 및 통제 설치!`
+          : `[군주 책략] (${targetX + 1},${targetY + 1}) 지형은 점화 불가.`,
+        'CRIT'
+      );
     } else if (tacticId === 'CMD_AMBUSH_CHAOS' && targetX !== undefined && targetY !== undefined) {
       let affected = 0;
       nextUnits.forEach((u) => {
@@ -7246,7 +7150,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
             hp = Math.min(u.stats.maxHp, hp + Math.round(u.stats.maxHp * 0.06));
           } else if (tile === 'SCORCHED') {
             const scorchScale = u.team === 'ALLY' ? (u.debuffMitigation?.scorchedDmgMult ?? 1) : 1;
-            hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.07 * scorchScale));
+            const wScale =
+              currentWeatherRef.current === 'WIND'
+                ? 1.2
+                : currentWeatherRef.current === 'RAIN' || currentWeatherRef.current === 'SNOW'
+                ? 0.65
+                : 1.0;
+            const burnPct = Math.min(0.1, 0.06 * wScale * scorchScale);
+            hp = Math.max(0, hp - Math.round(u.stats.maxHp * burnPct));
           }
 
           if (u.statuses.some((s) => s.type === 'BURN')) {
@@ -7436,6 +7347,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
               : 0;
           const debuffRallySpRegen =
             u.team === 'ALLY' ? (u.debuffMitigation?.moraleSpPerTurn ?? 0) : 0;
+          const unifiedColSpRegen =
+            u.team === 'ALLY' ? (unifiedCollectionBonuses?.spPerTurn ?? 0) : 0;
 
           return {
             ...u,
@@ -7454,7 +7367,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 passiveSpRegen +
                 talismanSpRegen +
                 emblemSpRegen +
-                debuffRallySpRegen
+                debuffRallySpRegen +
+                unifiedColSpRegen
             ),
             movedDistThisTurn: 0,
             hasMoved: false,
@@ -7596,6 +7510,32 @@ export const BattleView: React.FC<BattleViewProps> = ({
           workingUnits,
           workingUnits.find((u) => u.team === 'ALLY' && u.hp > 0)
         );
+
+        // Tick single-tile fire terrain durations & restore original terrain when extinguished
+        const prevTimers = fireTileTimersRef.current;
+        if (Object.keys(prevTimers).length > 0) {
+          const nextTimers: Record<string, number> = {};
+          let tilesRestored = false;
+          for (const [k, turns] of Object.entries(prevTimers)) {
+            const decay = currentWeatherRef.current === 'RAIN' ? 2 : 1;
+            const rem = turns - decay;
+            if (rem <= 0) {
+              const [sx, sy] = k.split(',').map(Number);
+              if (workingTiles[sy]?.[sx] === 'SCORCHED') {
+                workingTiles[sy][sx] = originalTilesRef.current[k] ?? 'PLAIN';
+                tilesRestored = true;
+              }
+              delete originalTilesRef.current[k];
+            } else {
+              nextTimers[k] = rem;
+            }
+          }
+          fireTileTimersRef.current = nextTimers;
+          setFireTileTimers(nextTimers);
+          if (tilesRestored) {
+            setTiles(workingTiles.map((r) => [...r]));
+          }
+        }
 
         setUnits(workingUnits);
         setTurn(nextTurn);
@@ -7816,7 +7756,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
           playSfx('horn');
 
           if (mechResult.scorchCoords.length > 0) {
-            mechResult.scorchCoords.forEach((sc) => triggerCellVfx(sc.x, sc.y, 'FIRE', '#EA580C'));
+            mechResult.scorchCoords.slice(0, 1).forEach((sc) => {
+              igniteSingleTile(workingTiles, sc.x, sc.y, currentWeatherRef.current);
+              triggerCellVfx(sc.x, sc.y, 'FIRE', '#EA580C');
+            });
             setTiles(workingTiles.map((r) => [...r]));
           }
 
@@ -7964,7 +7907,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
         (!isRangedEnemy && curDist > enemyEffRange && (offSkills.length === 0 || curDist > desiredRange))
       ) {
         const terrainCoverScore = (t: TerrainType) =>
-          t === 'FORTRESS' ? 24 : t === 'MOUNTAIN' ? 18 : t === 'FOREST' ? 14 : t === 'SCORCHED' ? -20 : 0;
+          t === 'FORTRESS'
+            ? 24
+            : t === 'MOUNTAIN'
+            ? 18
+            : t === 'FOREST'
+            ? 14
+            : t === 'SCORCHED'
+            ? enemy.hp < enemy.stats.maxHp * 0.5
+              ? -42
+              : -28
+            : 0;
 
         const scorePos = (px: number, py: number) => {
           const dToTarget = manhattanDist(px, py, bestAlly.x, bestAlly.y);
@@ -8565,36 +8518,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       const newEffRange = getEffectiveAttackRange(ally, simTiles[ally.y]?.[ally.x] ?? 'PLAIN');
 
-      const readyCombo = selectBestComboActionForUnit({
-        caster: ally,
-        allUnits: simUnits,
-        tiles: simTiles,
-        bonds,
-        weather: currentWeatherRef.current,
-        formationId,
-        formationLevels,
-        formationLevel,
-        doctrine: autoDoctrine,
-        cols,
-        rows,
-      });
-
       let castSkillFlag = false;
-      if (readyCombo) {
-        castSkillFlag = true;
-        const res = executeComboSkill(
-          ally,
-          readyCombo.partner,
-          readyCombo.combo,
-          readyCombo.tx,
-          readyCombo.ty,
-          simUnits,
-          simKills,
-          simTiles
-        );
-        simUnits = res.nextUnits;
-        simKills = res.nextKills;
-      } else if (allySkills.length > 0) {
+      if (allySkills.length > 0) {
         castSkillFlag = true;
         const rankedSkills = [...allySkills].sort(
           (a, b) => (b.powerRatio * 100 + b.aoeRadius * 20) - (a.powerRatio * 100 + a.aoeRadius * 20)
@@ -8676,22 +8601,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
     if (actionMode.kind === 'COMMANDER_TACTIC') {
       executeCommanderTactic(actionMode.tacticId, x, y);
-      return;
-    }
-
-    if (actionMode.kind === 'COMBO' && selectedUnit) {
-      if (isSelectedIncapacitated) {
-        setActionMode({ kind: 'MOVE_OR_ATTACK' });
-        return;
-      }
-      const dist = manhattanDist(selectedUnit.x, selectedUnit.y, x, y);
-      if (dist <= actionMode.combo.range) {
-        setRingUnitUid(null);
-        setShowRingSkills(false);
-        executeComboSkill(selectedUnit, actionMode.partner, actionMode.combo, x, y);
-        return;
-      }
-      setActionMode({ kind: 'MOVE_OR_ATTACK' });
       return;
     }
 
@@ -8859,27 +8768,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
   // AoE preview helper for hovered cell
   const activeAoeRadius =
     actionMode.kind === 'COMMANDER_TACTIC'
-      ? 1
+      ? actionMode.tacticId === 'CMD_CHAIN_FIRE'
+        ? 0
+        : 1
       : actionMode.kind === 'SKILL'
       ? selectedUnit
         ? getEffectiveSkillAoeRadius(selectedUnit, actionMode.skill)
         : actionMode.skill.aoeRadius
-      : actionMode.kind === 'COMBO'
-      ? actionMode.combo.aoeRadius
       : 0;
   const activeCastRange =
     actionMode.kind === 'COMMANDER_TACTIC'
       ? 99
       : actionMode.kind === 'SKILL'
       ? actionMode.skill.range
-      : actionMode.kind === 'COMBO'
-      ? actionMode.combo.range
       : 0;
   const isHoverCellValidTarget = Boolean(
     hoveredCell &&
       (actionMode.kind === 'COMMANDER_TACTIC' ||
         (selectedUnit &&
-          (actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO') &&
+          actionMode.kind === 'SKILL' &&
           manhattanDist(selectedUnit.x, selectedUnit.y, hoveredCell.x, hoveredCell.y) <= activeCastRange))
   );
 
@@ -8922,6 +8829,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           rpgTraitLevels,
           heroStatShopLevels,
           familyUnionBonuses,
+          unifiedCollectionBonuses,
           trainingBattlefieldBuffId: mission.trainingBattlefieldBuffId,
           activeTrainingSupplyId: activeTrainingSupplyId ?? undefined,
           formationWeaponLevels,
@@ -9063,36 +8971,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const attForm: FormationId = selectedUnit.formationId ?? formationId;
     const attackerTerrain = tiles[selectedUnit.y]?.[selectedUnit.x] ?? 'PLAIN';
 
-    if (actionMode.kind === 'COMBO') {
-      const { combo, partner } = actionMode;
-      const targets = units.filter(
-        (u) => u.team === 'ENEMY' && u.hp > 0 && manhattanDist(u.x, u.y, tx, ty) <= combo.aoeRadius
-      );
-      if (targets.length === 0) return null;
-      const fBonus = getFormationRowBonus(attForm, selectedUnit.row, getDocLv(attForm), formationGrades?.[attForm] ?? 'JIN');
-      const combinedPower =
-        (Math.max(selectedUnit.stats.atk, selectedUnit.stats.mag) +
-          Math.max(partner.stats.atk, partner.stats.mag) * 0.48) *
-        fBonus.skillMult;
-      let totalDmg = 0;
-      let lethalCount = 0;
-      targets.forEach((enemy) => {
-        const elemMult = getElementMultiplier(combo.element, enemy.element, currentWeather, tiles[enemy.y]?.[enemy.x] ?? 'PLAIN').mult;
-        const d = Math.max(40, Math.round((combinedPower * combo.powerRatio * 0.72 - enemy.stats.def * 0.45) * elemMult));
-        totalDmg += d;
-        if (d >= enemy.hp) lethalCount += 1;
-      });
-      return {
-        skillName: combo.name,
-        kind: 'OFFENSE' as const,
-        targetCount: targets.length,
-        primaryName: targets[0].name,
-        estimatedTotal: totalDmg,
-        maxCritRate: 0,
-        lethalCount,
-      };
-    }
-
     if (actionMode.kind === 'COMMANDER_TACTIC') {
       const tacticDef = COMMANDER_TACTICS.find((t) => t.id === actionMode.tacticId);
       const isAllyTactic = tacticDef?.targetTeam === 'ALLY';
@@ -9112,7 +8990,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           actionMode.tacticId === 'CMD_THUNDER_STRIKE'
             ? targets.length * 225
             : actionMode.tacticId === 'CMD_CHAIN_FIRE'
-            ? targets.length * 185
+            ? 145
             : actionMode.tacticId === 'CMD_TACTICAL_RAIN'
             ? targets.reduce((s, u) => s + Math.round(u.stats.maxHp * 0.2), 0)
             : 0,
@@ -9380,17 +9258,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
         detail: `${activeCoop.coveringSpearman.name} 근접 반격 ${activeCoop.coveringSpearman.absorbPct}% 흡수`,
       });
     }
-    if (!hoveredCombatForecast) {
-      for (const c of activeCoop.availableCombos) {
-        if (!map.has(c.partnerUid)) {
-          map.set(c.partnerUid, {
-            role: '합동 가능',
-            tone: 'GEUK',
-            detail: `${c.partnerName}과 [${c.combo.name}] 합동기 발동 가능`,
-          });
-        }
-      }
-    }
     return map;
   }, [hoveredCombatForecast, selectedAllyCoop]);
 
@@ -9607,17 +9474,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 </div>
               )}
 
-              {/* Available Combos */}
-              {selectedAllyCoop.availableCombos.length > 0 && (
-                <div className="flex items-start justify-between gap-1.5">
-                  <span className="text-[#9AC2AD] shrink-0">합동기</span>
-                  <span className="text-right font-bold text-[#FFE08A]">
-                    {selectedAllyCoop.availableCombos
-                      .map((c) => `${c.combo.name}(${c.partnerName})`)
-                      .join(', ')}
-                  </span>
-                </div>
-              )}
             </div>
           </div>
         )}
@@ -10331,16 +10187,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
           </div>
 
           {/* Conditional Skill/Tactic Aiming Banner or Battle Cry */}
-          {(actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO' || actionMode.kind === 'COMMANDER_TACTIC') ? (
+          {(actionMode.kind === 'SKILL' || actionMode.kind === 'COMMANDER_TACTIC') ? (
             <div className="min-w-0 flex items-center justify-between gap-1.5 rounded-md bg-[#231911]/95 border border-[#D4A853] px-2.5 py-1 shadow">
               <div className="flex items-center gap-1.5 min-w-0">
                 <Sparkles className="w-3.5 h-3.5 text-[#F5B041] shrink-0" />
                 <span className="text-[11px] font-bold text-[#F5E6C8] truncate">
                   {actionMode.kind === 'COMMANDER_TACTIC'
                     ? COMMANDER_TACTICS.find((t) => t.id === actionMode.tacticId)?.name ?? '군주 책략'
-                    : actionMode.kind === 'SKILL'
-                    ? actionMode.skill.name
-                    : actionMode.combo.name}{' '}
+                    : actionMode.skill.name}{' '}
                   · 대상 선택
                 </span>
               </div>
@@ -10589,7 +10443,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
               const isSkillRange = Boolean(
                 actionMode.kind === 'COMMANDER_TACTIC' ||
-                  ((actionMode.kind === 'SKILL' || actionMode.kind === 'COMBO') &&
+                  (actionMode.kind === 'SKILL' &&
                     selectedUnit &&
                     manhattanDist(selectedUnit.x, selectedUnit.y, x, y) <= activeCastRange)
               );
@@ -10598,7 +10452,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 isHoverCellValidTarget &&
                   hoveredCell &&
                   (actionMode.kind === 'COMMANDER_TACTIC'
-                    ? Math.max(Math.abs(hoveredCell.x - x), Math.abs(hoveredCell.y - y)) <= 1
+                    ? actionMode.tacticId === 'CMD_CHAIN_FIRE'
+                      ? hoveredCell.x === x && hoveredCell.y === y
+                      : Math.max(Math.abs(hoveredCell.x - x), Math.abs(hoveredCell.y - y)) <= 1
                     : manhattanDist(hoveredCell.x, hoveredCell.y, x, y) <= activeAoeRadius)
               );
 
@@ -10643,6 +10499,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   x={x}
                   y={y}
                   terrain={terrain}
+                  fireTurnsLeft={terrain === 'SCORCHED' ? fireTileTimers[tileKey] : undefined}
                   unit={unit}
                   isSelected={isSelected}
                   isReachable={isReachable}
@@ -10969,35 +10826,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         );
                       })}
 
-                      {comboOptionsForSelected.map(({ combo, partner, ready, cooldownLeft, partnerSpOk }) => (
-                        <button
-                          key={combo.id}
-                          disabled={!ready}
-                          onClick={() => {
-                            if (!ready) return;
-                            setActionMode({ kind: 'COMBO', combo, partner });
-                            setRingUnitUid(null);
-                            setShowRingSkills(false);
-                          }}
-                          className={`w-full flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-bold transition-colors ${
-                            ready
-                              ? 'bg-[#3D2C14] hover:bg-[#523A18] border-[#D4A853] text-[#FFF1D6] cursor-pointer'
-                              : 'bg-[#191410] border-[#2E251C] text-[#706455] cursor-not-allowed'
-                          }`}
-                        >
-                          <span className="truncate flex items-center gap-1">
-                            <Sparkles className={`w-3 h-3 ${ready ? 'text-[#F5B041]' : 'text-[#6A5C4B]'}`} />
-                            {combo.name}
-                          </span>
-                          <span className="text-[10px] font-mono-num shrink-0">
-                            {cooldownLeft > 0
-                              ? `쿨${cooldownLeft}`
-                              : !partnerSpOk
-                              ? `동료SP<${COMBO_PARTNER_SP_COST}`
-                              : `SP${combo.spCost}`}
-                          </span>
-                        </button>
-                      ))}
                     </div>
 
                     <button
@@ -11306,11 +11134,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             const elemColor = (ELEMENT_INFO[skillDialogueCutIn.element] ?? ELEMENT_INFO.FIRE).color;
             const layout = skillDialogueCutIn.layoutStyle;
             const isEnemyCast = layout === 'ENEMY' || skillDialogueCutIn.team === 'ENEMY';
-            const isDualCombo = Boolean(layout === 'COMBO' && skillDialogueCutIn.partnerPortraitUrl);
             const bandAccent =
-              layout === 'COMBO'
-                ? '#F5B041'
-                : layout === 'AWAKENED'
+              layout === 'AWAKENED'
                 ? '#38BDF8'
                 : layout === 'ENEMY'
                 ? '#E05A47'
@@ -11318,14 +11143,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 ? elemColor
                 : '#D4A853';
             const animDur = `${skillDialogueCutIn.durationMs}ms`;
-            const primaryPortraitAnim = isDualCombo
-              ? 'anim-cutin-dual-left'
-              : isEnemyCast
+            const primaryPortraitAnim = isEnemyCast
               ? 'anim-cutin-portrait-right'
               : 'anim-battle-decisive-portrait';
-            const partnerElemColor = skillDialogueCutIn.partnerElement
-              ? (ELEMENT_INFO[skillDialogueCutIn.partnerElement] ?? ELEMENT_INFO.FIRE).color
-              : bandAccent;
 
             return (
               <div
@@ -11394,7 +11214,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     }}
                   >
                     {/* Diagonal Blade Slash-Wipe Streak */}
-                    {(layout === 'MARTIAL' || layout === 'COMBO' || layout === 'AWAKENED') && (
+                    {(layout === 'MARTIAL' || layout === 'AWAKENED') && (
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl"
@@ -11427,12 +11247,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         {skillDialogueCutIn.portraitUrl &&
                         failedCutInSrc !== skillDialogueCutIn.portraitUrl ? (
                           <>
-                            <SmartImg
-                              src={skillDialogueCutIn.portraitUrl}
-                              alt=""
+                            <div
                               aria-hidden="true"
-                              loading="lazy"
-                              className="absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 pointer-events-none select-none"
+                              className="absolute inset-0 pointer-events-none select-none bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.22)_0%,rgba(20,14,10,0.62)_72%,#0E0A07_100%)]"
                             />
                             <SmartImg
                               src={skillDialogueCutIn.portraitUrl}
@@ -11479,9 +11296,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                               color: '#FFF6DE',
                             }}
                           >
-                            {layout === 'COMBO'
-                              ? '인연 합동기'
-                              : layout === 'AWAKENED'
+                            {layout === 'AWAKENED'
                               ? '각성 절기'
                               : isEnemyCast
                               ? '적장 필살'
@@ -11493,9 +11308,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           {skillDialogueCutIn.heroTitle && (
                             <span className="text-xs font-semibold text-[#D9C6A3] truncate">
                               {skillDialogueCutIn.heroTitle} {skillDialogueCutIn.heroName}
-                              {isDualCombo && skillDialogueCutIn.partnerName
-                                ? ` × ${skillDialogueCutIn.partnerName}`
-                                : ''}
                             </span>
                           )}
                         </div>
@@ -11520,51 +11332,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Dual Combo Partner Portrait on Right */}
-                      {isDualCombo && skillDialogueCutIn.partnerPortraitUrl && (
-                        <div
-                          className={`relative shrink-0 -my-5 @xl:-my-7 rounded-xl overflow-hidden border-2 bg-[#140F0A] shadow-[0_12px_32px_rgba(0,0,0,0.9)] anim-cutin-dual-right aspect-[3/4] ${
-                            compact ? 'w-20' : 'w-24 @xl:w-32'
-                          }`}
-                          style={{
-                            borderColor: partnerElemColor,
-                            boxShadow: `0 0 24px ${partnerElemColor}70, 0 12px 30px rgba(0,0,0,0.9)`,
-                            animationDuration: animDur,
-                          }}
-                        >
-                          <SmartImg
-                            src={skillDialogueCutIn.partnerPortraitUrl}
-                            alt=""
-                            aria-hidden="true"
-                            loading="lazy"
-                            className="absolute inset-0 w-full h-full object-cover blur-md opacity-40 scale-110 pointer-events-none select-none"
-                          />
-                          <SmartImg
-                            src={skillDialogueCutIn.partnerPortraitUrl}
-                            alt={skillDialogueCutIn.partnerName ?? ''}
-                            loading="lazy"
-                            style={getPortraitImgStyle(skillDialogueCutIn.partnerPortraitUrl, 'square')}
-                            className="relative z-[1] w-full h-full object-contain"
-                          />
-                          <div
-                            aria-hidden="true"
-                            className="absolute inset-x-0 bottom-0 z-[2] h-10 bg-gradient-to-t from-black/85 via-black/35 to-transparent"
-                          />
-                          <div className="absolute inset-x-1.5 bottom-1.5 z-[3] flex items-center justify-between gap-1">
-                            <span className="text-[11px] font-black text-[#FFF5DC] truncate drop-shadow">
-                              {skillDialogueCutIn.partnerName}
-                            </span>
-                            {skillDialogueCutIn.partnerElement && (
-                              <span
-                                className="px-1 py-[1px] rounded text-[10px] font-black shrink-0 border border-white/25"
-                                style={{ backgroundColor: `${partnerElemColor}44`, color: '#FFF7E6' }}
-                              >
-                                {ELEMENT_INFO[skillDialogueCutIn.partnerElement].hanja}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      )}
                     </div>
                   </div>
                 </div>
@@ -11916,12 +11683,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       <div className="relative w-full aspect-[3/4] overflow-hidden bg-[#140E0A]">
                         {infoUnit.portraitUrl && failedInfoSrc !== infoUnit.portraitUrl ? (
                           <>
-                            <SmartImg
-                              src={infoUnit.portraitUrl}
-                              alt=""
+                            <div
                               aria-hidden="true"
-                              loading="lazy"
-                              className="absolute inset-0 w-full h-full object-cover blur-md opacity-35 scale-110 pointer-events-none select-none"
+                              className="absolute inset-0 pointer-events-none select-none bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.18)_0%,rgba(18,13,9,0.58)_72%,#0E0A07_100%)]"
                             />
                             <SmartImg
                               src={infoUnit.portraitUrl}
