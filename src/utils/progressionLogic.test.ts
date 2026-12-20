@@ -402,8 +402,8 @@ test('isProvinceAttackable, getImperialRank, and getTotalDailyTribute scale clea
 });
 
 test('Strategy tech research, sweep scaling, imperial events, and citadel buffs work as expected', () => {
-  assert.equal(STRATEGY_TECH_DEFS.length, 32);
-  assert.equal(STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI1').length, 12);
+  assert.equal(STRATEGY_TECH_DEFS.length, 35);
+  assert.equal(STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI1').length, 15);
   assert.equal(STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI2').length, 10);
   assert.equal(STRATEGY_TECH_DEFS.filter((t) => t.gukgiGroup === 'GUKGI3').length, 10);
   assert.ok(STRATEGY_TECH_DEFS.every((t) => t.maxLevel >= 4 && Boolean(t.portraitUrl) && Boolean(t.statAttribute)));

@@ -10,23 +10,29 @@ export const MAX_MASTER_EMBLEM_LEVEL = 10;
 export const MAX_MASTER_EMBLEMS_PER_HERO = 3;
 
 export function isMasterEligibleHeroId(heroId?: string | null): boolean {
-  return heroId === 'gongsunzan' || heroId === 'zhangliang' || heroId === 'guojia' || heroId === 'suyeonhwa';
+  return (
+    heroId === 'gongsunzan' ||
+    heroId === 'zhangliang' ||
+    heroId === 'guojia' ||
+    heroId === 'suyeonhwa' ||
+    heroId === 'lyujun'
+  );
 }
 
 export const YELLOW_TURBAN_REGIMENT: SpecialRegimentDef = {
   id: 'hwanggeon_taepyeong',
   campId: 'yellow_turban',
-  name: '황건 태평군',
-  hanja: '太平黃巾軍',
-  commanderHint: '장량 전승 지휘 · 황건적의 난 부상 환원',
+  name: '장량 태평 명장군',
+  hanja: '張梁太平名將軍',
+  commanderHint: '장량 명장 전승 지휘 · 부상 환원 오라',
   imageUrl: '/src/assets/images/reg_yellow_turban_manhwa_1797595706517.jpg',
   suitability: '적합: 부상 환원 · 지속 전투 · 명장 보조',
-  troopFamilyLabel: '특수 황건 태평도 정예군',
+  troopFamilyLabel: '장량 명장 전용 태평 정예군',
   systemRole: '부상 병력 주변 아군 환원 · 보호막·공격 버프 · 광역 도술',
   description:
-    '태평도 인공장군 장량이 조련한 특수 정예 군단입니다. 전투 중 입은 자신의 부상 병력 일부를 매 턴과 피격 시 주변 2칸 아군의 병력 회복·보호막·공격 상승 버프로 되돌려주는 [황건적의 난] 오라를 발동합니다.',
+    '인공장군 명장 장량이 조련한 전용 명장 정예 군단입니다. 전투 중 입은 자신의 부상 병력 일부를 매 턴과 피격 시 주변 2칸 아군의 병력 회복·보호막·공격 상승 버프로 되돌려주는 [장량 명장 환원진] 오라를 발동합니다.',
   bonusSummary: '체력 +10~38% · 책략 +8~28% · 방어 +8~26% · 부상 병력 아군 환원 오라',
-  defaultUnlocked: true,
+  defaultUnlocked: false,
   defaultLevel: 1,
   unlockGold: 420,
   unlockManuals: 1,
@@ -117,7 +123,7 @@ export const GUOJIA_ORACLE_REGIMENT: SpecialRegimentDef = {
   description:
     '조위의 귀재 모사 곽가가 조련한 전속 참모 책사단입니다. 적군의 밀집 대형과 방어 취약·사기 저하 상태를 실시간으로 포착하여 지력 화력과 방어 관통을 끌어올리고, 조건부 명장 전술 [십승십패 · 천기예단]의 순환을 가속합니다.',
   bonusSummary: '책략 +10~38% · 지력 +3~8 · 민첩 +2~6 · 방어 관통 +8~24% · 턴당 SP +4~11',
-  defaultUnlocked: true,
+  defaultUnlocked: false,
   defaultLevel: 1,
   unlockGold: 420,
   unlockManuals: 1,
@@ -212,7 +218,7 @@ export const SUYEONHWA_LOTUS_REGIMENT: SpecialRegimentDef = {
   description:
     '청련여장군 소연화가 직접 조련한 강동 정예 홍련 화창대입니다. 붉은 연꽃 창기를 앞세워 적 방진을 정면에서 관통하고, 불타는 적을 베어 넘길 때마다 기력과 이동 탄력을 되돌려받습니다.',
   bonusSummary: '물리 +11~40% · 무력 +3~8 · 민첩 +3~8 · 방관 +8~24% · 치명 +6~16% · 이동 +1',
-  defaultUnlocked: true,
+  defaultUnlocked: false,
   defaultLevel: 1,
   unlockGold: 420,
   unlockManuals: 1,
@@ -288,6 +294,100 @@ export const SUYEONHWA_LOTUS_REGIMENT: SpecialRegimentDef = {
     '개전 SP +14 · 턴당 SP +4 · 물리 +8% · 치명 +5%가 동시에 해방됩니다.',
     '소연화 전승 만렙 시 화상/사기저하 적 대상 물리 피해 증폭(+24%) 및 1칸 화염 여파가 발동합니다.',
     '전용 신화 무기 [청련비화창] 및 명장 증표와 결합 시 강동 최강의 선봉 돌파 병종으로 완성됩니다.',
+  ],
+};
+
+export const LYUJUN_HWAGEUK_REGIMENT: SpecialRegimentDef = {
+  id: 'lyujun_hwageuk_corps',
+  campId: 'lyujun_hwageuk',
+  name: '여준 화극 명장군',
+  hanja: '呂俊火戟名將軍',
+  commanderHint: '여준 명장 전용 지휘 · 문무겸비 팔진 화극창대',
+  imageUrl: '/src/assets/images/hero_lyujun_1796747145905.jpg',
+  suitability: '적합: 여준 전속 · 물리/책략 쌍극 · 팔진 돌파',
+  troopFamilyLabel: '여준 명장 전용 화극 친위군',
+  systemRole: '쌍극 화극 돌격 · 팔진 방어관통 · 화상/사기저하 연쇄 제어',
+  description:
+    '여포의 무예와 초선의 슬기, 제갈량의 팔진 병법을 모두 물려받은 명장 여준이 조련한 전용 정예 군단입니다. 물리 화력과 책략 위력을 동시에 끌어올려 전장의 모든 상성에 대응하는 문무겸비 돌파 부대입니다.',
+  bonusSummary: '공·책 +10~34% · 무·지 +3~8 · 방관 +8~24% · 치명 +6~16% · 이동 +1',
+  defaultUnlocked: false,
+  defaultLevel: 1,
+  unlockGold: 460,
+  unlockManuals: 2,
+  trainGold: 190,
+  baseStatsLv1: {
+    atkPct: 10,
+    magPct: 10,
+    hpPct: 6,
+    critBonus: 6,
+    defPiercePct: 8,
+    moveBonus: 1,
+    coreStr: 3,
+    coreInt: 3,
+  },
+  perLevelGain: {
+    atkPct: 2.0,
+    magPct: 2.0,
+    hpPct: 1.2,
+    defPiercePct: 1.2,
+    critBonus: 0.6,
+  },
+  trainingMilestones: [
+    {
+      level: 1,
+      title: 'Lv.1 화극 개진 · 팔진 입문',
+      description: '개전 SP +10 · 턴당 SP +3을 얻고 [화극 쌍룡격]·[팔진 화염장]·[천명 패도진] 3대 비기를 습득합니다.',
+      bonuses: { startSp: 10, spPerTurn: 3 },
+    },
+    {
+      level: 3,
+      title: 'Lv.3 문무 쌍극 연마',
+      description: '공격·책략·방어 관통이 균형 있게 상승합니다.',
+      bonuses: { atkPct: 5, magPct: 5, defPiercePct: 4 },
+    },
+    {
+      level: 5,
+      title: 'Lv.5 백봉 화극 돌격',
+      description: '무력·지력·치명타 확률이 크게 강화됩니다.',
+      bonuses: { coreStr: 3, coreInt: 3, critBonus: 4 },
+    },
+    {
+      level: 7,
+      title: 'Lv.7 와룡 진법 공명',
+      description: '통솔·피격 경감·턴당 기력 수급이 강화됩니다.',
+      bonuses: { coreLdr: 3, dmgTakenReductionPct: 5, spPerTurn: 3 },
+    },
+    {
+      level: 10,
+      title: 'Lv.10 여준 화극 극의',
+      description: '개전 SP +14 · 턴당 SP +4 · 공/책 +6% · 치명 +5%가 해방되어 화극팔진 위력이 극대화됩니다.',
+      bonuses: { startSp: 14, spPerTurn: 4, atkPct: 6, magPct: 6, critBonus: 5 },
+    },
+  ],
+  heirloomHeroIds: ['lyujun'],
+  heirloomFeatureName: '화극팔진 · 문무쌍극 파쇄진',
+  heirloomFeatureDesc:
+    '여준 지휘 시 물리·책략·방어 관통이 추가 상승하며, 적에게 화상/사기저하를 걸 때 치명타와 반격 억제 기세를 함께 발휘합니다.',
+  heirloomStatBonuses: { coreStr: 3, coreInt: 3, atkPct: 7, magPct: 7, defPiercePct: 5 },
+  grantedSkillIds: ['reg_lyujun_hwageuk', 'reg_lyujun_paljin', 'reg_lyujun_cheonmyeong'],
+  skillEffects: [
+    {
+      label: '문무쌍극 오라',
+      text: '물리 공격과 책략 화력, 방어 관통·기동력을 동시에 상승시켜 어떤 방진에도 대응합니다.',
+    },
+    {
+      label: '화극 3대 비기',
+      text: '배속 시 [화극 쌍룡격]·[팔진 화염장]·[천명 패도진] 3종의 전속 비기를 구사합니다.',
+    },
+    {
+      label: '만렙 전승 효과',
+      text: '여준 지휘 Lv.10 도달 시 개전 SP+24 · 턴당 SP+10 · 쌍극 위력 극대화로 첫 턴부터 필살 연계를 전개합니다.',
+    },
+  ],
+  maxLevelTrainingEffects: [
+    '개전 SP +14 · 턴당 SP +4 · 공/책 +6% · 치명 +5%가 동시에 해방됩니다.',
+    '여준 전승 시 물리·책략 쌍극 피해와 방어 관통이 크게 증폭됩니다.',
+    '명장 전용 증표(최대 3슬롯) 장착 시 천하 최강의 만능 선봉 명장으로 완성됩니다.',
   ],
 };
 
@@ -424,10 +524,10 @@ export const MASTER_EMBLEM_MAP: Record<MasterEmblemId, MasterEmblemDef> = Object
 
 export function createInitialMasterEmblemsState(): Record<string, MasterEmblemState> {
   return Object.fromEntries(
-    MASTER_EMBLEMS.map((e, idx) => [
+    MASTER_EMBLEMS.map((e) => [
       e.id,
       {
-        unlocked: idx === 0, // 첫 번째 증표 '황천태평 증표' 기본 해금
+        unlocked: false, // 병영 조건부 해금 원칙: 첫 단계부터 자동 적용되지 않음
         level: 1,
         assignedHeroId: undefined,
       },

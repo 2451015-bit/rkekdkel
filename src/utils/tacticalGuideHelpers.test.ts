@@ -33,7 +33,7 @@ test('promotion tier visual metadata scales monotonically across D to S', () => 
   const sMeta = getPromotionTierVisualMeta(4);
   assert.equal(sMeta.code, 'S');
   assert.equal(sMeta.litStars, 4);
-  assert.equal(sMeta.critBonus, 8);
+  assert.equal(sMeta.critBonus, 6);
   assert.equal(sMeta.unlocksCrescentCritCap, true);
 });
 

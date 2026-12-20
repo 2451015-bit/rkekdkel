@@ -329,7 +329,7 @@ export const FORMATION_DOCTRINE_DEFS: Record<FormationId, FormationDoctrineDef> 
     primaryDesc: (pct, lv3Pct) =>
       `학익진 사용 시, 아군 2부대 이상이 적을 포위하면 양익 합동 피해가 ${pct.toFixed(1)}% 증가합니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
     altDesc: (pct, lv3Pct) =>
-      `학익진 협공: 후열 원거리·책략 유닛의 범위 피해율이 ${pct.toFixed(1)}% 강화됩니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
+      `학익진 전술: 후열 원거리·책략 유닛의 범위 피해율이 ${pct.toFixed(1)}% 강화됩니다(3레벨 진형 시 ${lv3Pct.toFixed(1)}%로 증가).`,
   },
   HEXAGRAM: {
     formationId: 'HEXAGRAM',

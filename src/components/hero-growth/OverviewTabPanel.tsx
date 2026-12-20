@@ -44,12 +44,14 @@ import {
   CONSTELLATION_PATH_DEFS,
   MAX_CONSTELLATION_RANK,
   MAX_ELEMENT_LEVEL,
+  canHeroBreakthroughStat,
   getConstellationUpgradeCost,
   getElementMasteryBonusPct,
   getElementTrainCost,
   getFormationGradeDef,
   getFormationRowBonus,
   getGongsunMasterSkillLevel,
+  getHeroAttributeCaps,
   getHeroConstellationBonuses,
   getNextPromotionCost,
   getPromotionLabel,
@@ -222,7 +224,24 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
     const currentTransTier = hero.transcendentAwakening?.tier ?? 0;
     const currentTransBonuses = getTranscendentAwakeningBonuses(hero.transcendentAwakening);
 
-    const isStatMaxed = (val: number) => val >= 100;
+    const statCaps = getHeroAttributeCaps(hero.id, hero.troopClass, promoTier, hero.statBreakthroughBonus);
+    const isStatMaxed = (val: number, cap = 98) => val >= cap;
+    const renderCapBadge = (key: keyof CoreStats) => {
+      const cap = statCaps[key];
+      const canBreak = canHeroBreakthroughStat(hero.id, key);
+      return (
+        <span
+          className={`px-1 py-[1px] rounded-xs border text-[9px] font-bold leading-none shrink-0 ${
+            canBreak
+              ? 'border-[#D4A853]/80 bg-[#322410] text-[#F7DC8C]'
+              : 'border-[#544434] bg-[#221A14] text-[#B5A082]'
+          }`}
+          title={canBreak ? '천명 돌파단으로 100 이상 돌파 가능 (최대 105)' : `자연 성장 상한 ${cap}`}
+        >
+          /{cap}{canBreak ? '★' : ''}
+        </span>
+      );
+    };
 
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -293,7 +312,8 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                 <div className="flex items-center gap-1.5">
                   <span className="text-[#C8B8A2] font-semibold shrink-0">통솔</span>
                   <span className="font-mono-num font-extrabold text-[#5BE07A]">{core.ldr}</span>
-                  {isStatMaxed(core.ldr) && (
+                  {renderCapBadge('ldr')}
+                  {isStatMaxed(core.ldr, statCaps.ldr) && (
                     <span className="px-1 py-[1px] rounded-xs border border-[#C64B42] bg-[#401513] text-[9.5px] font-black text-[#FF8C7E] leading-none">
                       만
                     </span>
@@ -303,7 +323,8 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                 <div className="flex items-center gap-1.5">
                   <span className="text-[#C8B8A2] font-semibold shrink-0">무력</span>
                   <span className="font-mono-num font-extrabold text-[#5BE07A]">{core.str}</span>
-                  {isStatMaxed(core.str) && (
+                  {renderCapBadge('str')}
+                  {isStatMaxed(core.str, statCaps.str) && (
                     <span className="px-1 py-[1px] rounded-xs border border-[#C64B42] bg-[#401513] text-[9.5px] font-black text-[#FF8C7E] leading-none">
                       만
                     </span>
@@ -313,7 +334,8 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                 <div className="flex items-center gap-1.5">
                   <span className="text-[#C8B8A2] font-semibold shrink-0">지력</span>
                   <span className="font-mono-num font-extrabold text-[#5BE07A]">{core.int}</span>
-                  {isStatMaxed(core.int) && (
+                  {renderCapBadge('int')}
+                  {isStatMaxed(core.int, statCaps.int) && (
                     <span className="px-1 py-[1px] rounded-xs border border-[#C64B42] bg-[#401513] text-[9.5px] font-black text-[#FF8C7E] leading-none">
                       만
                     </span>
@@ -323,7 +345,7 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                 <div className="flex items-center gap-1.5">
                   <span className="text-[#C8B8A2] font-semibold shrink-0">정치</span>
                   <span className="font-mono-num font-extrabold text-[#5BE07A]">{domesticStats.pol}</span>
-                  {isStatMaxed(domesticStats.pol) && (
+                  {isStatMaxed(domesticStats.pol, 98) && (
                     <span className="px-1 py-[1px] rounded-xs border border-[#C64B42] bg-[#401513] text-[9.5px] font-black text-[#FF8C7E] leading-none">
                       만
                     </span>
@@ -333,7 +355,7 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                 <div className="flex items-center gap-1.5">
                   <span className="text-[#C8B8A2] font-semibold shrink-0">매력</span>
                   <span className="font-mono-num font-extrabold text-[#5BE07A]">{domesticStats.chr}</span>
-                  {isStatMaxed(domesticStats.chr) && (
+                  {isStatMaxed(domesticStats.chr, 98) && (
                     <span className="px-1 py-[1px] rounded-xs border border-[#C64B42] bg-[#401513] text-[9.5px] font-black text-[#FF8C7E] leading-none">
                       만
                     </span>
@@ -345,7 +367,11 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                   <span className="font-mono-num font-extrabold text-[#5BE07A]">
                     {core.agi} / {loyalty}
                   </span>
+                  {renderCapBadge('agi')}
                 </div>
+              </div>
+              <div className="px-2 text-[10px] text-[#B5A082]">
+                ★ 표기 능력(자연 상한 98)만 전용 돌파 아이템(천명 돌파단)으로 100 이상(최대 105) 돌파 가능합니다.
               </div>
             </section>
 
@@ -697,6 +723,8 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                       ? '전장 조건 충족 시 3칸 내 타깃 주변 2칸에 수계 피해를 입히고 방어 버프를 해제합니다.'
                       : hero.id === 'suyeonhwa'
                       ? '2칸 내 적진 반경 2칸을 화염 연화 창무로 휩쓸어 광역 물리 피해와 화상을 부여합니다.'
+                      : hero.id === 'lyujun'
+                      ? '2칸 사거리 내 적진 반경 2칸에 화극의 무위와 팔진의 불길을 몰아쳐 광역 물리 피해와 화상·사기 저하를 부여합니다.'
                       : '3칸 범위 내의 임의의 적군 1명을 선택해 타깃 및 타깃 주변 2칸 내의 모든 적에게 근접 공격을 발동합니다.'}{' '}
                     비적응 지형 피해율은{' '}
                     <span className="font-mono-num font-bold text-[#5BE07A]">

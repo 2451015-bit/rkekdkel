@@ -58,6 +58,7 @@ import {
   getSkillEffectDetails,
   getSkillGradeColor,
   getSkillLevelSystem,
+  resolveSkillAcquisitionSource,
   resolveSkillEffectFamily,
 } from '../utils/combatMath';
 import { useDetailInspect } from '../context/DetailInspectContext';
@@ -110,10 +111,10 @@ interface CodexViewProps {
 type SkillCategoryFilter =
   | 'ALL'
   | 'NEW'
+  | 'MASTER'
   | 'TRAINING'
   | 'TACTICAL'
   | 'SIGNATURE'
-  | 'AWAKENED'
   | 'TREASURE';
 type TreasureSlotFilter = 'ALL' | ItemSlot;
 
@@ -174,7 +175,6 @@ const SKILL_OWNER_HERO_NAMES_MAP: Map<string, string[]> = (() => {
   };
   for (const h of Object.values(HERO_TEMPLATES)) {
     add(h.signatureSkillId, h.name);
-    add(h.awakenedSkillId, h.name);
     for (const sId of h.startingSkills) {
       if (!sId.startsWith('tac_')) add(sId, h.name);
     }
@@ -338,7 +338,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
       traits: [...h.innateTraits, ...h.awakenableTraits],
       innateTraits: h.innateTraits,
       awakenableTraits: h.awakenableTraits,
-      skillIds: [h.signatureSkillId, h.awakenedSkillId, ...h.startingSkills.filter((s) => !s.startsWith('tac_'))],
+      skillIds: [h.signatureSkillId, ...h.startingSkills.filter((s) => !s.startsWith('tac_'))],
       heroTpl: h,
       enemyTpl: undefined,
       chronicle: getCharacterChronicle(h.id),
@@ -441,7 +441,16 @@ export const CodexView: React.FC<CodexViewProps> = ({
     id.startsWith('flg_') ||
     id.startsWith('rlt_sk_');
 
-  const allSkillsList = useMemo(() => Object.values(SKILLS), []);
+  const allSkillsList = useMemo(
+    () =>
+      Object.values(SKILLS).filter((s) => {
+        if (resolveSkillAcquisitionSource(s) === 'MASTER') {
+          return Boolean(s.exclusiveHeroId && isMasterEligibleHero(s.exclusiveHeroId));
+        }
+        return true;
+      }),
+    []
+  );
   const newSkillCount = useMemo(
     () => allSkillsList.filter((s) => s.isNewSkill).length,
     [allSkillsList]
@@ -468,12 +477,20 @@ export const CodexView: React.FC<CodexViewProps> = ({
     const q = skillQuery.trim().toLowerCase();
     return allSkillsList.filter((sk) => {
       if (skillCategory === 'NEW' && !sk.isNewSkill) return false;
+      if (skillCategory === 'MASTER') {
+        return (
+          resolveSkillAcquisitionSource(sk) === 'MASTER' &&
+          Boolean(sk.exclusiveHeroId && isMasterEligibleHero(sk.exclusiveHeroId))
+        );
+      }
       if (skillCategory === 'TRAINING' && sk.skillCategory !== 'TRAINING' && !sk.id.startsWith('tg_'))
         return false;
-      if (skillCategory === 'TACTICAL' && !sk.id.startsWith('tac_')) return false;
-      if (skillCategory === 'SIGNATURE' && !sk.id.startsWith('sig_')) return false;
-      if (skillCategory === 'AWAKENED' && !sk.id.startsWith('awk_') && !sk.isAwakenedUltimate)
+      if (
+        skillCategory === 'TACTICAL' &&
+        (!sk.id.startsWith('tac_') || resolveSkillAcquisitionSource(sk) === 'MASTER')
+      )
         return false;
+      if (skillCategory === 'SIGNATURE' && !sk.id.startsWith('sig_')) return false;
       if (skillCategory === 'TREASURE' && !isTreasureSkillId(sk.id)) return false;
       if (skillFamilyFilter !== 'ALL' && resolveSkillEffectFamily(sk) !== skillFamilyFilter)
         return false;
@@ -1211,7 +1228,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
 
           <div className="grid grid-cols-1 @xl:grid-cols-2 gap-4">
             <div className="rounded-xl bg-[#1D150F] border border-[#6E5333] p-4 space-y-2.5">
-              <h3 className="text-sm font-bold text-[#8AE8B8]">전술 서책 9종 (서책 UI)</h3>
+              <h3 className="text-sm font-bold text-[#8AE8B8]">전술 서책 {WAR_ARTS.length}종 (서책 UI)</h3>
               <div className="space-y-2">
                 {WAR_ARTS.map((art) => (
                   <div
@@ -1225,10 +1242,10 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     </div>
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-bold" style={{ color: art.rarityColor }}>
+                        <span className="font-bold text-[#8AE8B8]">
                           {art.name} ({art.hanja})
                         </span>
-                        <span className="text-[10.5px] text-[#C2B097]">{art.rarityLabel} · {art.commanderHint}</span>
+                        <span className="text-[10.5px] text-[#C2B097]">{art.artRoleLabel} · {art.commanderHint}</span>
                       </div>
                       <div className="text-[11px] text-[#4CA97E]">{art.bonusSummary}</div>
                       <div className="text-[10.5px] text-[#B7A68F]">{art.heirloomFeatureDesc}</div>
@@ -1239,7 +1256,7 @@ export const CodexView: React.FC<CodexViewProps> = ({
             </div>
 
             <div className="rounded-xl bg-[#1D150F] border border-[#6E5333] p-4 space-y-2.5">
-              <h3 className="text-sm font-bold text-[#F5D689]">군령 도작 9종 (도작 UI)</h3>
+              <h3 className="text-sm font-bold text-[#F5D689]">군령 도작 {COMMAND_SEALS.length}종 (도작 UI)</h3>
               <div className="space-y-2">
                 {COMMAND_SEALS.map((seal) => (
                   <div
@@ -1253,10 +1270,10 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     </div>
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-bold" style={{ color: seal.rarityColor }}>
+                        <span className="font-bold text-[#F5D689]">
                           {seal.name} ({seal.hanja})
                         </span>
-                        <span className="text-[10.5px] text-[#C2B097]">{seal.rarityLabel} · {seal.commanderHint}</span>
+                        <span className="text-[10.5px] text-[#C2B097]">{seal.sealRoleLabel} · {seal.commanderHint}</span>
                       </div>
                       <div className="text-[11px] text-[#E5BC66]">{seal.bonusSummary}</div>
                       <div className="text-[10.5px] text-[#B7A68F]">{seal.heirloomFeatureDesc}</div>
@@ -2009,20 +2026,20 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     { id: 'ALL', label: `전체 (${allSkillsList.length})` },
                     { id: 'NEW', label: `신규 (${newSkillCount})` },
                     {
+                      id: 'MASTER',
+                      label: `명장 비결 (${allSkillsList.filter((s) => resolveSkillAcquisitionSource(s) === 'MASTER').length})`,
+                    },
+                    {
                       id: 'TRAINING',
                       label: `연무장 비전 (${allSkillsList.filter((s) => s.skillCategory === 'TRAINING' || s.id.startsWith('tg_')).length})`,
                     },
                     {
                       id: 'TACTICAL',
-                      label: `일반 전술 (${allSkillsList.filter((s) => s.id.startsWith('tac_')).length})`,
+                      label: `일반 전술 (${allSkillsList.filter((s) => s.id.startsWith('tac_') && resolveSkillAcquisitionSource(s) !== 'MASTER').length})`,
                     },
                     {
                       id: 'SIGNATURE',
                       label: `장수 고유기 (${allSkillsList.filter((s) => s.id.startsWith('sig_')).length})`,
-                    },
-                    {
-                      id: 'AWAKENED',
-                      label: `명장 각성기 (${allSkillsList.filter((s) => s.id.startsWith('awk_') || s.isAwakenedUltimate).length})`,
                     },
                     {
                       id: 'TREASURE',
@@ -2144,8 +2161,6 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     className={`cv-auto-md rounded-xl border flex flex-col justify-between overflow-hidden cursor-pointer hover:brightness-110 transition-all ${
                       sk.isNewSkill
                         ? 'bg-[#1D150D] border-[#D4A853]/80'
-                        : sk.isAwakenedUltimate
-                        ? 'bg-[#1B1422] border-[#B277E0]/65'
                         : 'bg-[#16100C] border-[#4B392A]'
                     }`}
                   >
@@ -2175,11 +2190,6 @@ export const CodexView: React.FC<CodexViewProps> = ({
                           {sk.isPassive && (
                             <span className="px-1.5 py-0.5 rounded bg-[#1E3B56] text-[#8AC4FA] text-[10.5px] font-bold">
                               패시브
-                            </span>
-                          )}
-                          {sk.isAwakenedUltimate && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#4A2569] text-[#E6BFFF] text-[10.5px] font-bold">
-                              각성
                             </span>
                           )}
                         </div>

@@ -1,6 +1,7 @@
 import { SpecialCampDef, SpecialRegimentDef } from '../types/game';
 import {
   GUOJIA_ORACLE_REGIMENT,
+  LYUJUN_HWAGEUK_REGIMENT,
   SUYEONHWA_LOTUS_REGIMENT,
   YELLOW_TURBAN_REGIMENT,
 } from './masterEmblems';
@@ -30,10 +31,10 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         description:
           '황건 정예를 편입해 조조가 육성한 주력 보병 편제입니다. 병영 훈련 Lv이 오를수록 전열 방어·최대 병력·반격 위력이 단계적으로 상승합니다.',
         bonusSummary: '공격 +8% · 방어 +8~32% · 반격 피해 +10~46% · 체력 +4~23% · 피격 -3%',
-        defaultUnlocked: true,
+        defaultUnlocked: false,
         defaultLevel: 1,
-        unlockGold: 0,
-        unlockManuals: 0,
+        unlockGold: 240,
+        unlockManuals: 1,
         trainGold: 150,
         baseStatsLv1: {
           defPct: 6,
@@ -302,10 +303,10 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         description:
           '인마 모두 두꺼운 철갑을 두르고 황야를 질주해 적 진형을 분쇄하는 서량 최강 중기병입니다. 공격력·방어력·체력이 균형 있게 급성장합니다.',
         bonusSummary: '공격 +10~35% · 방어 +5~18% · 체력 +0~13% · 치명 +5% · 이동 +1',
-        defaultUnlocked: true,
+        defaultUnlocked: false,
         defaultLevel: 1,
-        unlockGold: 0,
-        unlockManuals: 0,
+        unlockGold: 240,
+        unlockManuals: 1,
         trainGold: 160,
         baseStatsLv1: {
           atkPct: 7,
@@ -580,10 +581,10 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         description:
           '허리에 활과 검을 찬 손상향의 호위 무사대입니다. 치명타·공격력·기동 회피가 함께 자라며 아군 합공의 위력을 끌어올립니다.',
         bonusSummary: '치명 +9~23% · 공격 +5~34% · 회피 +4~12% · 관통 +6% · 턴SP+6',
-        defaultUnlocked: true,
+        defaultUnlocked: false,
         defaultLevel: 1,
-        unlockGold: 0,
-        unlockManuals: 0,
+        unlockGold: 240,
+        unlockManuals: 1,
         trainGold: 150,
         baseStatsLv1: {
           critBonus: 6,
@@ -617,39 +618,39 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
           },
           {
             level: 7,
-            title: 'Lv.7 친위 합공 진법',
+            title: 'Lv.7 친위 치명 진법',
             description: '치명타와 공격력이 크게 강화됩니다.',
             bonuses: { critBonus: 5, atkPct: 5 },
           },
           {
             level: 10,
             title: 'Lv.10 궁요희 쌍절 극의',
-            description: '매 턴 SP +6 회복과 지원 사격 60% 강화가 개방됩니다.',
+            description: '매 턴 SP +6 회복과 최종 공격력 +6% 보너스가 개방됩니다.',
             bonuses: { spPerTurn: 6, atkPct: 6 },
           },
         ],
         heirloomHeroIds: ['sunshangxiang', 'liuxue', 'xiaoqiao', 'lyulin', 'wangyuanji'],
-        heirloomFeatureName: '궁요희 십자 지원사격',
+        heirloomFeatureName: '궁요희 화염 치명 연격',
         heirloomFeatureDesc:
-          '전승 무장 지휘 시 아군 공격 시 지원 사격 최대 2발(본인 지원 시 50%→만렙 60% 화살 추가), 치명타/인접 인연 합공 시 적 2턴 화상 + 자신 1턴 보호막.',
+          '전승 무장 지휘 시 치명타 또는 인접 인연 전투에서 적 2턴 화상 + 자신 1턴 보호막이 발동합니다.',
         heirloomStatBonuses: { coreAgi: 2, critBonus: 5, evadeBonus: 4 },
         skillEffects: [
           {
             label: '기초 효과 1',
-            text: '치명타(+9~23%)·공격(+5~34%)·회피(+4~12%)가 균형 있게 자라며 아군 합공의 축을 담당합니다.',
+            text: '치명타(+9~23%)·공격(+5~34%)·회피(+4~12%)가 균형 있게 자라며 단독 화력이 뛰어납니다.',
           },
           {
             label: '기초 효과 2',
-            text: '전승 무장이 생존해 있으면 아군의 일반 공격마다 사거리 내 궁병 지원 사격이 최대 2회까지 연쇄 발동합니다.',
+            text: '전승 무장의 치명타 또는 인접 인연 교전 시 적에게 2턴 화상을 입히고 자신은 1턴 보호막을 얻습니다.',
           },
           {
             label: '기초 효과 3',
-            text: '전승 무장의 치명타 또는 인연 합공이 명중하면 적에게 2턴 화상을 입히고 자신은 1턴 보호막을 얻습니다.',
+            text: '높은 기민함·회피 보정과 Lv.10 SP 자동 회복으로 안정적인 단독 화력 순환이 가능합니다.',
           },
         ],
         maxLevelTrainingEffects: [
           '매 턴 기력 SP+6 자동 회복과 최종 공격력 +6% 보너스가 적용됩니다.',
-          '전승 무장이 지원 사격에 참여할 때 화살 위력 계수가 50% → 60%로 상승합니다.',
+          '전승 무장 치명타 발동 시 화상(2턴)과 보호막(1턴)이 동시에 갱신됩니다.',
           '긴급 회피와 높은 치명타 상성으로 전열·후열 어느 위치에서도 활약합니다.',
         ],
       },
@@ -852,10 +853,10 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         description:
           '인기 여성 지력 장수(왕원희·황월영·견희·대교)들이 지휘를 맡아 지력차 비례 책략 증폭과 기력 흡수로 전장을 장악하는 순수 지력·책략 특화 병종입니다. 특히 왕원희가 지휘할 때만 전용 [천뢰 강림]과 적중 시 하늘 뇌격 광역 데미지가 해방됩니다.',
         bonusSummary: '책략 +10~38% · 관통 +6~15% · 지력 +2~6 · 턴SP +4~10 · 왕원희 뇌격',
-        defaultUnlocked: true,
+        defaultUnlocked: false,
         defaultLevel: 1,
-        unlockGold: 0,
-        unlockManuals: 0,
+        unlockGold: 240,
+        unlockManuals: 1,
         trainGold: 160,
         baseStatsLv1: {
           magPct: 8,
@@ -1132,10 +1133,10 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         description:
           '공손찬이 이끄는 유주 최강 백마 기병대입니다. Lv.1 편제 착용만으로도 장수가 [격침](난사 100% 치명타)·[난사]·[천착] 스킬을 즉시 습득하며, 공손찬이 주장을 맡으면 연쇄 난사와 사거리·통솔 반사 경감 효과가 해방됩니다.',
         bonusSummary: '회피 +8~21% · 치명 +5~16% · 공격 +5~25% · Lv.1 격침/난사/천착',
-        defaultUnlocked: true,
+        defaultUnlocked: false,
         defaultLevel: 1,
-        unlockGold: 0,
-        unlockManuals: 0,
+        unlockGold: 240,
+        unlockManuals: 1,
         trainGold: 180,
         baseStatsLv1: {
           evadeBonus: 5,
@@ -1411,10 +1412,10 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         description:
           '장판교에서 단신으로 천군을 물렸던 장비의 뇌성 호통을 계승한 특수 군단입니다. Lv.1+ 장착만으로 [호통 위압]·[장판 뇌성 호통]·[만인적 패왕 호통] 스킬을 습득해 전장의 적들을 혼란과 사기저하로 몰아넣습니다.',
         bonusSummary: '공격 +9~29% · 방어 +9~24% · 체력 +5~20% · Lv.1 호통 3대 스킬',
-        defaultUnlocked: true,
+        defaultUnlocked: false,
         defaultLevel: 1,
-        unlockGold: 0,
-        unlockManuals: 0,
+        unlockGold: 240,
+        unlockManuals: 1,
         trainGold: 190,
         baseStatsLv1: {
           atkPct: 6,
@@ -1686,10 +1687,10 @@ export const SPECIAL_REGIMENT_CAMPS: SpecialCampDef[] = [
         description:
           '장수의 친화(Affection) 스탯으로 상대의 병력을 직접 깎아 자신의 병력으로 흡수하며, 타격마다 치명타와 연속공격(2~3연격)이 발동하는 특수 병종입니다. 숨은 명장 전예가 장착 시 매 연격마다 확률로 SP +1~4를 획득하며, 만렙(Lv.10) 달성 시 확률로 적 SP를 빼앗아 주변 아군에게 +1씩 나눕니다.',
         bonusSummary: '공격 +8~28% · 책략 +8~28% · 치명 +6~18% · Lv.1 심공 흡성 3스킬',
-        defaultUnlocked: true,
+        defaultUnlocked: false,
         defaultLevel: 1,
-        unlockGold: 0,
-        unlockManuals: 0,
+        unlockGold: 240,
+        unlockManuals: 1,
         trainGold: 185,
         baseStatsLv1: {
           atkPct: 6,
@@ -1950,6 +1951,7 @@ export const SPECIAL_EXTENSION_REGIMENTS: SpecialRegimentDef[] = [
   YELLOW_TURBAN_REGIMENT,
   GUOJIA_ORACLE_REGIMENT,
   SUYEONHWA_LOTUS_REGIMENT,
+  LYUJUN_HWAGEUK_REGIMENT,
 ];
 
 export const ALL_SPECIAL_REGIMENTS: SpecialRegimentDef[] = [

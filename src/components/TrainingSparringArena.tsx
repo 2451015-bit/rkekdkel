@@ -234,9 +234,6 @@ export const TrainingSparringArena: React.FC<TrainingSparringArenaProps> = ({
     if (!tpl) return [];
     const rawIds = [
       tpl.signatureSkillId,
-      ...(activeHero.awakenedTraitUnlocked || (activeHero.promotionTier ?? 0) >= 3
-        ? [tpl.awakenedSkillId]
-        : []),
       ...(activeHero.equippedSkillIds ?? []),
       ...(activeHero.equippedTrainingSkillIds ?? []),
     ];

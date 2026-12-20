@@ -1550,7 +1550,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                             badge: '인연 +45',
                             accentColor: '#F5D689',
                             imageUrl: SUPPLY_ART.supply,
-                            summary: '천하 명주 두강주를 나누며 인연도를 +45 대폭 상승시키고 친화도와 협공 호흡을 극대화합니다.',
+                            summary: '천하 명주 두강주를 나누며 인연도를 +45 대폭 상승시키고 친화도와 인접 인연 보정을 강화합니다.',
                             sourceText: '상점 보급 · 일일 임무 · 치소 시장',
                           });
                         }}
@@ -1561,7 +1561,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                           주연 및 헌주 (두강주 1병)
                         </div>
                         <div className="text-[11px] @xl:text-xs text-[#CBBAA0] mt-0.5">
-                          인연도 +45 대폭 상승 · 두 장수 친화력과 협공 호흡 극대화
+                          인연도 +45 대폭 상승 · 두 장수 친화력과 인접 인연 보정 극대화
                         </div>
                       </div>
                     </button>

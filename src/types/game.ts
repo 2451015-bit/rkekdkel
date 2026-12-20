@@ -538,7 +538,6 @@ export type SkillCategory =
   | 'GACHA'
   | 'TRAINING'
   | 'SIGNATURE'
-  | 'AWAKENED'
   | 'ITEM'
   | 'REGIMENT';
 
@@ -585,7 +584,6 @@ export type SkillAcquisitionSource =
   | 'GACHA'
   | 'SIGNATURE'
   | 'NURTURE'
-  | 'AWAKENED'
   | 'TRAINING'
   | 'EQUIPMENT'
   | 'MASTER'
@@ -698,7 +696,6 @@ export interface SkillDef {
   unlockLevel?: number;
   passiveStatBonuses?: SkillPassiveStatBonuses;
   isPassive?: boolean;
-  isAwakenedUltimate?: boolean;
   isNewSkill?: boolean;
   consumesAllSp?: boolean;
   type: 'PHYSICAL' | 'STRATAGEM' | 'SUPPORT' | 'HEAL';
@@ -821,7 +818,6 @@ export interface HeroTemplate {
   innateTraits: string[];
   awakenableTraits: string[];
   signatureSkillId: string;
-  awakenedSkillId: string;
   startingSkills: string[];
   recruitCostGold: number;
   recruitRequiredFame: number;
@@ -853,6 +849,7 @@ export interface HeroInstance {
   exp: number;
   unspentPoints: number;
   allocatedStats: CoreStats;
+  statBreakthroughBonus?: Partial<CoreStats>;
   promotionTier: HeroPromotionTier;
   gongsunMasterRank?: number; // 공손찬 전용 명장 등급 (0~8)
   gongsunMasterSkillLevel?: number; // 공손찬 전용 명장 스킬 '삭풍열진' 레벨 (1~90)
@@ -1475,7 +1472,6 @@ export interface BattleUnit {
   equippedNurtureSkillIds?: string[];
   equippedTrainingSkillIds?: string[];
   signatureSkillId: string;
-  awakenedSkillId?: string;
   skillLevels: Record<string, number>;
   castleArmorPiercePct?: number;
   debuffMitigation?: StrategyDebuffMitigation;
@@ -1650,17 +1646,21 @@ export type StrategicFlagId =
   | 'flag_baekma'
   | 'flag_hopyo'
   | 'flag_xiliang_wolf'
+  | 'flag_cheongyeon_flame'
   | 'flag_qingfeng_strategy'
   | 'flag_chibi_fire'
   | 'flag_eight_trigrams'
+  | 'flag_taepyeong_wind'
   | 'flag_imperial_guard'
   | 'flag_han_imperial'
-  | 'flag_mythic_dragon';
+  | 'flag_mythic_dragon'
+  | 'flag_hwageuk_dragon';
 
 export type StrategicFlagCampId =
   | 'vanguard_banners'
   | 'strategy_banners'
-  | 'imperial_banners';
+  | 'imperial_banners'
+  | 'shingi_banners';
 
 export type StrategicFlagScalingStats = SpecialRegimentScalingStats;
 export type StrategicFlagMilestone = SpecialRegimentMilestone;
@@ -1670,8 +1670,6 @@ export interface StrategicFlagDef {
   campId: StrategicFlagCampId;
   name: string;
   hanja: string;
-  rarityLabel: '희귀' | '영웅' | '전설';
-  rarityColor: string;
   commanderHint: string;
   imageUrl: string;
   suitability: string;
@@ -1726,22 +1724,23 @@ export type WarArtId =
   | 'art_wuzi_discipline'
   | 'art_taigong_six_secret'
   | 'art_weiliao_fury'
+  | 'art_diaochan_martial_scroll'
   | 'art_sunzi_deception'
   | 'art_huangshi_three_strat'
   | 'art_dunjia_heaven'
+  | 'art_taepyeong_canon'
   | 'art_sima_benevolence'
   | 'art_zhuge_eight_arrays'
-  | 'art_tianxia_unification';
+  | 'art_tianxia_unification'
+  | 'art_lyujun_eight_gates';
 
-export type WarArtCampId = 'vanguard_arts' | 'stratagem_arts' | 'sovereign_arts';
+export type WarArtCampId = 'vanguard_arts' | 'stratagem_arts' | 'sovereign_arts' | 'shingi_arts';
 
 export interface WarArtDef {
   id: WarArtId;
   campId: WarArtCampId;
   name: string;
   hanja: string;
-  rarityLabel: '희귀' | '영웅' | '전설';
-  rarityColor: string;
   commanderHint: string;
   imageUrl: string;
   suitability: string;
@@ -1787,22 +1786,23 @@ export type CommandSealId =
   | 'seal_bronze_tiger'
   | 'seal_imperial_general'
   | 'seal_dragon_tiger'
+  | 'seal_crimson_halberd'
   | 'seal_chancellor_jade'
   | 'seal_han_regent'
   | 'seal_imperial_heshi'
+  | 'seal_moon_blade'
   | 'seal_azure_dragon'
   | 'seal_vermilion_bird'
-  | 'seal_taiyi_xuanwu';
+  | 'seal_taiyi_xuanwu'
+  | 'seal_huangtian_mandate';
 
-export type CommandSealCampId = 'tiger_seals' | 'jade_seals' | 'mythic_seals';
+export type CommandSealCampId = 'tiger_seals' | 'jade_seals' | 'mythic_seals' | 'shingi_seals';
 
 export interface CommandSealDef {
   id: CommandSealId;
   campId: CommandSealCampId;
   name: string;
   hanja: string;
-  rarityLabel: '희귀' | '영웅' | '전설';
-  rarityColor: string;
   commanderHint: string;
   imageUrl: string;
   suitability: string;
@@ -2679,6 +2679,7 @@ export interface SpecialTalismanState {
   unlocked: boolean;
   level: number;
   failBonusPct?: number;
+  isPrimary?: boolean;
 }
 
 export type DuelStanceId = 'POWER' | 'STRATAGEM' | 'COUNTER' | 'ULTIMATE';

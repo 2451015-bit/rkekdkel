@@ -90,6 +90,44 @@ export function shouldFlushSaveImmediately(
   ) {
     return true;
   }
+  if (prev.collectionState !== next.collectionState) {
+    const pc = prev.collectionState;
+    const nc = next.collectionState;
+    if (
+      (pc?.acquiredHeroIds?.length ?? 0) !== (nc?.acquiredHeroIds?.length ?? 0) ||
+      (pc?.completedBondIds?.length ?? 0) !== (nc?.completedBondIds?.length ?? 0) ||
+      (pc?.claimedCollectionIds?.length ?? 0) !== (nc?.claimedCollectionIds?.length ?? 0) ||
+      (pc?.claimedUnionIds?.length ?? 0) !== (nc?.claimedUnionIds?.length ?? 0)
+    ) {
+      return true;
+    }
+  }
+  if (prev.familyChronicle !== next.familyChronicle) {
+    const pf = prev.familyChronicle;
+    const nf = next.familyChronicle;
+    if (
+      Object.keys(pf?.children ?? {}).length !== Object.keys(nf?.children ?? {}).length ||
+      (pf?.promotedRank ?? 0) !== (nf?.promotedRank ?? 0) ||
+      (pf?.unionCoins ?? 0) !== (nf?.unionCoins ?? 0)
+    ) {
+      return true;
+    }
+  }
+  if (prev.pets !== next.pets) {
+    const pp = prev.pets;
+    const np = next.pets;
+    if (
+      pp?.activePetId !== np?.activePetId ||
+      (pp?.lastSupplyClaimDay ?? 0) !== (np?.lastSupplyClaimDay ?? 0) ||
+      (pp?.herbFeedCount ?? 0) !== (np?.herbFeedCount ?? 0) ||
+      (pp?.treatFeedCount ?? 0) !== (np?.treatFeedCount ?? 0)
+    ) {
+      return true;
+    }
+  }
+  if (Boolean(prev.jinhaeChangryongUpgraded) !== Boolean(next.jinhaeChangryongUpgraded)) {
+    return true;
+  }
   return false;
 }
 

@@ -7,7 +7,6 @@ export type CellVfxKind =
   | 'ARROW'
   | 'HEAL'
   | 'CRIT_SLASH'
-  | 'COOP_SLASH'
   | 'SHOCKWAVE'
   | 'EXPLOSION'
   | 'FIRE'
@@ -468,27 +467,27 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
     );
   }
 
-  if (v.kind === 'CRIT_SLASH' || v.kind === 'COOP_SLASH') {
+  if (v.kind === 'CRIT_SLASH') {
     return (
       <div className="relative flex items-center justify-center w-14 h-14">
         <div
           className="anim-battle-crit-ring absolute inset-0 rounded-full border-2"
           style={{
-            borderColor: v.kind === 'COOP_SLASH' ? '#F5B041' : '#FFE08A',
+            borderColor: '#FFE08A',
             boxShadow: '0 0 18px rgba(245,176,65,0.85)',
             background:
               'radial-gradient(circle, rgba(255,224,138,0.45) 0%, rgba(224,90,71,0.22) 55%, transparent 72%)',
           }}
         />
         <div
-          className="anim-battle-coop-slash absolute w-12 h-1 rounded-full"
+          className="anim-battle-crit-slash absolute w-12 h-1 rounded-full"
           style={{
             background: 'linear-gradient(90deg, transparent, #FFF6D6, #F5B041, transparent)',
             boxShadow: '0 0 10px #F5B041',
           }}
         />
         <div
-          className="anim-battle-coop-slash absolute w-12 h-1 rounded-full rotate-90"
+          className="anim-battle-crit-slash absolute w-12 h-1 rounded-full rotate-90"
           style={{
             background: 'linear-gradient(90deg, transparent, #FFF6D6, #E05A47, transparent)',
             boxShadow: '0 0 10px #E05A47',

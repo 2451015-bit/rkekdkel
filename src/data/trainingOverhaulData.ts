@@ -2093,7 +2093,7 @@ export function getMilitaryCommandBreakdown(
 
   // 7. 지휘 스킬 (Passive + Support/Heal skills)
   const activeTrainingIds = getHeroActiveTrainingSkillIdsForScope(hero, scope);
-  const fallbackBase = tpl ? [tpl.signatureSkillId, ...(tpl.awakenedSkillId ? [tpl.awakenedSkillId] : [])] : [];
+  const fallbackBase = tpl ? [tpl.signatureSkillId] : [];
   const allActiveSkills = deduplicateSkillIdsPreservingOrder([
     ...(hero.baseSkillIds && hero.baseSkillIds.length > 0 ? hero.baseSkillIds : fallbackBase),
     ...(hero.equippedSkillIds ?? []),

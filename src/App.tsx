@@ -78,6 +78,7 @@ import {
 } from './data/masterEmblems';
 import {
   MAX_TALISMAN_LEVEL,
+  SPECIAL_TALISMANS,
   SPECIAL_TALISMAN_MAP,
   getTalismanUpgradeCosts,
   getTalismanUpgradeSuccessRate,
@@ -4280,11 +4281,18 @@ export default function App() {
     if (!cur.unlocked) {
       return { ok: false, message: '먼저 성약 신기 제단을 봉헌 개방해 주세요.' };
     }
+    const FORGEABLE_RELICS: Record<string, { reqLv: number; gold: number; iron: number; stone: number; ownerLabel: string }> = {
+      wpn_paladin_oath_hammer: { reqLv: 2, gold: 1200, iron: 40, stone: 12, ownerLabel: '허저(팔라딘)' },
+      arm_paladin_crusade_plate: { reqLv: 3, gold: 1400, iron: 50, stone: 16, ownerLabel: '허저(팔라딘)' },
+      wpn_diaochan_shingi_glaive: { reqLv: 2, gold: 1200, iron: 40, stone: 12, ownerLabel: '초선(신기)' },
+      arm_diaochan_shingi_silkmail: { reqLv: 3, gold: 1400, iron: 50, stone: 16, ownerLabel: '초선(신기)' },
+    };
+    const spec = FORGEABLE_RELICS[templateId];
     const tpl = ITEM_TEMPLATES[templateId];
-    if (!tpl || (templateId !== 'wpn_paladin_oath_hammer' && templateId !== 'arm_paladin_crusade_plate')) {
-      return { ok: false, message: '단조할 수 없는 성약 장비입니다.' };
+    if (!tpl || !spec) {
+      return { ok: false, message: '단조할 수 없는 신기 장비입니다.' };
     }
-    const reqLv = templateId === 'wpn_paladin_oath_hammer' ? 2 : 3;
+    const reqLv = spec.reqLv;
     if (cur.consecrationLevel < reqLv) {
       return {
         ok: false,
@@ -4297,9 +4305,9 @@ export default function App() {
     if (alreadyOwned) {
       return { ok: false, message: `${tpl.name}은(는) 이미 단조하여 보유 중입니다.` };
     }
-    const goldCost = templateId === 'wpn_paladin_oath_hammer' ? 1200 : 1400;
-    const ironCost = templateId === 'wpn_paladin_oath_hammer' ? 40 : 50;
-    const stoneCost = templateId === 'wpn_paladin_oath_hammer' ? 12 : 16;
+    const goldCost = spec.gold;
+    const ironCost = spec.iron;
+    const stoneCost = spec.stone;
     if (save.gold < goldCost || save.iron < ironCost || save.refinementStones < stoneCost) {
       return {
         ok: false,
@@ -4336,7 +4344,7 @@ export default function App() {
     });
     return {
       ok: true,
-      message: `영웅 등급 신기 [${tpl.name}] 단조 완료! 창고 또는 장수 육성에서 허저(팔라딘)에게 장착할 수 있습니다.`,
+      message: `영웅 등급 신기 [${tpl.name}] 단조 완료! 창고 또는 장수 육성에서 ${spec.ownerLabel}에게 장착할 수 있습니다.`,
     };
   };
 
@@ -4489,17 +4497,44 @@ export default function App() {
       const latest = normalizeSpecialTalismansState(prev.specialTalismans);
       if (latest[talismanId]?.unlocked) return prev;
       if (prev.gold < def.unlockGold || prev.classManuals < def.unlockManuals) return prev;
+      const hasAnyPrimary = Object.values(latest).some((t) => t.unlocked && t.isPrimary);
       return {
         ...prev,
         gold: prev.gold - def.unlockGold,
         classManuals: prev.classManuals - def.unlockManuals,
         specialTalismans: normalizeSpecialTalismansState({
           ...latest,
-          [talismanId]: { unlocked: true, level: 1, failBonusPct: 0 },
+          [talismanId]: { unlocked: true, level: 1, failBonusPct: 0, isPrimary: !hasAnyPrimary },
         }),
       };
     });
     return { ok: true, message: `${def.name} (+1강) 개방 완료! 전군에 효과가 즉시 누적됩니다.` };
+  };
+
+  const handleSetPrimaryTalisman = (talismanId: string): { ok: boolean; message: string } => {
+    const def = SPECIAL_TALISMAN_MAP[talismanId as SpecialTalismanId];
+    if (!def) return { ok: false, message: '존재하지 않는 탈리스만입니다.' };
+    const norm = normalizeSpecialTalismansState(save.specialTalismans);
+    if (!norm[talismanId]?.unlocked) {
+      return { ok: false, message: `${def.name}을(를) 먼저 개방해야 주력 부적으로 지정할 수 있습니다.` };
+    }
+    playSfx('select');
+    setSave((prev) => {
+      const latest = normalizeSpecialTalismansState(prev.specialTalismans);
+      if (!latest[talismanId]?.unlocked) return prev;
+      const nextMap: Record<string, SpecialTalismanState> = {};
+      for (const d of SPECIAL_TALISMANS) {
+        nextMap[d.id] = {
+          ...latest[d.id],
+          isPrimary: d.id === talismanId,
+        };
+      }
+      return {
+        ...prev,
+        specialTalismans: normalizeSpecialTalismansState(nextMap),
+      };
+    });
+    return { ok: true, message: `[${def.name}]을(를) 주력 공명 부적(+35% 증폭)으로 지정했습니다.` };
   };
 
   const handleUpgradeSpecialTalisman = (
@@ -4537,8 +4572,18 @@ export default function App() {
         return prev;
       }
       const nextSt: SpecialTalismanState = succeeded
-        ? { unlocked: true, level: Math.min(MAX_TALISMAN_LEVEL, st.level + 1), failBonusPct: 0 }
-        : { unlocked: true, level: st.level, failBonusPct: Math.min(100, (st.failBonusPct ?? 0) + 12) };
+        ? {
+            unlocked: true,
+            level: Math.min(MAX_TALISMAN_LEVEL, st.level + 1),
+            failBonusPct: 0,
+            isPrimary: st.isPrimary,
+          }
+        : {
+            unlocked: true,
+            level: st.level,
+            failBonusPct: Math.min(100, (st.failBonusPct ?? 0) + 12),
+            isPrimary: st.isPrimary,
+          };
       return {
         ...prev,
         gold: prev.gold - latestCost.goldCost,
@@ -12636,6 +12681,7 @@ export default function App() {
                   onAssignMasterEmblem={handleAssignMasterEmblem}
                   onUnlockSpecialTalisman={handleUnlockSpecialTalisman}
                   onUpgradeSpecialTalisman={handleUpgradeSpecialTalisman}
+                  onSetPrimaryTalisman={handleSetPrimaryTalisman}
                   refinementStones={save.refinementStones}
                   highestDifficultyCleared={save.highestDifficultyCleared}
                   clearedDifficulties={save.clearedDifficulties}

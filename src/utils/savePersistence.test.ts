@@ -192,6 +192,76 @@ test('shouldFlushSaveImmediately flushes on critical progression milestones and 
     }),
     false
   );
+  // Collection, family chronicle, pet milestone, and jinhaeChangryongUpgraded flush immediately
+  assert.equal(
+    shouldFlushSaveImmediately(prev, {
+      ...prev,
+      collectionState: {
+        acquiredHeroIds: ['liubei'],
+        registeredBondSlots: {},
+        completedBondIds: [],
+        claimedCollectionIds: ['col_test'],
+        claimedUnionIds: [],
+      },
+    }),
+    true
+  );
+  assert.equal(
+    shouldFlushSaveImmediately(prev, {
+      ...prev,
+      familyChronicle: {
+        children: {},
+        unionBoardAssignments: {},
+        unionCoins: 50,
+        promotedRank: 1,
+      },
+    }),
+    true
+  );
+  assert.equal(
+    shouldFlushSaveImmediately(prev, {
+      ...prev,
+      pets: {
+        activePetId: 'jade_rabbit',
+        herbFeedCount: 1,
+        treatFeedCount: 0,
+        lastSupplyClaimDay: 1,
+        dailyRemainingActions: 2,
+        pets: {} as NonNullable<GameSaveState['pets']>['pets'],
+      },
+    }),
+    true
+  );
+  assert.equal(
+    shouldFlushSaveImmediately(prev, {
+      ...prev,
+      jinhaeChangryongUpgraded: true,
+    }),
+    true
+  );
+});
+
+test('validateImportedSaveJson accepts legacy saves with unlockedSkillBooks and repeated validation is idempotent', () => {
+  const legacyRaw = JSON.stringify({
+    started: true,
+    day: 5,
+    gold: 1200,
+    food: 800,
+    roster: {
+      liubei: makeHero('liubei'),
+    },
+    bonds: {},
+    unlockedSkillBooks: ['tac_fire_ploy'],
+  });
+  const first = validateImportedSaveJson(legacyRaw);
+  assert.equal(first.ok, true);
+  if (!first.ok) return;
+  const second = validateImportedSaveJson(JSON.stringify(first.data));
+  assert.equal(second.ok, true);
+  if (!second.ok) return;
+  assert.deepEqual(second.data.unlockedSkillBooks, ['tac_fire_ploy']);
+  assert.equal(second.data.gold, 1200);
+  assert.equal(second.data.day, 5);
 });
 
 test('writeSaveToStorage persists JSON compatible with validateImportedSaveJson', () => {

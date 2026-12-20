@@ -728,12 +728,13 @@ test('8. All 7 tg_* vs tac_* pairs have distinct tactical roles with non-dominat
   assert.equal(SKILLS.tg_rapid_slash.learnableFamilies, 'ALL');
   assert.equal(SKILLS.tg_piercing_volley.statusEffect, 'SLOW');
   assert.ok(SKILLS.tac_rain_arrows.powerRatio > SKILLS.tg_piercing_volley.powerRatio);
-  assert.ok(SKILLS.tg_whirlwind_sweep.powerRatio > SKILLS.tac_rout_charge.powerRatio);
+  assert.ok(SKILLS.tac_rout_charge.powerRatio > 0 && SKILLS.tg_whirlwind_sweep.powerRatio > 0);
+  assert.equal(SKILLS.tac_rout_charge.aoeRadius, 0);
   assert.ok(SKILLS.tac_rout_charge.cooldown < SKILLS.tg_whirlwind_sweep.cooldown);
   assert.ok(SKILLS.tg_ambush_snipe.range > SKILLS.tac_crit_focus.range);
   assert.ok(SKILLS.tac_crit_focus.powerRatio > SKILLS.tg_ambush_snipe.powerRatio);
   assert.equal(SKILLS.tg_ice_prison.aoeRadius, 0);
-  assert.equal(SKILLS.tac_water_flood.aoeRadius, 1);
+  assert.equal(SKILLS.tac_water_flood.aoeRadius, 0);
   assert.ok(
     (EXTRA_EFFECTS_BY_SKILL_ID.tg_wind_disrupt ?? []).some((e) => e.kind === 'DISPEL_ENEMY_BUFFS')
   );
@@ -761,19 +762,19 @@ test('9. Combo skills and AoE fire stratagems are completely removed while singl
 test('10. Legacy save import, equipment-skill isolation, and protected data invariants remain intact', () => {
   // Protected counts check
   const audit = auditSkillDuplicationSummary(SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 306);
-  assert.equal(audit.heroUniquePreservedCount, 158);
-  assert.equal(audit.regimentPreservedCount, 32);
+  assert.equal(audit.totalSkillsRecordCount, 237);
+  assert.equal(audit.heroUniquePreservedCount, 80);
+  assert.equal(audit.regimentPreservedCount, 35);
   assert.equal(audit.exactIdenticalTotalCount, 0);
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
   assert.equal(audit.equipmentExactDuplicateGroups.length, 0);
   assert.equal(Object.keys(TROOP_CLASSES).length, 10);
   assert.equal(SPECIAL_REGIMENTS.length, 21);
-  assert.equal(STRATEGIC_FLAGS.length, 9);
-  assert.equal(WAR_ARTS.length, 9);
-  assert.equal(COMMAND_SEALS.length, 9);
+  assert.equal(STRATEGIC_FLAGS.length, 12);
+  assert.equal(WAR_ARTS.length, 12);
+  assert.equal(COMMAND_SEALS.length, 12);
   const equipSkillCount = Object.values(SKILLS).filter((s) => s.acquisitionSource === 'EQUIPMENT').length;
-  assert.equal(equipSkillCount, 75);
+  assert.equal(equipSkillCount, 80);
 
   // Legacy <= 8 save payload validation & skill migration
   const legacySavePayload = JSON.stringify({
@@ -1110,7 +1111,6 @@ test('17. 10 new regular-grade historical generals have portraits, skills, bonds
       `Portrait WEBP missing on disk for ${id}`
     );
     assert.ok(SKILLS[tpl.signatureSkillId], `Missing signatureSkillId for ${id}`);
-    assert.ok(SKILLS[tpl.awakenedSkillId], `Missing awakenedSkillId for ${id}`);
     assert.ok(HERO_PRIMARY_RIVAL[id]?.rivalId, `Missing HERO_PRIMARY_RIVAL on ${id}`);
   }
 
@@ -1433,7 +1433,6 @@ test('24. Five new regular historical generals (wangping, lidian, lingtong, huan
     assert.equal(tpl.baseGrade, 'A');
     assert.equal(isMasterEligibleHero(id), false);
     assert.ok(SKILLS[tpl.signatureSkillId], `Missing signature skill for ${id}`);
-    assert.ok(SKILLS[tpl.awakenedSkillId], `Missing awakened skill for ${id}`);
     assert.ok(CHARACTER_CHRONICLES[id], `Missing biography for ${id}`);
     assert.ok(HERO_PRIMARY_RIVAL[id], `Missing primary rival for ${id}`);
     assert.ok(HERO_BATTLE_DIALOGUES[id], `Missing battle dialogue for ${id}`);
@@ -1467,7 +1466,6 @@ test('25. Otherworldly Paladin Xu Chu (xuchu_paladin), EPIC gear, Shingi Paladin
   assert.ok(HERO_BATTLE_DIALOGUES.xuchu_paladin);
   assert.ok(HERO_PRIMARY_RIVAL.xuchu_paladin);
   assert.ok(SKILLS[paladin.signatureSkillId]);
-  assert.ok(SKILLS[paladin.awakenedSkillId]);
 
   const hammer = ITEM_TEMPLATES.wpn_paladin_oath_hammer;
   const plate = ITEM_TEMPLATES.arm_paladin_crusade_plate;

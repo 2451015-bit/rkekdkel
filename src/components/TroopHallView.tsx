@@ -50,6 +50,7 @@ import {
 } from '../data/commandSeals';
 import {
   GUOJIA_ORACLE_REGIMENT,
+  LYUJUN_HWAGEUK_REGIMENT,
   MASTER_EMBLEMS,
   MASTER_EMBLEM_MAP,
   MAX_MASTER_EMBLEMS_PER_HERO,
@@ -63,9 +64,12 @@ import {
 } from '../data/masterEmblems';
 import {
   MAX_TALISMAN_LEVEL,
+  PRIMARY_TALISMAN_AMP_MULT,
   SPECIAL_TALISMANS,
+  TALISMAN_RESONANCE_MILESTONES,
   getArmySpecialTalismanTotals,
   getSpecialTalismanBonuses,
+  getTalismanResonanceBonus,
   getTalismanUpgradeCosts,
   getTalismanUpgradeSuccessRate,
   normalizeSpecialTalismansState,
@@ -176,6 +180,7 @@ export interface TroopHallViewProps {
   specialTalismans?: Record<string, SpecialTalismanState>;
   onUnlockSpecialTalisman?: (talismanId: string) => { ok: boolean; message: string };
   onUpgradeSpecialTalisman?: (talismanId: string) => { ok: boolean; message: string };
+  onSetPrimaryTalisman?: (talismanId: string) => { ok: boolean; message: string };
   refinementStones?: number;
   highestDifficultyCleared?: number;
   clearedDifficulties?: number[];
@@ -287,6 +292,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   specialTalismans,
   onUnlockSpecialTalisman,
   onUpgradeSpecialTalisman,
+  onSetPrimaryTalisman,
   refinementStones = 0,
   highestDifficultyCleared = 1,
   clearedDifficulties = [],
@@ -318,7 +324,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     inspectTalisman,
   } = useDetailInspect();
   const [hallPillar, setHallPillar] = useState<'TROOP_UI' | 'SHINGI_UI'>('TROOP_UI');
-  const [hallMode, setHallMode] = useState<'TROOP' | 'FLAG' | 'BOOK' | 'SEAL'>(initialHallMode);
+  const [hallMode, setHallMode] = useState<'TROOP' | 'FLAG' | 'BOOK' | 'SEAL' | 'TALISMAN'>(initialHallMode);
   const [paladinFeedback, setPaladinFeedback] = useState<{ text: string; tone: 'INFO' | 'WARN' } | null>(null);
   const [troopScope, setTroopScope] = useState<'NORMAL' | 'SPECIAL'>(initialTroopScope);
   const [activeCampId, setActiveCampId] = useState<string>(SPECIAL_REGIMENT_CAMPS[0].id);
@@ -415,6 +421,16 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
       [...validRosterHeroes].sort((a, b) => {
         const ah = a.id === 'suyeonhwa' ? 2 : isMasterEligibleHeroId(a.id) ? 1 : 0;
         const bh = b.id === 'suyeonhwa' ? 2 : isMasterEligibleHeroId(b.id) ? 1 : 0;
+        if (ah !== bh) return bh - ah;
+        return b.level - a.level;
+      }),
+    [validRosterHeroes]
+  );
+  const ljSortedRosterHeroes = useMemo(
+    () =>
+      [...validRosterHeroes].sort((a, b) => {
+        const ah = a.id === 'lyujun' ? 2 : isMasterEligibleHeroId(a.id) ? 1 : 0;
+        const bh = b.id === 'lyujun' ? 2 : isMasterEligibleHeroId(b.id) ? 1 : 0;
         if (ah !== bh) return bh - ah;
         return b.level - a.level;
       }),
@@ -1278,6 +1294,30 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     specialTalismans,
     paladinState,
   ]);
+  const diaochanShingiHeroInst = roster.diaochan_shingi;
+  const diaochanShingiHeroTpl = HERO_TEMPLATES.diaochan_shingi;
+  const diaochanShingiDerivedStats = useMemo(() => {
+    if (!diaochanShingiHeroInst) return null;
+    return calculateHeroCoreAndDerived(diaochanShingiHeroInst, inventory, undefined, {
+      specialRegiments,
+      strategicFlags,
+      warArts,
+      commandSeals,
+      masterEmblems,
+      specialTalismans,
+      paladinSanctuary: paladinState,
+    });
+  }, [
+    diaochanShingiHeroInst,
+    inventory,
+    specialRegiments,
+    strategicFlags,
+    warArts,
+    commandSeals,
+    masterEmblems,
+    specialTalismans,
+    paladinState,
+  ]);
 
   return (
     <div
@@ -1430,10 +1470,29 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   ({unlockedSealsCount}/{totalSealsCount})
                 </span>
               </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={hallMode === 'TALISMAN'}
+                data-testid="hall-mode-talisman"
+                onClick={() => setHallMode('TALISMAN')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                  hallMode === 'TALISMAN'
+                    ? 'bg-gradient-to-b from-[#2B634E] to-[#173A2D] border border-[#5ED098] text-[#E6FFF4] shadow'
+                    : 'text-[#BFA988] hover:text-[#F4DDA0] border border-transparent'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#5ED098]" />
+                <span>탈리스만 UI</span>
+                <span className="font-mono-num text-[10px] opacity-85 tabular-nums">
+                  ({SPECIAL_TALISMANS.filter((t) => normalizeSpecialTalismansState(specialTalismans)[t.id]?.unlocked).length}/{SPECIAL_TALISMANS.length})
+                </span>
+              </button>
             </div>
 
             <span className="hidden @lg:inline text-[11px] text-[#C9B698]">
-              · 병종·군기·서책·도작 4종 장착 시 사대신기 천명 공명 발동
+              · 병종·군기·서책·도작 4종 장착 시 사대신기 천명 공명 발동 · 탈리스만은 전군 영구 공명
             </span>
           </div>
         )}
@@ -1451,25 +1510,50 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0A131A]/95 via-[#0F1B25]/85 to-[#0A131A]/92" />
             <div className="relative z-10 flex flex-col @lg:flex-row items-start gap-4">
-              {paladinHeroTpl && (
-                <button
-                  type="button"
-                  onClick={() => inspectHero('xuchu_paladin')}
-                  title="허저(팔라딘) 상세 정보 보기"
-                  className="shrink-0 cursor-pointer hover:scale-[1.03] transition-transform"
-                >
-                  <HeroPortrait
-                    src={resolveHeroPortraitUrl(paladinHeroInst, {
-                      inventory,
-                      specialRegiments,
-                      fallbackUrl: paladinHeroTpl.portraitUrl,
-                    })}
-                    name={paladinHeroTpl.name}
-                    element={paladinHeroTpl.element}
-                    size="md"
-                  />
-                </button>
-              )}
+              <div className="shrink-0 flex items-center gap-2.5">
+                {paladinHeroTpl && (
+                  <button
+                    type="button"
+                    data-testid="shingi-paladin-portrait-btn"
+                    onClick={() => inspectHero('xuchu_paladin')}
+                    title="허저(팔라딘) 상세 정보 보기"
+                    className="shrink-0 cursor-pointer hover:scale-[1.03] transition-transform flex flex-col items-center gap-1"
+                  >
+                    <HeroPortrait
+                      src={resolveHeroPortraitUrl(paladinHeroInst, {
+                        inventory,
+                        specialRegiments,
+                        fallbackUrl: paladinHeroTpl.portraitUrl,
+                      })}
+                      name={paladinHeroTpl.name}
+                      element={paladinHeroTpl.element}
+                      size="md"
+                    />
+                    <span className="text-[10px] font-bold text-[#9CE7FF]">허저(팔라딘)</span>
+                  </button>
+                )}
+                {diaochanShingiHeroTpl && (
+                  <button
+                    type="button"
+                    data-testid="shingi-diaochan-portrait-btn"
+                    onClick={() => inspectHero('diaochan_shingi')}
+                    title="초선(신기) 상세 정보 보기"
+                    className="shrink-0 cursor-pointer hover:scale-[1.03] transition-transform flex flex-col items-center gap-1"
+                  >
+                    <HeroPortrait
+                      src={resolveHeroPortraitUrl(diaochanShingiHeroInst, {
+                        inventory,
+                        specialRegiments,
+                        fallbackUrl: diaochanShingiHeroTpl.portraitUrl,
+                      })}
+                      name={diaochanShingiHeroTpl.name}
+                      element={diaochanShingiHeroTpl.element}
+                      size="md"
+                    />
+                    <span className="text-[10px] font-bold text-[#FCA5A5]">초선(신기)</span>
+                  </button>
+                )}
+              </div>
 
               <div className="min-w-0 flex-1 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1485,7 +1569,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       </span>
                     </div>
                     <h2 className="mt-1 text-base @xl:text-lg font-display font-bold text-[#EAF6FF]">
-                      성약 신기 제단 · 이계 성기사 허저(팔라딘)
+                      성약 신기 제단 · 허저(팔라딘) &amp; 초선(신기)
                     </h2>
                   </div>
 
@@ -1676,7 +1760,6 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 <div className="grid grid-cols-1 gap-1.5">
                   {[
                     'sig_xuchu_paladin_oath_hammer',
-                    'awk_xuchu_paladin_crusade_judgment',
                     'wpn_paladin_oath_smite',
                     'arm_paladin_crusade_aegis',
                   ].map((skId) => {
@@ -1701,6 +1784,88 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   })}
                 </div>
               </div>
+
+              {/* 초선(신기) 전용 프로필 · 실전 수치 · 4대 스킬 */}
+              {diaochanShingiHeroTpl && (
+                <div
+                  data-testid="shingi-diaochan-panel"
+                  className="rounded-xl border border-[#8E4B5A] bg-gradient-to-br from-[#231016] via-[#170C10] to-[#10090C] p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start gap-3">
+                    <button
+                      type="button"
+                      onClick={() => inspectHero('diaochan_shingi')}
+                      title="초선(신기) 상세 정보 보기"
+                      className="shrink-0 cursor-pointer hover:scale-[1.03] transition-transform"
+                    >
+                      <HeroPortrait
+                        src={resolveHeroPortraitUrl(diaochanShingiHeroInst, {
+                          inventory,
+                          specialRegiments,
+                          fallbackUrl: diaochanShingiHeroTpl.portraitUrl,
+                        })}
+                        name={diaochanShingiHeroTpl.name}
+                        element={diaochanShingiHeroTpl.element}
+                        size="sm"
+                      />
+                    </button>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-extrabold text-[#FFD2DA]">
+                          초선(신기) · 무예 쌍절 검무
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[#3B1822] border border-[#D47387]/60 text-[10px] font-bold text-[#FFB8C6]">
+                          EX 특별 신기장수
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#E8CAD0] leading-relaxed">
+                        {diaochanShingiHeroTpl.bio}
+                      </p>
+                      {diaochanShingiDerivedStats ? (
+                        <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-mono-num text-[#F7E6EA]">
+                          <span>Lv.{diaochanShingiHeroInst?.level}</span>
+                          <span>HP {diaochanShingiDerivedStats.derived.maxHp.toLocaleString()}</span>
+                          <span>공격 {diaochanShingiDerivedStats.derived.atk.toLocaleString()}</span>
+                          <span>방어 {diaochanShingiDerivedStats.derived.def.toLocaleString()}</span>
+                          <span>치명 {diaochanShingiDerivedStats.derived.critRate}%</span>
+                        </div>
+                      ) : (
+                        <div className="text-[10.5px] text-[#CFA4AD]">
+                          미보유 상태 · 장수 모집 또는 특별 영입으로 확보 후 전용 신기 장비와 함께 운용하세요.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 pt-1 border-t border-[#4B232D]">
+                    {[
+                      'sig_diaochan_shingi_blade',
+                      'wpn_diaochan_shingi_strike',
+                      'arm_diaochan_shingi_veil',
+                    ].map((skId) => {
+                      const sk = SKILLS[skId];
+                      if (!sk) return null;
+                      return (
+                        <button
+                          key={skId}
+                          type="button"
+                          onClick={() => inspectSkill(skId, 1, 'diaochan_shingi')}
+                          className="text-left p-2 rounded-lg border border-[#5A2D38] hover:border-[#FCA5A5] bg-[#1D0E13] transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between text-xs font-bold text-[#FFE2E7]">
+                            <span>{sk.name}</span>
+                            <span className="text-[10.5px] font-mono-num text-[#FFB0BE]">
+                              {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
+                            </span>
+                          </div>
+                          <p className="text-[10.5px] text-[#D7B3BC] mt-0.5 line-clamp-1">
+                            {sk.description}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Right: 3대 기사도 맹세 태세 전환 + 영웅급 성약 신기 2종 단조 */}
@@ -1758,7 +1923,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
               <div className="rounded-xl border border-[#3D6078] bg-[#101820] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-xs font-bold text-[#F5D689]">
-                    ② 이계 성약 영웅급(EPIC) 전용 장비 단조
+                    ② 신기 전용 영웅급(EPIC) 장비 단조 (허저 팔라딘 · 초선 신기)
                   </div>
                   <span className="text-[11px] text-[#9FB8CC]">축성 Lv.2 / Lv.3 달성 시 단조 개방</span>
                 </div>
@@ -1770,6 +1935,8 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       goldCost: 1200,
                       ironCost: 40,
                       stoneCost: 12,
+                      ownerLabel: '허저(팔라딘) 전용',
+                      ownerTone: 'border-[#488CA6] bg-[#102633] text-[#9CE7FF]',
                     },
                     {
                       id: 'arm_paladin_crusade_plate',
@@ -1777,6 +1944,26 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       goldCost: 1400,
                       ironCost: 50,
                       stoneCost: 16,
+                      ownerLabel: '허저(팔라딘) 전용',
+                      ownerTone: 'border-[#488CA6] bg-[#102633] text-[#9CE7FF]',
+                    },
+                    {
+                      id: 'wpn_diaochan_shingi_glaive',
+                      reqLv: 2,
+                      goldCost: 1200,
+                      ironCost: 40,
+                      stoneCost: 12,
+                      ownerLabel: '초선(신기) 전용',
+                      ownerTone: 'border-[#B85E73] bg-[#2D141B] text-[#FFB8C6]',
+                    },
+                    {
+                      id: 'arm_diaochan_shingi_silkmail',
+                      reqLv: 3,
+                      goldCost: 1400,
+                      ironCost: 50,
+                      stoneCost: 16,
+                      ownerLabel: '초선(신기) 전용',
+                      ownerTone: 'border-[#B85E73] bg-[#2D141B] text-[#FFB8C6]',
                     },
                   ].map((spec) => {
                     const tpl = ITEM_TEMPLATES[spec.id];
@@ -1807,13 +1994,18 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                             />
                           </button>
                           <div className="min-w-0 flex-1 space-y-1">
-                            <button
-                              type="button"
-                              onClick={() => inspectItem(spec.id)}
-                              className="text-xs font-extrabold text-[#D5A7FF] hover:underline text-left cursor-pointer"
-                            >
-                              {tpl.name} (영웅)
-                            </button>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => inspectItem(spec.id)}
+                                className="text-xs font-extrabold text-[#D5A7FF] hover:underline text-left cursor-pointer"
+                              >
+                                {tpl.name} (영웅)
+                              </button>
+                              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${spec.ownerTone}`}>
+                                {spec.ownerLabel}
+                              </span>
+                            </div>
                             <div className="text-[10.5px] font-mono-num text-[#9CE7FF]">
                               축성 Lv.{spec.reqLv}+ 필요 · {tpl.specialEffect}
                             </div>
@@ -1856,7 +2048,301 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
         </div>
       ) : (
         <>
-      {hallMode === 'BOOK' ? (
+      {hallMode === 'TALISMAN' ? (
+        (() => {
+          const normTalismans = normalizeSpecialTalismansState(specialTalismans);
+          const armyTalismanTotals = getArmySpecialTalismanTotals(normTalismans);
+          const resonanceInfo = getTalismanResonanceBonus(normTalismans);
+          const talismanLabels: { key: keyof SpecialTalismanBonusSet; label: string; unit: string }[] = [
+            { key: 'hpPct', label: '체력', unit: '%' },
+            { key: 'atkPct', label: '공격', unit: '%' },
+            { key: 'magPct', label: '책략', unit: '%' },
+            { key: 'defPct', label: '방어', unit: '%' },
+            { key: 'critBonus', label: '치명', unit: '%' },
+            { key: 'critDmgPct', label: '치피', unit: '%' },
+            { key: 'defPiercePct', label: '관통', unit: '%' },
+            { key: 'dmgTakenReductionPct', label: '경감', unit: '%' },
+            { key: 'counterDmgPct', label: '반격', unit: '%' },
+            { key: 'evadeBonus', label: '회피', unit: '%' },
+            { key: 'magDef', label: '마방', unit: '' },
+            { key: 'stunResistPct', label: '저항', unit: '%' },
+            { key: 'startSp', label: '개전SP', unit: '' },
+            { key: 'spPerTurn', label: '턴SP', unit: '' },
+          ];
+          return (
+            <section
+              data-testid="special-talismans-panel"
+              className="rounded-lg border-2 border-[#6B512B] bg-[#171009] p-3 @xl:p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#543D24]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#5ED098]" />
+                  <h3 className="font-display text-sm @xl:text-base font-bold text-[#F5DA92]">
+                    천명부 탈리스만 제단 (전군 영구 적용 · Lv.1~{MAX_TALISMAN_LEVEL})
+                  </h3>
+                </div>
+                <span className="text-[11px] text-[#C8B290]">
+                  조건부 개방 후 주력 부적 지정 시 효과 +{Math.round((PRIMARY_TALISMAN_AMP_MULT - 1) * 100)}% 증폭 · 총강화 단계 공명 세트 발동
+                </span>
+              </div>
+
+              {/* 삼부 공명 세트 마일스톤 바 */}
+              <div className="p-2.5 rounded border border-[#3E6652] bg-[#0F1B15] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#7CE5B1]">
+                    삼부 공명 총합 레벨: +{resonanceInfo.totalLevel}강
+                  </span>
+                  <span className="text-[11px] text-[#B5DEC8]">
+                    활성 단계: {resonanceInfo.activeMilestones.length} / {TALISMAN_RESONANCE_MILESTONES.length}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 @md:grid-cols-2 @xl:grid-cols-4 gap-1.5">
+                  {TALISMAN_RESONANCE_MILESTONES.map((ms) => {
+                    const active = resonanceInfo.totalLevel >= ms.totalLevel;
+                    return (
+                      <div
+                        key={ms.totalLevel}
+                        className={`px-2 py-1.5 rounded border text-[10.5px] ${
+                          active
+                            ? 'border-[#5ED098] bg-[#173225] text-[#D8FFEA]'
+                            : 'border-[#2E463A] bg-[#111915] text-[#8DA397]'
+                        }`}
+                      >
+                        <div className="font-bold">총 +{ms.totalLevel}강 · {ms.title}</div>
+                        <div className="opacity-90">{ms.summary}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Army-wide Talisman Total Summary */}
+              <div className="p-2.5 rounded border border-[#4B3721] bg-[#120C07] flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="font-bold text-[#5ED098] mr-1">전군 누적 탈리스만 합계:</span>
+                {talismanLabels.map((meta) => {
+                  const val = armyTalismanTotals[meta.key];
+                  if (!val || val <= 0) return null;
+                  return (
+                    <span
+                      key={meta.key}
+                      className="px-2 py-0.5 rounded border border-[#46331F] bg-[#1C140C] font-mono-num text-[#FFE8A6]"
+                    >
+                      {meta.label} +{val}
+                      {meta.unit}
+                    </span>
+                  );
+                })}
+                {Object.values(armyTalismanTotals).every((v) => !v || v <= 0) && (
+                  <span className="text-[#9E886B]">아직 개방된 탈리스만이 없습니다. 아래 부적을 개방하세요.</span>
+                )}
+              </div>
+
+              {talismanFeedback && (
+                <div
+                  className={`px-3 py-1.5 rounded border text-xs font-semibold ${
+                    talismanFeedback.tone === 'WARN'
+                      ? 'border-[#96493E] bg-[#261412] text-[#F2A69A]'
+                      : 'border-[#4D8A65] bg-[#13261A] text-[#8AE8B8]'
+                  }`}
+                >
+                  {talismanFeedback.text}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 @xl:grid-cols-3 gap-3">
+                {SPECIAL_TALISMANS.map((tal) => {
+                  const st = normTalismans[tal.id] ?? {
+                    unlocked: false,
+                    level: 0,
+                    failBonusPct: 0,
+                    isPrimary: false,
+                  };
+                  const activeBonuses = getSpecialTalismanBonuses(tal.id, st);
+                  const upgCost = getTalismanUpgradeCosts(tal, Math.max(1, st.level));
+                  const successPct = getTalismanUpgradeSuccessRate(
+                    Math.max(1, st.level),
+                    st.failBonusPct
+                  );
+                  const isMax = st.unlocked && st.level >= tal.maxLevel;
+
+                  return (
+                    <div
+                      key={tal.id}
+                      data-testid={`talisman-card-${tal.id}`}
+                      className={`rounded-lg border-2 p-3 flex flex-col justify-between gap-2.5 text-xs ${
+                        st.isPrimary
+                          ? 'border-[#5ED098] bg-[#142019] shadow-[0_0_16px_rgba(94,208,152,0.18)]'
+                          : 'border-[#6B512B] bg-[#140E08]'
+                      }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => inspectTalisman(tal.id)}
+                            title={`${tal.name} 상세 정보`}
+                            className="w-16 h-16 rounded-lg overflow-hidden bg-[#18100A] p-0.5 border-2 shrink-0 cursor-pointer hover:scale-105 transition-transform"
+                            style={{ borderColor: tal.accentColor }}
+                          >
+                            <SmartImg
+                              src={tal.imageUrl}
+                              alt={tal.name}
+                              className="w-full h-full object-contain"
+                            />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <button
+                                type="button"
+                                onClick={() => inspectTalisman(tal.id)}
+                                className="font-display text-sm font-bold truncate hover:underline cursor-pointer text-left"
+                                style={{ color: tal.accentColor }}
+                              >
+                                {tal.name}
+                              </button>
+                              <span className="px-2 py-0.5 rounded border border-[#6E5330] bg-[#22170C] font-mono-num text-xs font-bold text-[#FFE8A6]">
+                                {st.unlocked ? `+${st.level} / ${tal.maxLevel}` : '미개봉'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[#BBA684] truncate">
+                              {tal.hanja} · {tal.subtitle}
+                            </div>
+                            {st.unlocked && st.isPrimary && (
+                              <div className="text-[10.5px] font-bold text-[#7CE5B1] mt-0.5">
+                                ★ 주력 공명 부적 (+35% 증폭 적용중)
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-[#DED0B8] leading-snug">{tal.description}</p>
+
+                        <div className="flex flex-wrap gap-1">
+                          {talismanLabels.map((meta) => {
+                            const v = activeBonuses[meta.key];
+                            if (!v || v <= 0) return null;
+                            return (
+                              <span
+                                key={meta.key}
+                                className="px-2 py-0.5 rounded border border-[#4D3822] bg-[#1E150B] font-mono-num text-[11px] text-[#8AE8B8]"
+                              >
+                                {meta.label} +{v}
+                                {meta.unit}
+                              </span>
+                            );
+                          })}
+                          {!st.unlocked && (
+                            <span className="text-[11px] text-[#9E886B]">
+                              조건부 개방 시 Lv.1부터 전군 능력치 상승 개시
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="space-y-1 pt-1 border-t border-[#3E2D1B]">
+                          {tal.milestones.map((ms) => {
+                            const reached = st.unlocked && st.level >= ms.level;
+                            return (
+                              <div
+                                key={ms.level}
+                                className={`px-2 py-1 rounded border flex items-center justify-between gap-1 text-[10px] ${
+                                  reached
+                                    ? 'border-[#4CA97E] bg-[#14271D] text-[#9FF2C5]'
+                                    : 'border-[#3B2A19] bg-[#18110A] text-[#A8967B]'
+                                }`}
+                              >
+                                <span className="font-bold truncate">{ms.title}</span>
+                                <span className="font-mono-num shrink-0">{ms.summary}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-[#4B3721] space-y-1.5">
+                        {!st.unlocked ? (
+                          <button
+                            type="button"
+                            data-testid={`unlock-talisman-${tal.id}`}
+                            onClick={() => {
+                              const res = onUnlockSpecialTalisman?.(tal.id);
+                              if (res) {
+                                setTalismanFeedback({
+                                  text: res.message,
+                                  tone: res.ok ? 'INFO' : 'WARN',
+                                });
+                              }
+                            }}
+                            className="w-full py-2 rounded bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A] font-extrabold cursor-pointer"
+                          >
+                            탈리스만 개방 (은화 {tal.unlockGold} · 교본 {tal.unlockManuals})
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              data-testid={`set-primary-talisman-${tal.id}`}
+                              disabled={Boolean(st.isPrimary)}
+                              onClick={() => {
+                                const res = onSetPrimaryTalisman?.(tal.id);
+                                if (res) {
+                                  setTalismanFeedback({
+                                    text: res.message,
+                                    tone: res.ok ? 'INFO' : 'WARN',
+                                  });
+                                }
+                              }}
+                              className={`w-full py-1.5 rounded border font-bold cursor-pointer ${
+                                st.isPrimary
+                                  ? 'border-[#5ED098] bg-[#183829] text-[#9BF2C5] cursor-default'
+                                  : 'border-[#6E5330] bg-[#21170E] hover:border-[#5ED098] text-[#F5D689]'
+                              }`}
+                            >
+                              {st.isPrimary ? '주력 공명 적용중 (+35%)' : '주력 공명 부적으로 지정 (+35%)'}
+                            </button>
+                            {isMax ? (
+                              <div className="w-full py-1.5 rounded border border-[#55B985] bg-[#163022] text-center font-bold text-[#87E6B0]">
+                                +{tal.maxLevel}강 천명 극성 완료!
+                              </div>
+                            ) : (
+                              <>
+                                <div className="flex items-center justify-between text-[10.5px] font-mono-num text-[#D2BF9A]">
+                                  <span>
+                                    강화 확률 <strong className="text-[#F5C451]">{successPct}%</strong>
+                                  </span>
+                                  {(st.failBonusPct ?? 0) > 0 && (
+                                    <span className="text-[#8AE8B8]">실패 보정 +{st.failBonusPct ?? 0}%</span>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  data-testid={`upgrade-talisman-${tal.id}`}
+                                  onClick={() => {
+                                    const res = onUpgradeSpecialTalisman?.(tal.id);
+                                    if (res) {
+                                      setTalismanFeedback({
+                                        text: res.message,
+                                        tone: res.ok ? 'INFO' : 'WARN',
+                                      });
+                                    }
+                                  }}
+                                  className="w-full py-2 rounded bg-gradient-to-b from-[#2A7853] to-[#194D35] hover:brightness-110 border border-[#6AD19E] text-[#ECFFF4] font-extrabold cursor-pointer"
+                                >
+                                  +{st.level + 1} 강화 (은화 {upgCost.goldCost.toLocaleString()}
+                                  {upgCost.manualCost > 0 ? ` · 교본 ${upgCost.manualCost}` : ''})
+                                </button>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()
+      ) : hallMode === 'BOOK' ? (
         <div data-testid="war-art-camp-hall" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#47331E] text-xs">
             <div className="flex flex-wrap items-center gap-2 text-[#F4E1B6]">
@@ -2060,14 +2546,8 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       </div>
                     )}
 
-                    <div
-                      className="absolute top-12 right-3 z-20 px-2 py-0.5 rounded bg-[#18100A]/90 border text-[11px] font-bold shadow"
-                      style={{
-                        borderColor: art.rarityColor,
-                        color: art.rarityColor,
-                      }}
-                    >
-                      {art.rarityLabel} · {art.hanja}
+                    <div className="absolute top-12 right-3 z-20 px-2 py-0.5 rounded bg-[#18100A]/90 border border-[#7D6644] text-[#EAD8B6] text-[11px] font-bold shadow">
+                      {art.artRoleLabel} · {art.hanja}
                     </div>
 
                     {isLocked && (
@@ -2890,14 +3370,8 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       </div>
                     )}
 
-                    <div
-                      className="absolute top-12 right-3 z-20 px-2 py-0.5 rounded bg-[#18100A]/90 border text-[11px] font-bold shadow"
-                      style={{
-                        borderColor: seal.rarityColor,
-                        color: seal.rarityColor,
-                      }}
-                    >
-                      {seal.rarityLabel} · {seal.hanja}
+                    <div className="absolute top-12 right-3 z-20 px-2 py-0.5 rounded bg-[#18100A]/90 border border-[#7D6644] text-[#EAD8B6] text-[11px] font-bold shadow">
+                      {seal.sealRoleLabel} · {seal.hanja}
                     </div>
 
                     {isLocked && (
@@ -3804,14 +4278,8 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       </div>
                     )}
 
-                    <div
-                      className="absolute top-12 right-3 z-20 px-2 py-0.5 rounded bg-[#18100A]/90 border text-[11px] font-bold shadow"
-                      style={{
-                        borderColor: flag.rarityColor,
-                        color: flag.rarityColor,
-                      }}
-                    >
-                      {flag.rarityLabel} · 오라 {flag.auraRadius}칸
+                    <div className="absolute top-12 right-3 z-20 px-2 py-0.5 rounded bg-[#18100A]/90 border border-[#7D6644] text-[#EAD8B6] text-[11px] font-bold shadow">
+                      {flag.flagRoleLabel} · 오라 {flag.auraRadius}칸
                     </div>
 
                     {isLocked && (
@@ -4573,15 +5041,15 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             <Crown className="w-3.5 h-3.5 text-[#F5C451]" />
             <span>특수</span>
             <span className="font-mono-num text-[10px] opacity-85 tabular-nums">
-              (황건·천기·청련군 · 증표 6 · 탈리스만 3)
+              (장량·천기·청련·화극군 · 증표 6)
             </span>
           </button>
         </div>
 
         <span className="text-[11px] text-[#C8B290]">
           {troopScope === 'NORMAL'
-            ? `삼국지 ${SPECIAL_REGIMENTS.length}대 명문 특수 병종을 훈련·전담 배속합니다.`
-            : `명장 전용 특수 병종(황건 태평군 · 봉효 천기군 · 청련비창군) · 명장 증표(6종) · 탈리스만(3종)을 관리합니다.`}
+            ? `삼국지 ${SPECIAL_REGIMENTS.length}대 명문 특수 병종을 조건부 해금·훈련·전담 배속합니다.`
+            : `명장 전용 특수 병종(장량 태평 명장군 · 봉효 천기군 · 청련비창군 · 여준 화극 명장군) · 명장 증표(6종)를 관리합니다. (탈리스만은 상단 [탈리스만 UI] 탭으로 이동)`}
         </span>
       </div>
 
@@ -4633,28 +5101,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
           );
           // uses memoized ownedMasterHeroes and nonMasterHeroesPreview
 
-          const normTalismans = normalizeSpecialTalismansState(specialTalismans);
-          const armyTalismanTotals = getArmySpecialTalismanTotals(normTalismans);
-          const talismanLabels: { key: keyof SpecialTalismanBonusSet; label: string; unit: string }[] = [
-            { key: 'hpPct', label: '체력', unit: '%' },
-            { key: 'atkPct', label: '공격', unit: '%' },
-            { key: 'magPct', label: '책략', unit: '%' },
-            { key: 'defPct', label: '방어', unit: '%' },
-            { key: 'critBonus', label: '치명', unit: '%' },
-            { key: 'critDmgPct', label: '치피', unit: '%' },
-            { key: 'defPiercePct', label: '관통', unit: '%' },
-            { key: 'dmgTakenReductionPct', label: '경감', unit: '%' },
-            { key: 'counterDmgPct', label: '반격', unit: '%' },
-            { key: 'evadeBonus', label: '회피', unit: '%' },
-            { key: 'magDef', label: '마방', unit: '' },
-            { key: 'stunResistPct', label: '저항', unit: '%' },
-            { key: 'startSp', label: '개전SP', unit: '' },
-            { key: 'spPerTurn', label: '턴SP', unit: '' },
-          ];
-
           return (
             <div data-testid="troop-special-panel" className="space-y-4">
-              {/* 1. 황건적의 난 특수 병종 (황건 태평군) */}
+              {/* 1. 장량 명장 병종 (장량 태평 명장군) */}
               <section
                 data-testid="yellow-turban-special-regiment"
                 className="rounded-lg border-2 border-[#A47D3B] bg-gradient-to-br from-[#23190C] via-[#181108] to-[#120C06] p-3 @xl:p-4 space-y-3"
@@ -4663,7 +5112,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   <div className="flex items-center gap-2">
                     <Crown className="w-4 h-4 text-[#F5C451]" />
                     <h3 className="font-display text-sm @xl:text-base font-bold text-[#FFE49A]">
-                      황건적의 난 특수 병종 · {ytReg.name} ({ytReg.hanja})
+                      장량 명장 병종 · {ytReg.name} ({ytReg.hanja})
                     </h3>
                     <span className="px-2 py-0.5 rounded border border-[#7E6130] bg-[#2B1F0F] text-[10.5px] font-mono-num text-[#F5C451]">
                       Lv.{ytState.level} / {MAX_REGIMENT_LEVEL}
@@ -4681,7 +5130,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                           onClick={() => {
                             if (gold < ytTrainGold) {
                               setSpecialRegFeedback({
-                                text: `황건 태평군 훈련에는 은화 ${ytTrainGold.toLocaleString()}가 필요합니다.`,
+                                text: `장량 태평 명장군 훈련에는 은화 ${ytTrainGold.toLocaleString()}가 필요합니다.`,
                                 tone: 'WARN',
                               });
                               return;
@@ -5639,11 +6088,11 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       명장 전용 증표 UI (6종)
                     </h3>
                     <span className="px-2 py-0.5 rounded border border-[#8E6D3B] bg-[#2A1D0E] text-[11px] font-bold text-[#FFE29A]">
-                      명장(공손찬·장량·곽가·소연화) 전용 · 1인당 최대 {MAX_MASTER_EMBLEMS_PER_HERO}슬롯 · 비명장 장착 불가
+                      명장(공손찬·장량·곽가·소연화·여준) 전용 · 1인당 최대 {MAX_MASTER_EMBLEMS_PER_HERO}슬롯 · 비명장 장착 불가
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num">
-                    {(['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa'] as const).map((mid) => {
+                    {(['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa', 'lyujun'] as const).map((mid) => {
                       const mName = HERO_TEMPLATES[mid]?.name ?? mid;
                       const owned = Boolean(roster[mid]);
                       const sum = getHeroMasterEmblemsSummary(mid, normEmblems);
@@ -5862,7 +6311,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-[#F3CA67]">
-                        명장 전용 장착 (공손찬 · 장량 · 곽가 · 소연화 전용 · 최대 3개)
+                        명장 전용 장착 (공손찬 · 장량 · 곽가 · 소연화 · 여준 전용 · 최대 3개)
                       </span>
                       {selectedEmblemState.assignedHeroId && (
                         <button
@@ -5889,7 +6338,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                       </div>
                     ) : ownedMasterHeroes.length === 0 ? (
                       <div className="p-3 rounded border border-dashed border-[#543D24] text-center text-[#A59277]">
-                        보유 중인 명장(공손찬 · 장량 · 곽가 · 소연화)이 없습니다. 장수 모집에서 명장을 영입하세요.
+                        보유 중인 명장(공손찬 · 장량 · 곽가 · 소연화 · 여준)이 없습니다. 장수 모집에서 명장을 영입하세요.
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5">
@@ -5995,209 +6444,324 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 </div>
               </section>
 
-              {/* 3. 삼국지 천명부 탈리스만 (리니지W 스타일 3종) */}
-              <section
-                data-testid="special-talismans-panel"
-                className="rounded-lg border-2 border-[#6B512B] bg-[#171009] p-3 @xl:p-4 space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#543D24]">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#5ED098]" />
-                    <h3 className="font-display text-sm @xl:text-base font-bold text-[#F5DA92]">
-                      삼국지 천명부 탈리스만 (전군 영구 적용 · Lv.1~{MAX_TALISMAN_LEVEL})
-                    </h3>
-                  </div>
-                  <span className="text-[11px] text-[#C8B290]">
-                    장착 슬롯 없이 해금·강화 시 아군 전체 능력치가 즉시 영구 합산됩니다.
-                  </span>
-                </div>
-
-                {/* Army-wide Talisman Total Summary */}
-                <div className="p-2.5 rounded border border-[#4B3721] bg-[#120C07] flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="font-bold text-[#5ED098] mr-1">전군 누적 탈리스만 합계:</span>
-                  {talismanLabels.map((meta) => {
-                    const val = armyTalismanTotals[meta.key];
-                    if (!val || val <= 0) return null;
-                    return (
-                      <span
-                        key={meta.key}
-                        className="px-2 py-0.5 rounded border border-[#46331F] bg-[#1C140C] font-mono-num text-[#FFE8A6]"
-                      >
-                        {meta.label} +{val}
-                        {meta.unit}
-                      </span>
-                    );
-                  })}
-                </div>
-
-                {talismanFeedback && (
-                  <div
-                    className={`px-3 py-1.5 rounded border text-xs font-semibold ${
-                      talismanFeedback.tone === 'WARN'
-                        ? 'border-[#96493E] bg-[#261412] text-[#F2A69A]'
-                        : 'border-[#4D8A65] bg-[#13261A] text-[#8AE8B8]'
-                    }`}
+              {/* 1-D. 여준 명장 전용 특수 병종 (여준 화극 명장군) */}
+              {(() => {
+                const ljReg = LYUJUN_HWAGEUK_REGIMENT;
+                const ljState = getSpecialRegimentState(ljReg.id, specialRegiments);
+                const ljAssignedId = ljState.unlocked ? ljState.assignedHeroId : undefined;
+                const ljAssignedTpl = ljAssignedId ? HERO_TEMPLATES[ljAssignedId] : undefined;
+                const ljHeirloomActive = isSpecialRegimentHeirloomHero(ljReg.id, ljAssignedId);
+                const ljBonuses = getSpecialRegimentBonusesForLevel(ljReg.id, ljState.level, ljHeirloomActive);
+                const ljBonusRows = formatRegimentStats(ljBonuses.totals);
+                const ljTrainGold = ljReg.trainGold ?? 190;
+                const ljLvUpSteps = Math.max(1, Math.ceil((100 - ljState.progress) / 25));
+                return (
+                  <section
+                    data-testid="lyujun-special-regiment"
+                    className="rounded-lg border-2 border-[#C96B35] bg-gradient-to-br from-[#2A140A] via-[#1C0D06] to-[#120804] p-3 @xl:p-4 space-y-3"
                   >
-                    {talismanFeedback.text}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 @xl:grid-cols-3 gap-3">
-                  {SPECIAL_TALISMANS.map((tal) => {
-                    const st = normTalismans[tal.id] ?? {
-                      unlocked: false,
-                      level: 0,
-                      failBonusPct: 0,
-                    };
-                    const activeBonuses = getSpecialTalismanBonuses(tal.id, st);
-                    const upgCost = getTalismanUpgradeCosts(tal, Math.max(1, st.level));
-                    const successPct = getTalismanUpgradeSuccessRate(
-                      Math.max(1, st.level),
-                      st.failBonusPct
-                    );
-                    const isMax = st.unlocked && st.level >= tal.maxLevel;
-
-                    return (
-                      <div
-                        key={tal.id}
-                        data-testid={`talisman-card-${tal.id}`}
-                        className="rounded-lg border-2 border-[#6B512B] bg-[#140E08] p-3 flex flex-col justify-between gap-2.5 text-xs"
-                      >
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#6E391F]">
+                      <div className="flex items-center gap-2">
+                        <Swords className="w-4 h-4 text-[#FFB07C]" />
+                        <h3 className="font-display text-sm @xl:text-base font-bold text-[#FFE0C8]">
+                          여준 명장 전용 병종 · {ljReg.name} ({ljReg.hanja})
+                        </h3>
+                        <span className="px-2 py-0.5 rounded border border-[#9E5128] bg-[#361A0D] text-[10.5px] font-mono-num text-[#FFB07C]">
+                          {ljState.unlocked ? `Lv.${ljState.level} / ${MAX_REGIMENT_LEVEL}` : '미해금'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        {!ljState.unlocked ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const ok = onUnlockRegiment?.(ljReg.id, ljReg.unlockGold ?? 460, ljReg.unlockManuals ?? 2);
+                              setSpecialRegFeedback({
+                                text: ok
+                                  ? `[${ljReg.name}] 창설 해금 완료!`
+                                  : `해금에는 은화 ${ljReg.unlockGold ?? 460} · 병종 교본 ${ljReg.unlockManuals ?? 2}개가 필요합니다.`,
+                                tone: ok ? 'INFO' : 'WARN',
+                              });
+                            }}
+                            className="px-3 py-1.5 rounded bg-gradient-to-b from-[#E58E52] to-[#B05722] hover:brightness-110 border border-[#FFC69E]/80 text-[#140A05] font-extrabold cursor-pointer"
+                          >
+                            창설 해금 (은화 {ljReg.unlockGold ?? 460} · 교본 {ljReg.unlockManuals ?? 2})
+                          </button>
+                        ) : ljState.level >= MAX_REGIMENT_LEVEL && ljState.progress >= 100 ? (
+                          <span className="px-3 py-1 rounded border border-[#55B985] bg-[#163022] text-[#87E6B0] font-bold">
+                            정예 훈련 완수
+                          </span>
+                        ) : (
+                          <>
                             <button
                               type="button"
-                              onClick={() => inspectTalisman(tal.id)}
-                              title={`${tal.name} 상세 정보`}
-                              className="w-16 h-16 rounded-lg overflow-hidden bg-[#18100A] p-0.5 border-2 shrink-0 cursor-pointer hover:scale-105 transition-transform"
-                              style={{ borderColor: tal.accentColor }}
-                            >
-                              <SmartImg
-                                src={tal.imageUrl}
-                                alt={tal.name}
-                                className="w-full h-full object-contain"
-                              />
-                            </button>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => inspectTalisman(tal.id)}
-                                  className="font-display text-sm font-bold truncate hover:underline cursor-pointer text-left"
-                                  style={{ color: tal.accentColor }}
-                                >
-                                  {tal.name}
-                                </button>
-                                <span className="px-2 py-0.5 rounded border border-[#6E5330] bg-[#22170C] font-mono-num text-xs font-bold text-[#FFE8A6]">
-                                  {st.unlocked ? `+${st.level} / ${tal.maxLevel}` : '미개봉'}
-                                </span>
-                              </div>
-                              <div className="text-[11px] text-[#BBA684] truncate">
-                                {tal.hanja} · {tal.subtitle}
-                              </div>
-                            </div>
-                          </div>
-
-                          <p className="text-xs text-[#DED0B8] leading-snug">{tal.description}</p>
-
-                          <div className="flex flex-wrap gap-1">
-                            {talismanLabels.map((meta) => {
-                              const v = activeBonuses[meta.key];
-                              if (!v || v <= 0) return null;
-                              return (
-                                <span
-                                  key={meta.key}
-                                  className="px-2 py-0.5 rounded border border-[#4D3822] bg-[#1E150B] font-mono-num text-[11px] text-[#8AE8B8]"
-                                >
-                                  {meta.label} +{v}
-                                  {meta.unit}
-                                </span>
-                              );
-                            })}
-                            {!st.unlocked && (
-                              <span className="text-[11px] text-[#9E886B]">
-                                해금 시 Lv.1부터 전군 능력치 상승 개시
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="space-y-1 pt-1 border-t border-[#3E2D1B]">
-                            {tal.milestones.map((ms) => {
-                              const reached = st.unlocked && st.level >= ms.level;
-                              return (
-                                <div
-                                  key={ms.level}
-                                  className={`px-2 py-1 rounded border flex items-center justify-between gap-1 text-[10px] ${
-                                    reached
-                                      ? 'border-[#4CA97E] bg-[#14271D] text-[#9FF2C5]'
-                                      : 'border-[#3B2A19] bg-[#18110A] text-[#A8967B]'
-                                  }`}
-                                >
-                                  <span className="font-bold truncate">{ms.title}</span>
-                                  <span className="font-mono-num shrink-0">{ms.summary}</span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <div className="pt-2 border-t border-[#4B3721] space-y-1.5">
-                          {!st.unlocked ? (
-                            <button
-                              type="button"
-                              data-testid={`unlock-talisman-${tal.id}`}
                               onClick={() => {
-                                const res = onUnlockSpecialTalisman?.(tal.id);
-                                if (res) {
-                                  setTalismanFeedback({
-                                    text: res.message,
-                                    tone: res.ok ? 'INFO' : 'WARN',
+                                if (gold < ljTrainGold) {
+                                  setSpecialRegFeedback({
+                                    text: `${ljReg.name} 훈련에는 은화 ${ljTrainGold.toLocaleString()}가 필요합니다.`,
+                                    tone: 'WARN',
+                                  });
+                                  return;
+                                }
+                                const ok = onTrainRegiment?.(ljReg.id, ljTrainGold, 1) ?? false;
+                                if (ok) {
+                                  setSpecialRegFeedback({
+                                    text: `${ljReg.name} 훈련 완료 (+25%)`,
+                                    tone: 'INFO',
                                   });
                                 }
                               }}
-                              className="w-full py-2 rounded bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A] font-extrabold cursor-pointer"
+                              className="px-3 py-1.5 rounded bg-gradient-to-b from-[#B85722] to-[#7C3410] hover:brightness-110 border border-[#FFB885]/80 text-[#FFF2E8] font-bold cursor-pointer"
                             >
-                              탈리스만 개방 (은화 {tal.unlockGold} · 교본 {tal.unlockManuals})
+                              훈련 +25% (은화 {ljTrainGold})
                             </button>
-                          ) : isMax ? (
-                            <div className="w-full py-1.5 rounded border border-[#55B985] bg-[#163022] text-center font-bold text-[#87E6B0]">
-                              +{tal.maxLevel}강 천명 극성 완료!
-                            </div>
-                          ) : (
-                            <>
-                              <div className="flex items-center justify-between text-[10.5px] font-mono-num text-[#D2BF9A]">
-                                <span>
-                                  강화 확률 <strong className="text-[#F5C451]">{successPct}%</strong>
-                                </span>
-                                {(st.failBonusPct ?? 0) > 0 && (
-                                  <span className="text-[#8AE8B8]">실패 보정 +{st.failBonusPct ?? 0}%</span>
-                                )}
-                              </div>
+                            {ljLvUpSteps > 1 && (
                               <button
                                 type="button"
-                                data-testid={`upgrade-talisman-${tal.id}`}
                                 onClick={() => {
-                                  const res = onUpgradeSpecialTalisman?.(tal.id);
-                                  if (res) {
-                                    setTalismanFeedback({
-                                      text: res.message,
-                                      tone: res.ok ? 'INFO' : 'WARN',
+                                  const need = ljTrainGold * ljLvUpSteps;
+                                  if (gold < need) {
+                                    setSpecialRegFeedback({
+                                      text: `일괄 훈련에는 은화 ${need.toLocaleString()}가 필요합니다.`,
+                                      tone: 'WARN',
+                                    });
+                                    return;
+                                  }
+                                  const ok = onTrainRegiment?.(ljReg.id, ljTrainGold, ljLvUpSteps) ?? false;
+                                  if (ok) {
+                                    setSpecialRegFeedback({
+                                      text: `${ljReg.name} +1레벨 일괄 훈련 완료!`,
+                                      tone: 'INFO',
                                     });
                                   }
                                 }}
-                                className="w-full py-2 rounded bg-gradient-to-b from-[#2A7853] to-[#194D35] hover:brightness-110 border border-[#6AD19E] text-[#ECFFF4] font-extrabold cursor-pointer"
+                                className="px-3 py-1.5 rounded border border-[#FFB07C] bg-[#361A0D] hover:brightness-110 text-[#FFE0C8] font-bold cursor-pointer"
                               >
-                                +{st.level + 1} 강화 (은화 {upgCost.goldCost.toLocaleString()}
-                                {upgCost.manualCost > 0 ? ` · 교본 ${upgCost.manualCost}` : ''})
+                                +1레벨 (은화 {(ljTrainGold * ljLvUpSteps).toLocaleString()})
                               </button>
-                            </>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 @xl:grid-cols-[240px_1fr] gap-3">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => inspectRegiment(ljReg.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            inspectRegiment(ljReg.id);
+                          }
+                        }}
+                        title={`${ljReg.name} 상세 정보`}
+                        className="relative rounded-lg overflow-hidden border-2 border-[#C96B35] hover:border-[#FFB07C] bg-[#1A0D07] aspect-[3/4] max-w-[260px] mx-auto @xl:max-w-none @xl:aspect-auto w-full min-h-[250px] flex flex-col justify-between cursor-pointer transition-colors"
+                      >
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(255,176,124,0.16)_0%,rgba(26,13,7,0.65)_75%,#100704_100%)] @xl:hidden"
+                        />
+                        <SmartImg
+                          src={ljReg.imageUrl}
+                          alt={ljReg.name}
+                          className="absolute inset-0 w-full h-full object-contain @xl:object-cover @xl:object-top"
+                        />
+                        <div className="relative z-10 m-2 px-2 py-1 rounded bg-[#1A0B05]/85 border border-[#C96B35] flex items-center justify-between text-xs font-bold text-[#FFE0C8]">
+                          <span>군웅 · 화극 팔진</span>
+                          <span className="font-mono-num">
+                            {ljState.unlocked ? `진도 ${ljState.progress}%` : '미해금'}
+                          </span>
+                        </div>
+                        <div className="relative z-10 mt-auto p-2.5 bg-gradient-to-t from-[#120703] via-[#120703]/90 to-transparent text-center">
+                          <div className="text-xs font-bold text-[#FFB07C]">
+                            {ljAssignedTpl && ljAssignedId ? (
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  inspectHero(ljAssignedId);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    inspectHero(ljAssignedId);
+                                  }
+                                }}
+                                className="hover:underline cursor-pointer"
+                              >
+                                {`${ljHeirloomActive ? '★전승 지휘' : '전담 지휘'} · ${ljAssignedTpl.name}`}
+                              </span>
+                            ) : (
+                              '미배속 (여준 전용)'
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[#F2C7A8] mt-0.5">{ljReg.suitability}</div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2.5 text-xs">
+                        <p className="text-[#F5E2D4] leading-relaxed">{ljReg.description}</p>
+                        <div className="p-2.5 rounded border border-[#6E391F] bg-[#1A0D07] space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1 font-bold text-[#FFB07C]">
+                            <span>
+                              {ljReg.heirloomFeatureName} ({ljHeirloomActive ? '여준 전승 각성 발동 중' : '여준 배속 시 전승 개방'})
+                            </span>
+                            <span className="text-[10.5px] font-mono-num text-[#E8C5AA]">
+                              {ljReg.systemRole}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#EBCBB4] leading-relaxed">
+                            {ljReg.heirloomFeatureDesc}
+                          </p>
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {ljBonusRows.map((r) => (
+                              <span
+                                key={r.label}
+                                className="px-2 py-0.5 rounded border border-[#8A4725] bg-[#140A05] font-mono-num text-[11px] text-[#8AE8B8]"
+                              >
+                                {r.label} {r.value}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        {ljReg.grantedSkillIds && (
+                          <div className="grid grid-cols-1 @md:grid-cols-3 gap-1.5">
+                            {ljReg.grantedSkillIds.map((sid) => {
+                              const sk = SKILLS[sid];
+                              if (!sk) return null;
+                              return (
+                                <button
+                                  key={sid}
+                                  type="button"
+                                  onClick={() => inspectSkill(sid, ljState.level, ljAssignedId)}
+                                  className="p-2 rounded border border-[#7D3F20] hover:border-[#FFB07C] bg-[#170B05] text-left space-y-0.5 cursor-pointer transition-colors"
+                                >
+                                  <div className="flex items-center justify-between font-bold text-[11px]">
+                                    <span className="text-[#FFB07C]">{sk.name}</span>
+                                    <span className="text-[#F5B041]">
+                                      {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
+                                    </span>
+                                  </div>
+                                  <p className="text-[10px] text-[#DFC0A8] leading-snug">
+                                    {sk.scalingDetail}
+                                  </p>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        <div className="p-2.5 rounded border border-[#6E391F] bg-[#1A0D07] space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-[#FFD5B8]">
+                              전담 지휘 장수 배속 (명장 여준 전용)
+                            </span>
+                            {ljAssignedTpl && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const res = onAssignRegiment?.(ljReg.id, undefined);
+                                  if (res?.ok) {
+                                    setSpecialRegFeedback({
+                                      text: `${ljReg.name} 지휘 배속을 해제했습니다.`,
+                                      tone: 'INFO',
+                                    });
+                                  }
+                                }}
+                                className="px-2 py-0.5 rounded border border-[#73423C] bg-[#2B1715] text-[10.5px] font-bold text-[#F5ABA2] cursor-pointer"
+                              >
+                                {ljAssignedTpl.name} 배속 해제
+                              </button>
+                            )}
+                          </div>
+                          {!ljState.unlocked ? (
+                            <div className="text-[11px] text-[#D8B8A2]">
+                              먼저 [창설 해금]을 완료하면 여준 및 보유 장수를 배속할 수 있습니다.
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-2 @md:grid-cols-4 gap-1.5 max-h-[120px] overflow-y-auto pr-1">
+                              {ljSortedRosterHeroes.map((hero) => {
+                                const hTpl = HERO_TEMPLATES[hero.id];
+                                if (!hTpl) return null;
+                                const isHere = ljAssignedId === hero.id;
+                                const isLJ = hero.id === 'lyujun';
+                                return (
+                                  <button
+                                    key={hero.id}
+                                    type="button"
+                                    data-testid={`assign-lj-${hero.id}`}
+                                    onClick={() => {
+                                      const res = onAssignRegiment?.(ljReg.id, isHere ? undefined : hero.id);
+                                      if (!res) return;
+                                      setSpecialRegFeedback({
+                                        text: res.ok
+                                          ? isHere
+                                            ? `${ljReg.name} 배속 해제`
+                                            : `${hTpl.name}에게 ${ljReg.name} 배속 완료!`
+                                          : res.reason ?? '배속할 수 없습니다.',
+                                        tone: res.ok ? 'INFO' : 'WARN',
+                                      });
+                                    }}
+                                    className={`px-2 py-1.5 rounded border text-left text-xs font-bold cursor-pointer flex items-center justify-between gap-1 ${
+                                      isHere
+                                        ? 'border-[#6AD19E] bg-[#173021] text-[#E6FFF0]'
+                                        : isLJ
+                                        ? 'border-[#FFB07C] bg-[#361A0D] text-[#FFE0C8]'
+                                        : 'border-[#5E321B] bg-[#170B05] text-[#D8BFA8] hover:border-[#FFB07C]'
+                                    }`}
+                                  >
+                                    <span className="flex items-center gap-1.5 min-w-0">
+                                      <span
+                                        role="button"
+                                        tabIndex={0}
+                                        title={`${hTpl.name} 상세 정보`}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          inspectHero(hero.id);
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            inspectHero(hero.id);
+                                          }
+                                        }}
+                                        className="w-5 h-5 rounded overflow-hidden border border-[#9E5128]/80 hover:border-[#FFB07C] shrink-0 bg-[#1A0D07]"
+                                      >
+                                        <SmartImg
+                                          src={resolveHeroPortraitUrl(hero, { inventory, specialRegiments })}
+                                          alt={hTpl.name}
+                                          className="w-full h-full object-cover"
+                                          style={getPortraitImgStyle(
+                                            resolveHeroPortraitUrl(hero, { inventory, specialRegiments }),
+                                            'square'
+                                          )}
+                                        />
+                                      </span>
+                                      <span className="truncate">
+                                        {hTpl.name}
+                                        {isLJ ? ' ★' : ''}
+                                      </span>
+                                    </span>
+                                    <span className="text-[11px] shrink-0">
+                                      {isHere ? '해제' : '배속'}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
                           )}
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
+                    </div>
+                  </section>
+                );
+              })()}
             </div>
           );
         })()

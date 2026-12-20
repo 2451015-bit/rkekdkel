@@ -37,7 +37,10 @@ import {
   Layers,
   Landmark,
   Utensils,
+  Scale,
 } from 'lucide-react';
+import { WorldTravelPreviewPanel } from './citadel/WorldTravelPreviewPanel';
+import { CaravanRivalryPreviewPanel } from './citadel/CaravanRivalryPreviewPanel';
 import {
   BACKDROP_BANQUET_HALL,
   BACKDROP_BARRACKS_ARMORY,
@@ -527,7 +530,16 @@ interface CitadelViewProps {
   compactLandscape?: boolean;
 }
 
-export type CitadelTab = 'MAP' | 'GOVERNANCE' | 'ECONOMY' | 'COUNCIL' | 'STRATEGY' | 'CRAFT' | 'STABLE';
+export type CitadelTab =
+  | 'MAP'
+  | 'GOVERNANCE'
+  | 'ECONOMY'
+  | 'COUNCIL'
+  | 'STRATEGY'
+  | 'CRAFT'
+  | 'STABLE'
+  | 'WORLD_TRAVEL'
+  | 'CARAVAN';
 export type CitadelCraftSubTab = 'WORKSHOP' | 'SPECIAL_FORMATIONS' | 'GEUKSAL' | 'RPG_TRAITS';
 type BuildingCategoryFilter = 'ALL' | 'CIV' | 'MILITARY' | 'SUPPLY';
 
@@ -2454,6 +2466,16 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               id: 'STABLE',
               label: `마구간 (${horses.length}필)`,
               icon: <Sparkles className="w-3.5 h-3.5" />,
+            },
+            {
+              id: 'WORLD_TRAVEL',
+              label: '세계여행 (구현중)',
+              icon: <Compass className="w-3.5 h-3.5" />,
+            },
+            {
+              id: 'CARAVAN',
+              label: '상단 · AI경쟁 (구현중)',
+              icon: <Scale className="w-3.5 h-3.5" />,
             },
           ] as const
         ).map((tab) => (
@@ -5149,6 +5171,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       {/* ===================================================================== */}
       {/* DISTRICT 4: 성채 마구간                                               */}
       {/* ===================================================================== */}
+      {activeTab === 'WORLD_TRAVEL' && <WorldTravelPreviewPanel />}
+
+      {activeTab === 'CARAVAN' && <CaravanRivalryPreviewPanel />}
+
       {activeTab === 'STABLE' && (
         <div
           data-testid="citadel-stable-section"

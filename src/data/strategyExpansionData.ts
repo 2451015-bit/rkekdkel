@@ -18,7 +18,7 @@ export const MAX_WORLD_BOSS_ATTEMPTS_PER_DAY = 3;
 
 export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
   // ============================================================================
-  // 국기 1 : 농업 · 내정 · 치세 (GOVERNANCE, 12개)
+  // 국기 1 : 농업 · 내정 · 치세 · 군수 아이템 (GOVERNANCE, 15개)
   // ============================================================================
   {
     id: 'tech_gov_farming',
@@ -205,6 +205,54 @@ export const STRATEGY_TECH_DEFS: StrategyTechDef[] = [
     fameCostBase: 145,
     goldCostBase: 840,
     prerequisiteId: 'tech_gov_peace',
+  },
+  {
+    id: 'tech_gov_item_drop',
+    branch: 'GOVERNANCE',
+    gukgiGroup: 'GUKGI1',
+    tier: 13,
+    title: '전리품 수색',
+    hanja: '戰利品搜索',
+    portraitUrl: '/src/assets/images/item_supply_stone_1795745304241.jpg',
+    statAttribute: '아이템 드랍 · 전리품',
+    description: '전장 수습과 유물 감식 체계를 정비해 전투·소탕 시 장비·재료 아이템 획득 확률을 높입니다.',
+    effectPerLevelLabel: '전투·소탕 아이템 및 재료 드랍 보너스 +8%',
+    maxLevel: 5,
+    fameCostBase: 70,
+    goldCostBase: 360,
+    prerequisiteId: 'tech_gov_commerce',
+  },
+  {
+    id: 'tech_gov_item_enhance',
+    branch: 'GOVERNANCE',
+    gukgiGroup: 'GUKGI1',
+    tier: 14,
+    title: '신장 단련',
+    hanja: '神匠鍛鍊',
+    portraitUrl: '/src/assets/images/backdrop_barracks_armory_1797048137063.jpg',
+    statAttribute: '장비 강화 비용 절감',
+    description: '대장간 단련 표준화와 화로 효율을 개선해 장비 강화에 소모되는 은화 비용을 줄입니다.',
+    effectPerLevelLabel: '장비 강화 은화 비용 -5% · 방어 관통 +0.5%',
+    maxLevel: 5,
+    fameCostBase: 90,
+    goldCostBase: 480,
+    prerequisiteId: 'tech_gov_forge',
+  },
+  {
+    id: 'tech_gov_item_craft',
+    branch: 'GOVERNANCE',
+    gukgiGroup: 'GUKGI1',
+    tier: 15,
+    title: '공방 비전',
+    hanja: '工房秘傳',
+    portraitUrl: '/src/assets/images/sacred_shingi_manhwa_1797569244698.jpg',
+    statAttribute: '제작 · 감정 · 교역',
+    description: '치소 공방의 장인 비전을 집대성해 제작·감정 효율과 아이템 상점 판매 가치를 끌어올립니다.',
+    effectPerLevelLabel: '아이템 판매가·제작 효율 +6% · 상점 할인 +1%',
+    maxLevel: 5,
+    fameCostBase: 110,
+    goldCostBase: 600,
+    prerequisiteId: 'tech_gov_item_enhance',
   },
 
   // ============================================================================

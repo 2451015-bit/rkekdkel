@@ -58,7 +58,6 @@ export const SKILL_ACQUISITION_LABELS: Record<SkillAcquisitionSource, string> = 
   GACHA: '일반 뽑기 · 전술 비서',
   SIGNATURE: '장수 고유기',
   NURTURE: '영웅 육성 해금',
-  AWAKENED: '명장 각성기',
   TRAINING: '연무장 전용 습득',
   EQUIPMENT: '장비 · 보물 장착',
   MASTER: '명장 비결',
@@ -80,21 +79,16 @@ export const SINGLE_CLEANSE_IDS_LIST: string[] = [
 export const RANGED_ATTACK_SKILL_IDS = new Set<string>([
   'tac_rain_arrows',
   'sig_phoenix_volley',
-  'awk_crimson_bowstorm',
   'sig_white_horse_raid',
-  'awk_white_horse_storm',
   'sig_jiangdong_phoenix_bow',
   'sig_juyi_seondeung_volley',
-  'awk_juyi_skyfall_barrage',
   'wpn_yeonju',
   'wpn_seondeung_mythic_volley',
   'wpn_zhuge_burst',
   'tg_piercing_volley',
   'tg_ambush_snipe',
   'sig_taishici_piercing_draw',
-  'awk_taishici_storm_arrow_rain',
   'sig_seolcheonga_frost_arrow',
-  'awk_seolcheonga_aurora_volley',
   'hrs_cheonma_ganggung',
   'hrs_cheonma_bunsa',
 ]);
@@ -109,11 +103,8 @@ export const SKILL_CRIT_BONUS_MAP: Record<string, number> = {
   wpn_baekma_silver_thrust: 14,
   wpn_biryeon_crimson_bloom: 14,
   sig_seolcheonga_frost_arrow: 16,
-  awk_seolcheonga_aurora_volley: 20,
-  awk_hwaryeonhui_vermilion_rebirth: 18,
   hrs_cheonma_ganggung: 16,
   hrs_cheonma_bunsa: 15,
-  awk_xuchu_paladin_crusade_judgment: 15,
   wpn_paladin_oath_smite: 14,
 };
 
@@ -137,31 +128,11 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
       [{ kind: 'CLEANSE_ALLY', mode: 'ONE' } as SkillExtraEffect],
     ])
   ),
-  awk_peach_sanctuary: [
-    { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, targetScope: 'AFFECTED' },
-    { kind: 'ALLY_SP', amount: 20, targetScope: 'AFFECTED', popupLabel: '도원 SP+20' },
-  ],
-  awk_grand_coalition_array: [
-    { kind: 'ALLY_SP', amount: 16, targetScope: 'AFFECTED', popupLabel: '합종 SP+16' },
-  ],
-  awk_twin_qiao_lotus: [
-    { kind: 'ALLY_SP', amount: 14, targetScope: 'AFFECTED', popupLabel: '연화 SP+14' },
-  ],
   tg_field_surgery: [
     { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED' },
   ],
 
   // === SUPPORT ===
-  awk_imperial_expedition: [
-    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED' },
-    { kind: 'SUPPORT_LEVEL_SP_BONUS', perLevel: 0, fixedAmount: 25, target: 'ALLY' },
-  ],
-  awk_imperial_purge: [
-    { kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' },
-    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED' },
-    { kind: 'ALLY_HEAL_PCT', pct: 0.15, minAmt: 1, targetScope: 'AFFECTED' },
-    { kind: 'SUPPORT_LEVEL_SP_BONUS', perLevel: 0, fixedAmount: 20, target: 'ALLY' },
-  ],
   sig_hegemon_command: [
     { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED' },
     { kind: 'SUPPORT_LEVEL_SP_BONUS', perLevel: 6, target: 'ALLY' },
@@ -258,11 +229,6 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
   arm_steady_guard: [
     { kind: 'ALLY_HEAL_PCT', pct: 0.12, minAmt: 10, targetScope: 'AFFECTED', popupLabel: '철갑' },
   ],
-  awk_xusheng_river_bastion: [
-    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED' },
-    { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, targetScope: 'AFFECTED' },
-    { kind: 'ALLY_HEAL_PCT', pct: 0.2, minAmt: 12, targetScope: 'AFFECTED', popupLabel: '불침 방루' },
-  ],
   arm_xuanhuang_bastion: [
     { kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' },
     { kind: 'ALLY_HEAL_PCT', pct: 0.12, minAmt: 12, targetScope: 'AFFECTED', popupLabel: '현황 치유' },
@@ -302,16 +268,6 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
   hrs_cheonma_bunsa: [
     { kind: 'MULTI_HIT', useYeonjuFormula: true, shotLabel: '천마분사', postStatus: 'ROUT', postStatusTurns: 2 },
   ],
-  awk_dongfeng_cataclysm: [{ kind: 'SCORCH_TILE', preserveProtected: true }],
-  awk_xuexu_dragon_formation: [
-    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
-    { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, radius: 1, targetScope: 'AROUND_CASTER' },
-  ],
-  awk_haozhao_iron_bastion: [
-    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
-    { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2 },
-    { kind: 'SELF_HEAL_PCT', pct: 0.18, minAmt: 10, popupLabel: '철옹 회복' },
-  ],
   sig_haozhao_chencang_wall: [{ kind: 'SELF_STATUS', status: 'DEF_UP', turns: 2 }],
   sig_xuexu_southern_pike: [{ kind: 'SELF_STATUS', status: 'DEF_UP', turns: 2, popupLabel: '방어↑' }],
   wpn_taigong_decree: [
@@ -346,21 +302,6 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
     { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
   ],
   shp_dragon_ram: [{ kind: 'SELF_STATUS', status: 'SHIELD', turns: 2 }],
-  awk_xuezong_mandate_scroll: [
-    { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '공방↑' },
-    { kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, radius: 2, targetScope: 'AROUND_CASTER' },
-  ],
-  awk_sage_sovereign_array: [
-    { kind: 'ENEMY_STATUS', status: 'CONFUSION', turns: 1, chance: 0.55, logLabel: '수화 교란(1턴 혼란)' },
-    { kind: 'ALLY_SP', amount: 8, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '수화 +8SP' },
-  ],
-  awk_wancheng_phantom: [
-    { kind: 'DISPEL_ENEMY_BUFFS' },
-    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
-  ],
-  awk_moon_goddess_requiem: [
-    { kind: 'ENEMY_STATUS', status: 'SLOW', turns: 2 },
-  ],
   tac_cavalry_charge: [{ kind: 'SELF_SP', amount: 6, popupLabel: '돌격 SP+6' }],
   tg_ice_prison: [{ kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2, logLabel: '빙결 사기 저하(2턴)' }],
   tg_wind_disrupt: [{ kind: 'DISPEL_ENEMY_BUFFS' }],
@@ -368,13 +309,8 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
     { kind: 'ALLY_SP', amount: 6, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: 'SP+6' },
     { kind: 'ALLY_HEAL_PCT', pct: 0.06, minAmt: 6, radius: 2, targetScope: 'AROUND_CASTER' },
   ],
-  awk_tianyu_hearts_unified: [
-    { kind: 'ALLY_SP', amount: 8, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '만민 SP+8' },
-  ],
-  awk_white_dragon_tempest: [{ kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '신창 보호막!' }],
   sig_tianyu_frontier_pacify: [{ kind: 'SELF_SP', amount: 10, popupLabel: '안민 SP+10' }],
   sig_xuesolan_plum_blade: [{ kind: 'SELF_SP', amount: 8, popupLabel: '홍매 SP+8' }],
-  awk_xuesolan_lunar_tempest: [{ kind: 'SELF_HEAL_PCT', pct: 0.18, minAmt: 12, popupLabel: '화접' }],
   wpn_yitian_verdict: [
     {
       kind: 'SELF_STATUS',
@@ -421,97 +357,44 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
     { kind: 'SELF_GUARD' },
     { kind: 'ALLY_HEAL_PCT', pct: 0.12, minAmt: 14, targetScope: 'AFFECTED', popupLabel: '번성 수호' },
   ],
-  awk_caoren_iron_bulwark_counter: [
-    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, radius: 1, targetScope: 'AROUND_CASTER', popupLabel: '팔문 보호막' },
-    { kind: 'SELF_STATUS', status: 'DEF_UP', turns: 2 },
-  ],
   sig_dianwei_twin_halberd: [
     { kind: 'SELF_SP', amount: 6, popupLabel: '쌍철극 SP+6' },
-  ],
-  awk_dianwei_wancheng_last_stand: [
-    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '악래 각성↑' },
-    { kind: 'SELF_SP', amount: 14, popupLabel: '악래 SP+14' },
   ],
   sig_taishici_piercing_draw: [
     { kind: 'SELF_SP', amount: 6, popupLabel: '강궁 SP+6' },
   ],
-  awk_taishici_storm_arrow_rain: [
-    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
-    { kind: 'SELF_SP', amount: 10, popupLabel: '신정 SP+10' },
-  ],
   sig_ganning_midnight_raid: [
     { kind: 'SELF_SP', amount: 12, popupLabel: '백기 SP+12' },
-  ],
-  awk_ganning_golden_bell_storm: [
-    { kind: 'DISPEL_ENEMY_BUFFS' },
-    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '금범 격노' },
   ],
   sig_pangde_coffin_charge: [
     { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '여관 결사' },
   ],
-  awk_pangde_white_horse_break: [
-    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
-    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2 },
-  ],
   sig_jiangwei_qishan_maneuver: [
     { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, radius: 1, targetScope: 'AROUND_CASTER' },
   ],
-  awk_jiangwei_qilin_grand_plan: [
-    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
-    { kind: 'ALLY_SP', amount: 12, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '기린 SP+12' },
-  ],
   sig_pangtong_chain_ploy: [
     { kind: 'ENEMY_STATUS', status: 'SLOW', turns: 2, logLabel: '연환 결박 2턴 [둔화]' },
-  ],
-  awk_pangtong_phoenix_eclipse: [
-    { kind: 'SCORCH_TILE', preserveProtected: true },
-    { kind: 'ENEMY_STATUS', status: 'BURN', turns: 2 },
   ],
   sig_baekli_astral_decree: [
     { kind: 'DISPEL_ENEMY_BUFFS' },
     { kind: 'ALLY_SP', amount: 10, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '성수 SP+10' },
   ],
-  awk_baekli_celestial_reversal: [
-    { kind: 'CLEANSE_ALLY', mode: 'FULL' },
-    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, radius: 2, targetScope: 'AROUND_CASTER' },
-    { kind: 'ALLY_HEAL_PCT', pct: 0.14, minAmt: 16, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '천명 회춘' },
-  ],
   sig_seolcheonga_frost_arrow: [
     { kind: 'DISPEL_ENEMY_BUFFS' },
     { kind: 'SELF_SP', amount: 10, popupLabel: '설화 SP+10' },
-  ],
-  awk_seolcheonga_aurora_volley: [
-    { kind: 'DISPEL_ENEMY_BUFFS' },
-    { kind: 'ENEMY_STATUS', status: 'SLOW', turns: 2 },
   ],
   sig_wimugeuk_dragon_lance: [
     { kind: 'SELF_STATUS', status: 'DEF_UP', turns: 2, popupLabel: '패체 방어↑' },
     { kind: 'SELF_SP', amount: 10, popupLabel: '현천 SP+10' },
   ],
-  awk_wimugeuk_sovereign_breaker: [
-    { kind: 'DISPEL_ENEMY_BUFFS' },
-    { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '천명 수호' },
-    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '천명 무위' },
-  ],
   sig_hwaryeonhui_crimson_dance: [
     { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
     { kind: 'SELF_SP', amount: 10, popupLabel: '주작 SP+10' },
-  ],
-  awk_hwaryeonhui_vermilion_rebirth: [
-    { kind: 'SCORCH_TILE', preserveProtected: true },
-    { kind: 'SELF_HEAL_PCT', pct: 0.16, minAmt: 16, popupLabel: '주작 재생' },
-    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '화신 각성' },
   ],
   sig_xuchu_paladin_oath_hammer: [
     { kind: 'DISPEL_ENEMY_BUFFS' },
     { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '강철 서약' },
     { kind: 'ALLY_HEAL_PCT', pct: 0.1, minAmt: 12, radius: 1, targetScope: 'AROUND_CASTER', popupLabel: '전열 결속' },
-  ],
-  awk_xuchu_paladin_crusade_judgment: [
-    { kind: 'ENEMY_STATUS', status: 'MORALE_DOWN', turns: 2 },
-    { kind: 'SELF_STATUS', status: 'DEF_UP', turns: 2, popupLabel: '판금 철벽' },
-    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, radius: 1, targetScope: 'AROUND_CASTER', popupLabel: '서약 방패' },
-    { kind: 'SELF_HEAL_PCT', pct: 0.18, minAmt: 18, popupLabel: '성약 투지' },
   ],
   wpn_paladin_oath_smite: [
     { kind: 'SELF_HEAL_PCT', pct: 0.08, minAmt: 10, popupLabel: '전추 쇄격' },
@@ -520,6 +403,36 @@ export const EXTRA_EFFECTS_BY_SKILL_ID: Record<string, SkillExtraEffect[]> = {
     { kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' },
     { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '판금 방벽' },
     { kind: 'CLEANSE_ALLY', mode: 'ONE' },
+  ],
+  sig_diaochan_shingi_blade: [
+    { kind: 'DISPEL_ENEMY_BUFFS' },
+    { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '비연 호신' },
+    { kind: 'SELF_SP', amount: 12, popupLabel: '월화 SP+12' },
+  ],
+  wpn_diaochan_shingi_strike: [
+    { kind: 'SELF_SP', amount: 10, popupLabel: '쌍절 SP+10' },
+  ],
+  arm_diaochan_shingi_veil: [
+    { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, targetScope: 'AFFECTED' },
+    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED', popupLabel: '금쇄 결계' },
+    { kind: 'CLEANSE_ALLY', mode: 'ONE' },
+  ],
+  reg_lyujun_cheonmyeong: [
+    { kind: 'SELF_STATUS', status: 'ATK_UP', turns: 2, popupLabel: '화극 기세' },
+    { kind: 'SELF_STATUS', status: 'SHIELD', turns: 2, popupLabel: '팔진 수호' },
+  ],
+  flg_cheongyeon_flame: [
+    { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, targetScope: 'AFFECTED' },
+    { kind: 'ALLY_SP', amount: 8, radius: 1, targetScope: 'AROUND_CASTER', popupLabel: '화극 SP+8' },
+  ],
+  flg_taepyeong_wind: [
+    { kind: 'ALLY_STATUS', status: 'DEF_UP', turns: 2, targetScope: 'AFFECTED' },
+    { kind: 'CLEANSE_ALLY', mode: 'ONE' },
+  ],
+  flg_hwageuk_dragon: [
+    { kind: 'ALLY_STATUS', status: 'ATK_UP', turns: 2, targetScope: 'AFFECTED' },
+    { kind: 'ALLY_STATUS', status: 'SHIELD', turns: 2, targetScope: 'AFFECTED', popupLabel: '용린 장막' },
+    { kind: 'ALLY_HEAL_PCT', pct: 0.1, minAmt: 10, radius: 2, targetScope: 'AROUND_CASTER', popupLabel: '화극 수습' },
   ],
 };
 
@@ -541,13 +454,13 @@ export function resolveSkillAcquisitionSource(sk: SkillDef): SkillAcquisitionSou
   if (sk.id.startsWith('reg_') || sk.skillCategory === 'REGIMENT') return 'REGIMENT';
   if (sk.id.startsWith('tg_') || sk.skillCategory === 'TRAINING') return 'TRAINING';
   if (sk.id.startsWith('nur_') || sk.skillCategory === 'NURTURE') return 'NURTURE';
-  if (sk.id.startsWith('awk_') || sk.isAwakenedUltimate) return 'AWAKENED';
   if (sk.id.startsWith('sig_')) return 'SIGNATURE';
   if (
     sk.id === 'tac_sakpung_yeoljin' ||
     sk.id === 'tac_hwanggeon_taepyeong' ||
     sk.id === 'tac_cheongi_yedan' ||
     sk.id === 'tac_cheongyeon_pajin' ||
+    sk.id === 'tac_lyujun_hwageuk' ||
     sk.id.startsWith('stg_')
   ) {
     return 'MASTER';
@@ -814,7 +727,6 @@ export interface SkillDuplicationAuditSummary {
   generalExactDuplicateGroups: SkillDef[][];
   equipmentExactDuplicateGroups: SkillDef[][];
   signatureExactDuplicateGroups: SkillDef[][];
-  awakenedExactDuplicateGroups: SkillDef[][];
   nurtureExactDuplicateGroups: SkillDef[][];
   regimentExactDuplicateGroups: SkillDef[][];
   heroUniquePreservedCount: number;
@@ -852,7 +764,6 @@ function buildStrictSkillFingerprint(sk: SkillDef): string {
     baseGrade: sk.baseGrade ?? null,
     acquisitionSource: resolveSkillAcquisitionSource(sk),
     learnableFamilies,
-    isAwakenedUltimate: Boolean(sk.isAwakenedUltimate),
   });
 }
 
@@ -888,9 +799,6 @@ export function auditSkillDuplicationSummary(
   const signatureExactDuplicateGroups = exactIdenticalGroups.filter(
     (g) => resolveSkillAcquisitionSource(g[0]) === 'SIGNATURE'
   );
-  const awakenedExactDuplicateGroups = exactIdenticalGroups.filter(
-    (g) => resolveSkillAcquisitionSource(g[0]) === 'AWAKENED'
-  );
   const nurtureExactDuplicateGroups = exactIdenticalGroups.filter(
     (g) => resolveSkillAcquisitionSource(g[0]) === 'NURTURE'
   );
@@ -900,7 +808,7 @@ export function auditSkillDuplicationSummary(
 
   const heroUniqueCount = skillList.filter((sk) => {
     const acq = resolveSkillAcquisitionSource(sk);
-    return acq === 'SIGNATURE' || acq === 'AWAKENED' || acq === 'NURTURE';
+    return acq === 'SIGNATURE' || acq === 'NURTURE';
   }).length;
 
   const regimentPreservedCount = skillList.filter(
@@ -917,7 +825,6 @@ export function auditSkillDuplicationSummary(
     generalExactDuplicateGroups,
     equipmentExactDuplicateGroups,
     signatureExactDuplicateGroups,
-    awakenedExactDuplicateGroups,
     nurtureExactDuplicateGroups,
     regimentExactDuplicateGroups,
     heroUniquePreservedCount: heroUniqueCount,

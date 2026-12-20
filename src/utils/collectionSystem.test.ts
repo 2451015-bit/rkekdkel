@@ -22,10 +22,10 @@ function makeMockHero(id: string): HeroInstance {
   return { id, level: 1 } as unknown as HeroInstance;
 }
 
-test('All 79 playable heroes have role-tailored collection bonuses and valid references', () => {
+test('All 80 playable heroes have role-tailored collection bonuses and valid references', () => {
   const heroIds = Object.keys(HERO_TEMPLATES);
-  assert.equal(heroIds.length, 79);
-  assert.equal(ALL_HERO_COLLECTION_ENTRIES.length, 79);
+  assert.equal(heroIds.length, 80);
+  assert.equal(ALL_HERO_COLLECTION_ENTRIES.length, 80);
 
   const distinctLabels = new Set(ALL_HERO_COLLECTION_ENTRIES.map((e) => e.bonusLabel));
   assert.ok(distinctLabels.size >= 15, 'Bonuses must be varied by role rather than all identical ATK');

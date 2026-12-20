@@ -130,7 +130,7 @@ export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.mem
     const [aucQty, setAucQty] = useState<number>(1);
     const [aucStartBid, setAucStartBid] = useState<number>(200);
     const [aucBuyout, setAucBuyout] = useState<number>(380);
-    const [aucDuration, setAucDuration] = useState<number>(3);
+    const aucDuration = 3;
     const [bidInputs, setBidInputs] = useState<Record<string, number>>({});
 
     const eco = useMemo(() => ensureItemEconomy(save), [save]);

@@ -120,6 +120,7 @@ import {
   getStrategicFlagState,
   getWarArtState,
   hasSkillLevelSystem,
+  getHeroActiveBaseSkills,
   normalizeHeroBaseSkills,
   resolveHeroEffectiveFormation,
   resolveHeroPortraitUrl,
@@ -752,10 +753,11 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     [baseSkillIds, masterEligible, masterMeta.id, regimentSkillIds, hero.learnedSkillIds]
   );
 
+  const activeBaseSkillIds = useMemo(() => getHeroActiveBaseSkills(hero), [hero]);
   const heroSkillIds = useMemo(
     () =>
       [
-        ...baseSkillIds,
+        ...activeBaseSkillIds,
         ...(masterEligible ? [masterMeta.id] : []),
         ...regimentSkillIds,
         ...hero.equippedSkillIds,
@@ -763,7 +765,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         ...allItemSkillIds,
       ].filter((id, idx, arr) => Boolean(SKILLS[id]) && arr.indexOf(id) === idx),
     [
-      baseSkillIds,
+      activeBaseSkillIds,
       masterEligible,
       masterMeta.id,
       regimentSkillIds,

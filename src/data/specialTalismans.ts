@@ -158,14 +158,49 @@ export const SPECIAL_TALISMAN_MAP: Record<SpecialTalismanId, SpecialTalismanDef>
     SpecialTalismanDef
   >;
 
+export const PRIMARY_TALISMAN_AMP_MULT = 1.35;
+
+export const TALISMAN_RESONANCE_MILESTONES: {
+  totalLevel: number;
+  title: string;
+  summary: string;
+  bonuses: SpecialTalismanBonusSet;
+}[] = [
+  {
+    totalLevel: 10,
+    title: '삼부 공명 1단 · 초명',
+    summary: '전군 공/책 +2% · 방어 +2% · 개전 SP +4',
+    bonuses: { atkPct: 2, magPct: 2, defPct: 2, startSp: 4 },
+  },
+  {
+    totalLevel: 25,
+    title: '삼부 공명 2단 · 융성',
+    summary: '전군 최대 병력 +4% · 치명 +3% · 피격 경감 +2%',
+    bonuses: { hpPct: 4, critBonus: 3, dmgTakenReductionPct: 2 },
+  },
+  {
+    totalLevel: 40,
+    title: '삼부 공명 3단 · 천화',
+    summary: '전군 공/책 +4% · 방어 관통 +4% · 매 턴 SP +2',
+    bonuses: { atkPct: 4, magPct: 4, defPiercePct: 4, spPerTurn: 2 },
+  },
+  {
+    totalLevel: 60,
+    title: '삼부 공명 극성 · 태평신부',
+    summary: '전군 공/책/방/병력 +6% · 치명 피해 +10% · 개전 SP +10',
+    bonuses: { atkPct: 6, magPct: 6, defPct: 6, hpPct: 6, critDmgPct: 10, startSp: 10 },
+  },
+];
+
 export function createInitialSpecialTalismansState(): Record<string, SpecialTalismanState> {
   return Object.fromEntries(
-    SPECIAL_TALISMANS.map((t, idx) => [
+    SPECIAL_TALISMANS.map((t) => [
       t.id,
       {
-        unlocked: idx === 0, // 첫 번째 부적 '태평천명부' 기본 Lv.1 해금
-        level: idx === 0 ? 1 : 0,
+        unlocked: false, // 병영 기능 전체 조건부 해금 적용
+        level: 0,
         failBonusPct: 0,
+        isPrimary: false,
       },
     ])
   );
@@ -176,6 +211,7 @@ export function normalizeSpecialTalismansState(
 ): Record<string, SpecialTalismanState> {
   const base = createInitialSpecialTalismansState();
   if (!raw || typeof raw !== 'object') return base;
+  let primaryAssigned = false;
   for (const def of SPECIAL_TALISMANS) {
     const prev = raw[def.id];
     if (!prev) continue;
@@ -183,13 +219,63 @@ export function normalizeSpecialTalismansState(
     const level = unlocked
       ? Math.max(1, Math.min(def.maxLevel, Math.floor(prev.level ?? 1)))
       : Math.max(0, Math.min(def.maxLevel, Math.floor(prev.level ?? 0)));
+    const isPrimary = unlocked && Boolean(prev.isPrimary) && !primaryAssigned;
+    if (isPrimary) primaryAssigned = true;
     base[def.id] = {
       unlocked,
       level,
       failBonusPct: Math.max(0, Math.min(100, Math.floor(prev.failBonusPct ?? 0))),
+      isPrimary,
     };
   }
   return base;
+}
+
+export function getTalismanTotalLevel(
+  talismans?: Record<string, SpecialTalismanState> | null
+): number {
+  const norm = normalizeSpecialTalismansState(talismans);
+  return SPECIAL_TALISMANS.reduce(
+    (sum, def) => sum + (norm[def.id]?.unlocked ? norm[def.id].level : 0),
+    0
+  );
+}
+
+export function getTalismanResonanceBonus(
+  talismans?: Record<string, SpecialTalismanState> | null
+): {
+  totalLevel: number;
+  activeMilestones: typeof TALISMAN_RESONANCE_MILESTONES;
+  bonuses: Required<SpecialTalismanBonusSet>;
+} {
+  const totalLevel = getTalismanTotalLevel(talismans);
+  const bonuses: Required<SpecialTalismanBonusSet> = {
+    atkPct: 0,
+    magPct: 0,
+    defPct: 0,
+    hpPct: 0,
+    critBonus: 0,
+    critDmgPct: 0,
+    evadeBonus: 0,
+    defPiercePct: 0,
+    dmgTakenReductionPct: 0,
+    counterDmgPct: 0,
+    magDef: 0,
+    stunResistPct: 0,
+    startSp: 0,
+    spPerTurn: 0,
+  };
+  const activeMilestones = TALISMAN_RESONANCE_MILESTONES.filter(
+    (ms) => totalLevel >= ms.totalLevel
+  );
+  for (const ms of activeMilestones) {
+    for (const k of Object.keys(bonuses) as (keyof SpecialTalismanBonusSet)[]) {
+      if (ms.bonuses[k]) {
+        bonuses[k] = Number((bonuses[k] + (ms.bonuses[k] ?? 0)).toFixed(2));
+      }
+    }
+  }
+  return { totalLevel, activeMilestones, bonuses };
 }
 
 export function getTalismanUpgradeSuccessRate(currentLevel: number, failBonusPct = 0): number {
@@ -239,6 +325,7 @@ export function getSpecialTalismanBonuses(
   };
   if (!def || !state || !state.unlocked || state.level <= 0) return empty;
   const lv = Math.min(def.maxLevel, Math.max(1, Math.floor(state.level)));
+  const mult = state.isPrimary ? PRIMARY_TALISMAN_AMP_MULT : 1;
 
   const totals: Required<SpecialTalismanBonusSet> = { ...empty };
   for (const k of Object.keys(empty) as (keyof SpecialTalismanBonusSet)[]) {
@@ -251,6 +338,11 @@ export function getSpecialTalismanBonuses(
           totals[k] = Number((totals[k] + (ms.bonuses[k] ?? 0)).toFixed(2));
         }
       }
+    }
+  }
+  if (mult > 1) {
+    for (const k of Object.keys(empty) as (keyof SpecialTalismanBonusSet)[]) {
+      totals[k] = Number((totals[k] * mult).toFixed(2));
     }
   }
   return totals;
@@ -281,6 +373,10 @@ export function getArmySpecialTalismanTotals(
     for (const k of Object.keys(sum) as (keyof SpecialTalismanBonusSet)[]) {
       sum[k] = Number((sum[k] + b[k]).toFixed(2));
     }
+  }
+  const { bonuses: resBonus } = getTalismanResonanceBonus(norm);
+  for (const k of Object.keys(sum) as (keyof SpecialTalismanBonusSet)[]) {
+    sum[k] = Number((sum[k] + resBonus[k]).toFixed(2));
   }
   return sum;
 }

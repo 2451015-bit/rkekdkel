@@ -134,11 +134,11 @@ import {
   getSkillPowerMultiplier,
   getSkillStageDamagePct,
   getSpecialRegimentBonusesForLevel,
+  getHeroActiveBaseSkills,
   normalizeHeroBaseSkills,
   getSquadSynergySummary,
   getStrategicFlagBonusesForLevel,
   getStrategyDebuffMitigation,
-  getSupportingArchers,
   getTroopMultiplier,
   getUnitAllTreasureSkillIds,
   getUnitPassiveSkillCombatEffects,
@@ -146,7 +146,6 @@ import {
   getWarArtBonusesForLevel,
   getWeaponHealBonusMult,
   getWeatherHealMultiplier,
-  getWonsaMaxAssistsPerTurn,
   getYeonjuArrowCount,
   isCheonsimRegimentUnit,
   isGuixinRegimentUnit,
@@ -160,7 +159,6 @@ import {
   previewAttackDamage,
   resolveBattleSpawnPositions,
   resolveHeroPortraitUrl,
-  resolvePhysicalLinkAttackCandidates,
   resolveSimgongConsecutiveStrikes,
   syncPostHardCcImmunityOnStatusClear,
   tickUnitCcStateOnTurnEnd,
@@ -925,7 +923,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       equippedFlagTemplateId,
       equippedTemplateIds,
     });
-    const baseGrantedSkills = normalizeHeroBaseSkills(hero);
+    const baseGrantedSkills = getHeroActiveBaseSkills(hero);
     const trainingGrantedSkills = getHeroActiveTrainingSkillIdsForScope(hero, battleScope);
     const horseGrantedSkills = getHeroHorseGrantedSkillIds(assignedHorse, slot.heroId);
     const mergedEquippedSkills = [
@@ -1154,7 +1152,6 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
 
   let units: BattleUnit[] = [...allies, ...enemies];
   const enragedBossUids = new Set<string>();
-  let wonsaTurnUses = 0;
   const nanchamUsedUids = new Set<string>();
   const yeolgongTurnUses = new Map<string, number>();
   const gwanlanTurnUsedUids = new Set<string>();
@@ -1916,54 +1913,17 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         }
       }
     }
-    // 조건부 물리 연계: 물리 스킬(PHYSICAL)에 한해서만 연계 공격 발동 (책략 STRATAGEM 전면 금지)
-    if (skill.type === 'PHYSICAL' && caster.team === 'ALLY' && caster.hp > 0) {
-      const survivingEnemy = targets.find((e) => e.hp > 0);
-      if (survivingEnemy) {
-        const linkPlan = resolvePhysicalLinkAttackCandidates({
-          attacker: caster,
-          defender: survivingEnemy,
-          allUnits: units,
-          tiles,
-          bonds,
-          triggerKind: 'PHYSICAL',
-          wonsaTurnUses,
-        });
-        for (const archer of linkPlan.archers) {
-          if (survivingEnemy.hp <= 0) break;
-          const isGong = archer.specialRegimentId === 'gongyaoji_guard' && archer.specialRegimentHeirloomActive;
-          const ratio = isGong ? 0.6 : archer.troopClass === 'crossbowman' ? 0.38 : 0.32;
-          survivingEnemy.hp = Math.max(0, survivingEnemy.hp - Math.max(10, Math.round(archer.stats.atk * ratio)));
-        }
-        if (survivingEnemy.hp > 0 && linkPlan.wonsaAssist) {
-          wonsaTurnUses++;
-          const isMythicWonsa = linkPlan.wonsaAssist.equippedWeaponTemplateId === 'wpn_seondeung_sinno';
-          survivingEnemy.hp = Math.max(
-            0,
-            survivingEnemy.hp - Math.max(12, Math.round(linkPlan.wonsaAssist.stats.atk * (isMythicWonsa ? 0.52 : 0.48)))
-          );
-        }
-        if (survivingEnemy.hp > 0 && linkPlan.wingman) {
-          const wDmg = Math.max(10, Math.round(linkPlan.wingman.ally.stats.atk * linkPlan.wingman.dmgRatio));
-          survivingEnemy.hp = Math.max(0, survivingEnemy.hp - wDmg);
-        }
-      }
-    }
+    // 합동기·연계 공격·지원 사격·원사 반응 사격 시스템 전면 제거됨
     if (
       caster.team === 'ALLY' &&
       caster.hp > 0 &&
       (skill.id === ZHANGLIANG_MASTER_SKILL_META.id ||
         skill.id === 'sig_zhangliang_taiping_edict' ||
-        skill.id === 'awk_zhangliang_huangtian_rebirth' ||
         skill.id === 'reg_changcheon_pokryeol')
     ) {
       const rank = caster.heroId === 'zhangliang' ? getGongsunMasterRank(caster) : 0;
       if (skill.id === ZHANGLIANG_MASTER_SKILL_META.id && rank >= 3) {
         caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.round(caster.stats.maxHp * 0.12));
-        applyStatus(caster, 'SHIELD', 2);
-      }
-      if (skill.id === 'awk_zhangliang_huangtian_rebirth') {
-        caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.round(caster.stats.maxHp * 0.15));
         applyStatus(caster, 'SHIELD', 2);
       }
       triggerYellowTurbanPulse(caster, Math.round(caster.stats.maxHp * 0.22));
@@ -2275,35 +2235,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         adj.hp = Math.max(0, adj.hp - nDmg);
       }
     }
-    if (defender.hp > 0) {
-      const linkPlan = resolvePhysicalLinkAttackCandidates({
-        attacker,
-        defender,
-        allUnits: units,
-        tiles,
-        bonds,
-        triggerKind: 'BASIC',
-        wonsaTurnUses,
-      });
-      for (const archer of linkPlan.archers) {
-        if (defender.hp <= 0) break;
-        const isGong = archer.specialRegimentId === 'gongyaoji_guard' && archer.specialRegimentHeirloomActive;
-        const ratio = isGong ? 0.6 : archer.troopClass === 'crossbowman' ? 0.38 : 0.32;
-        defender.hp = Math.max(0, defender.hp - Math.max(10, Math.round(archer.stats.atk * ratio)));
-      }
-      if (defender.hp > 0 && linkPlan.wonsaAssist) {
-        wonsaTurnUses++;
-        const isMythicWonsa = linkPlan.wonsaAssist.equippedWeaponTemplateId === 'wpn_seondeung_sinno';
-        defender.hp = Math.max(
-          0,
-          defender.hp - Math.max(12, Math.round(linkPlan.wonsaAssist.stats.atk * (isMythicWonsa ? 0.52 : 0.48)))
-        );
-      }
-      if (defender.hp > 0 && linkPlan.wingman) {
-        const wDmg = Math.max(10, Math.round(linkPlan.wingman.ally.stats.atk * linkPlan.wingman.dmgRatio));
-        defender.hp = Math.max(0, defender.hp - wDmg);
-      }
-    }
+    // 합동기·연계 공격·지원 사격·원사 반응 사격 시스템 전면 제거됨
 
     const defEffRange = getEffectiveAttackRange(defender, tiles[defender.y]?.[defender.x] ?? 'PLAIN');
     if (
@@ -2362,7 +2294,6 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       const others = simWeathers.filter((w) => w !== currentWeather);
       currentWeather = others[Math.floor(rng() * others.length)] ?? currentWeather;
     }
-    wonsaTurnUses = 0;
     nanchamUsedUids.clear();
     yeolgongTurnUses.clear();
     gwanlanTurnUsedUids.clear();

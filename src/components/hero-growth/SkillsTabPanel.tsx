@@ -19,7 +19,10 @@ import {
 import { MAX_TRAINING_SKILLS } from '../../data/skillExpansionData';
 import { HeroInstance, SkillBookGrade, SkillGradeTier } from '../../types/game';
 import {
+  BASE_SKILL_SLOT_EXP_THRESHOLDS,
   GRADE_SLOT_ITEM_LABELS,
+  INITIAL_OPEN_BASE_SKILL_SLOTS,
+  MAX_ACTIVE_BASE_SKILL_SLOTS,
   MAX_EQUIPPED_SKILLS,
   MAX_GRADE_SKILLS_TOTAL,
   MAX_GRADE_TIER_SLOTS,
@@ -28,7 +31,9 @@ import {
   SKILL_GRADE_TIER_ORDER,
   getGongsunMasterSkillLevel,
   getGradeSkillSlotUsage,
+  getHeroAbilityExpScore,
   getHeroActiveTroopClass,
+  getHeroUnlockedBaseSkillSlotCount,
   getSkillBookGradeColor,
   getSkillBookGradeLabel,
   getSkillDisplayName,
@@ -139,6 +144,12 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
     }, [hero.id]);
 
     const baseSkillIds = useMemo(() => normalizeHeroBaseSkills(hero), [hero]);
+    const abilityExp = useMemo(() => getHeroAbilityExpScore(hero), [hero]);
+    const unlockedBaseSlots = useMemo(() => getHeroUnlockedBaseSkillSlotCount(hero), [hero]);
+    const nextUnlockThreshold =
+      unlockedBaseSlots < MAX_ACTIVE_BASE_SKILL_SLOTS
+        ? BASE_SKILL_SLOT_EXP_THRESHOLDS[unlockedBaseSlots - INITIAL_OPEN_BASE_SKILL_SLOTS]
+        : null;
     const usage = useMemo(() => getGradeSkillSlotUsage(hero), [hero]);
     const slotBag = useMemo(() => normalizeGradeSlotItems(gradeSlotItems), [gradeSlotItems]);
     const learnedTrainingIds = hero.learnedTrainingSkillIds ?? [];
@@ -173,7 +184,7 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
               스킬
             </button>
             <span className="text-[11px] font-mono-num text-[#DFCCA9]">
-              기본 {baseSkillIds.length} · 등급 {usage.totalUsed}/{usage.totalMax}
+              기본 개방 {Math.min(unlockedBaseSlots, baseSkillIds.length)}/{MAX_ACTIVE_BASE_SKILL_SLOTS} (후보 {baseSkillIds.length}) · 등급 {usage.totalUsed}/{usage.totalMax}
             </span>
           </div>
 
@@ -212,8 +223,29 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
             <div className="px-2.5 py-1 bg-gradient-to-r from-[#453425]/85 via-[#32241A]/60 to-transparent border-b border-[#5B4431] flex items-center justify-between">
               <span className="text-xs font-extrabold text-[#E8CF9C]">현재 스킬</span>
               <span className="text-[10.5px] font-mono-num text-[#CBB594]">
-                기본 {baseSkillIds.length} + 등급 장착 {hero.equippedSkillIds.length}
+                활성 기본 {Math.min(unlockedBaseSlots, baseSkillIds.length)}/{MAX_ACTIVE_BASE_SKILL_SLOTS} + 등급 장착 {hero.equippedSkillIds.length}
               </span>
+            </div>
+            <div className="px-2 py-1.5 rounded border border-[#5B4431]/80 bg-[#1B140E] flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+              <span className="text-[#E6CF9B] font-bold">
+                능력 경험 개방 ({unlockedBaseSlots}/{MAX_ACTIVE_BASE_SKILL_SLOTS} 활성 · 후보 {baseSkillIds.length}종)
+              </span>
+              <div className="flex items-center gap-2 font-mono-num">
+                <span className="text-[#86EFAC]">경험 {abilityExp}</span>
+                <span className="text-[#BFA888]">
+                  {nextUnlockThreshold
+                    ? `다음 슬롯 개방: ${nextUnlockThreshold}`
+                    : '최대 개방 완료 (+3슬롯)'}
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-[#2C2017] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#C89437] to-[#5BE07A] transition-all"
+                  style={{
+                    width: `${Math.min(100, Math.round((abilityExp / BASE_SKILL_SLOT_EXP_THRESHOLDS[BASE_SKILL_SLOT_EXP_THRESHOLDS.length - 1]) * 100))}%`,
+                  }}
+                />
+              </div>
             </div>
             <div className="flex flex-wrap gap-1.5 px-1">
               {heroSkillIds.map((sid) => {
@@ -425,7 +457,7 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
               <div className="text-xs font-extrabold text-[#F5D689] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#E5B85C]" />
                 <span>
-                  ② 기본 6스킬 · 등급 전술 ({hero.equippedSkillIds.length}/{MAX_EQUIPPED_SKILLS} 장착)
+                  ② 기본 스킬(후보 6 · 활성 {Math.min(unlockedBaseSlots, baseSkillIds.length)}/{MAX_ACTIVE_BASE_SKILL_SLOTS}) · 등급 전술 ({hero.equippedSkillIds.length}/{MAX_EQUIPPED_SKILLS} 장착)
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -455,14 +487,26 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
               {tacticalSkillIds.map((sid) => {
                 const sk = SKILLS[sid];
                 if (!sk) return null;
-                const isBase = baseSkillIds.includes(sid);
+                const baseIdx = baseSkillIds.indexOf(sid);
+                const isBase = baseIdx >= 0;
+                const isBaseCandidateOnly = isBase && baseIdx >= MAX_ACTIVE_BASE_SKILL_SLOTS;
+                const isBaseLocked = isBase && !isBaseCandidateOnly && baseIdx >= unlockedBaseSlots;
+                const baseUnlockNeed =
+                  isBaseLocked && baseIdx >= INITIAL_OPEN_BASE_SKILL_SLOTS
+                    ? BASE_SKILL_SLOT_EXP_THRESHOLDS[baseIdx - INITIAL_OPEN_BASE_SKILL_SLOTS]
+                    : null;
                 const isSig = sid === tpl.signatureSkillId;
                 const isMasterSk = masterEligible && sid === masterMeta.id;
                 const isRegSk = regimentSkillIds.includes(sid);
                 const lv = isMasterSk ? 5 : hero.skillLevels[sid] ?? 1;
                 const levelMode = getSkillLevelSystem(sk);
                 const hasLvSys = hasSkillLevelSystem(sk);
-                const equipped = isBase || isSig || isMasterSk || isRegSk || hero.equippedSkillIds.includes(sid);
+                const equipped =
+                  (isBase && !isBaseLocked && !isBaseCandidateOnly) ||
+                  isSig ||
+                  isMasterSk ||
+                  isRegSk ||
+                  hero.equippedSkillIds.includes(sid);
                 const compatible = sk.learnableFamilies === 'ALL' || sk.learnableFamilies.includes(cls.family);
                 const promoCost = !isMasterSk && !isRegSk ? getSkillPromoteCost(lv, sk) : null;
                 const canPromo = promoCost !== null && gold >= promoCost.gold && stones >= promoCost.books;
@@ -472,7 +516,11 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
                   <div
                     key={sid}
                     className={`p-2 rounded border flex flex-col justify-between gap-1 ${
-                      equipped ? 'bg-[#281E15] border-[#D4A853]/85' : 'bg-[#19120D] border-[#443326]'
+                      isBaseLocked || isBaseCandidateOnly
+                        ? 'bg-[#16110D] border-[#4A3B2E] opacity-75'
+                        : equipped
+                        ? 'bg-[#281E15] border-[#D4A853]/85'
+                        : 'bg-[#19120D] border-[#443326]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1.5 text-xs">
@@ -493,14 +541,28 @@ export const SkillsTabPanel: React.FC<SkillsTabPanelProps> = React.memo(
                     <p className="text-[10.5px] text-[#C5B6A2] line-clamp-2">{sk.description}</p>
                     <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#3B2C20]">
                       {isBase || isSig || isMasterSk || isRegSk ? (
-                        <span className="text-[10px] font-bold text-[#E5BC66]">
+                        <span
+                          className={`text-[10px] font-bold ${
+                            isBaseCandidateOnly
+                              ? 'text-[#9C8B74]'
+                              : isBaseLocked
+                              ? 'text-[#E3A066]'
+                              : 'text-[#E5BC66]'
+                          }`}
+                        >
                           {isMasterSk
                             ? '명장 전용'
                             : isRegSk
                             ? `${assignedRegimentName ?? '병종'} 습득`
+                            : isBaseCandidateOnly
+                            ? '후보 슬롯 (최대 5 활성)'
+                            : isBaseLocked
+                            ? `잠김 · 경험 ${abilityExp}/${baseUnlockNeed}`
                             : isSig
                             ? '고유 필수'
-                            : '기본 상시'}
+                            : baseIdx < INITIAL_OPEN_BASE_SKILL_SLOTS
+                            ? '기본 개방'
+                            : `경험 개방 #${baseIdx + 1}`}
                         </span>
                       ) : (
                         <button

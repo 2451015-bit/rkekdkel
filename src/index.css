@@ -225,20 +225,7 @@
   100% { transform: translate3d(0, 0, 0); }
 }
 
-@keyframes battle-barrage-rain {
-  0% {
-    transform: translate3d(-35px, -50px, 0) rotate(28deg) scaleY(0.8);
-    opacity: 0;
-  }
-  18% { opacity: 1; }
-  80% { opacity: 1; }
-  100% {
-    transform: translate3d(95px, 185px, 0) rotate(28deg) scaleY(1.15);
-    opacity: 0;
-  }
-}
-
-@keyframes battle-coop-slash {
+@keyframes battle-crit-slash {
   0% { transform: scale(0.35) rotate(-32deg); opacity: 0; }
   30% { transform: scale(1.15) rotate(6deg); opacity: 1; }
   100% { transform: scale(1.38) rotate(24deg); opacity: 0; }
@@ -281,12 +268,8 @@
   animation: battle-board-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
-.anim-battle-barrage-rain {
-  animation: battle-barrage-rain 560ms cubic-bezier(0.18, 0.72, 0.35, 1) forwards;
-}
-
-.anim-battle-coop-slash {
-  animation: battle-coop-slash 460ms ease-out forwards;
+.anim-battle-crit-slash {
+  animation: battle-crit-slash 460ms ease-out forwards;
 }
 
 .anim-battle-crit-ring {
@@ -614,9 +597,7 @@
   .anim-battle-skill-dialogue,
   .anim-battle-decisive-band,
   .anim-battle-decisive-portrait,
-  .anim-cutin-portrait-right,
-  .anim-cutin-dual-left,
-  .anim-cutin-dual-right {
+  .anim-cutin-portrait-right {
     animation-duration: 900ms;
     animation-timing-function: linear;
   }
@@ -699,20 +680,6 @@
   100% { transform: translate3d(-10px, 0, 0) scale(1.02); opacity: 0; }
 }
 
-@keyframes battle-cutin-dual-left {
-  0% { transform: translate3d(-38px, 8px, 0) scale(0.84) rotate(-3deg); opacity: 0; }
-  20% { transform: translate3d(0, 0, 0) scale(1.05) rotate(0deg); opacity: 1; }
-  82% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
-  100% { transform: translate3d(-8px, 0, 0) scale(1.02); opacity: 0; }
-}
-
-@keyframes battle-cutin-dual-right {
-  0% { transform: translate3d(38px, -8px, 0) scale(0.84) rotate(3deg); opacity: 0; }
-  20% { transform: translate3d(0, 0, 0) scale(1.05) rotate(0deg); opacity: 1; }
-  82% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
-  100% { transform: translate3d(8px, 0, 0) scale(1.02); opacity: 0; }
-}
-
 @keyframes battle-cutin-aura-pulse {
   0%, 100% { transform: scale(0.95); opacity: 0.52; }
   50% { transform: scale(1.09); opacity: 0.92; }
@@ -744,14 +711,6 @@
 
 .anim-cutin-portrait-right {
   animation: battle-cutin-portrait-right 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.anim-cutin-dual-left {
-  animation: battle-cutin-dual-left 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.anim-cutin-dual-right {
-  animation: battle-cutin-dual-right 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .anim-cutin-aura-pulse {
@@ -892,95 +851,6 @@
   animation: battle-traj-fade 440ms ease-out forwards;
 }
 
-/* Battle Start & Victory General Special Dialogue Popup Animations (compositor-only) */
-@keyframes battle-special-backdrop {
-  0% { opacity: 0; }
-  100% { opacity: 1; }
-}
-
-@keyframes battle-special-card {
-  0% {
-    transform: translate3d(0, 18px, 0) scale(0.93);
-    opacity: 0;
-  }
-  65% {
-    transform: translate3d(0, -2px, 0) scale(1.012);
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 1;
-  }
-}
-
-@keyframes battle-special-portrait {
-  0% {
-    transform: translate3d(-18px, 6px, 0) scale(0.94);
-    opacity: 0;
-  }
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-    opacity: 1;
-  }
-}
-
-@keyframes battle-special-quote {
-  0% {
-    transform: translate3d(12px, 0, 0);
-    opacity: 0;
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-}
-
-@keyframes battle-special-seal {
-  0% {
-    transform: scale(1.45) rotate(-12deg);
-    opacity: 0;
-  }
-  60% {
-    transform: scale(0.96) rotate(2deg);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1) rotate(0deg);
-    opacity: 1;
-  }
-}
-
-.anim-battle-special-backdrop {
-  animation: battle-special-backdrop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.anim-battle-special-card {
-  animation: battle-special-card 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.anim-battle-special-portrait {
-  animation: battle-special-portrait 400ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
-}
-
-.anim-battle-special-quote {
-  animation: battle-special-quote 380ms cubic-bezier(0.16, 1, 0.3, 1) 110ms both;
-}
-
-.anim-battle-special-seal {
-  animation: battle-special-seal 380ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .anim-battle-special-backdrop,
-  .anim-battle-special-card,
-  .anim-battle-special-portrait,
-  .anim-battle-special-quote,
-  .anim-battle-special-seal {
-    animation-duration: 10ms;
-    animation-delay: 0ms;
-  }
-}
-
 /* Promotion Tier Animated Stars, Crests & Celebration Pop */
 @keyframes promo-star-twinkle {
   0%, 100% {
@@ -1061,104 +931,6 @@
   .anim-promo-crest,
   .anim-promo-sheen,
   .anim-promo-celebrate {
-    animation: none !important;
-  }
-}
-
-/* RTK14 Living Castle Town Diorama Animations (compositor-only: transform, opacity) */
-@keyframes town-windmill-spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-@keyframes town-smoke-rise {
-  0% { transform: translate3d(0, 0, 0) scale(0.75); opacity: 0.72; }
-  55% { transform: translate3d(6px, -16px, 0) scale(1.15); opacity: 0.45; }
-  100% { transform: translate3d(12px, -30px, 0) scale(1.45); opacity: 0; }
-}
-
-@keyframes town-banner-wave {
-  0%, 100% { transform: skewX(0deg) scaleX(1); }
-  50% { transform: skewX(-7deg) scaleX(0.92); }
-}
-
-@keyframes town-farmer-work {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  35% { transform: translate3d(1px, 2px, 0) rotate(9deg); }
-  70% { transform: translate3d(-1px, 0, 0) rotate(-4deg); }
-}
-
-@keyframes town-cart-patrol {
-  0% { transform: translate3d(-55px, 0, 0); opacity: 0; }
-  12% { opacity: 1; }
-  88% { opacity: 1; }
-  100% { transform: translate3d(55px, 0, 0); opacity: 0; }
-}
-
-@keyframes town-guard-patrol {
-  0%, 100% { transform: translate3d(-18px, 0, 0); }
-  50% { transform: translate3d(18px, 0, 0); }
-}
-
-@keyframes town-water-barge {
-  0%, 100% { transform: translate3d(-24px, 0, 0); }
-  50% { transform: translate3d(24px, -2px, 0); }
-}
-
-@keyframes town-season-fall {
-  0% { transform: translate3d(0, -14px, 0) rotate(0deg); opacity: 0; }
-  18% { opacity: 0.85; }
-  85% { opacity: 0.72; }
-  100% { transform: translate3d(28px, 85px, 0) rotate(140deg); opacity: 0; }
-}
-
-.anim-town-windmill {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: town-windmill-spin 7.5s linear infinite;
-}
-
-.anim-town-smoke {
-  animation: town-smoke-rise 3.4s ease-out infinite;
-}
-
-.anim-town-banner {
-  transform-box: fill-box;
-  transform-origin: left center;
-  animation: town-banner-wave 2.6s ease-in-out infinite;
-}
-
-.anim-town-farmer {
-  transform-box: fill-box;
-  transform-origin: bottom center;
-  animation: town-farmer-work 2.4s ease-in-out infinite;
-}
-
-.anim-town-cart {
-  animation: town-cart-patrol 14s linear infinite;
-}
-
-.anim-town-guard {
-  animation: town-guard-patrol 7.2s ease-in-out infinite;
-}
-
-.anim-town-barge {
-  animation: town-water-barge 9s ease-in-out infinite;
-}
-
-.anim-town-season {
-  animation: town-season-fall 6.8s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .anim-town-windmill,
-  .anim-town-smoke,
-  .anim-town-banner,
-  .anim-town-farmer,
-  .anim-town-cart,
-  .anim-town-guard,
-  .anim-town-barge,
-  .anim-town-season {
     animation: none !important;
   }
 }

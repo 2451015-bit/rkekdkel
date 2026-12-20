@@ -347,17 +347,17 @@ export const GlobalDetailModal: React.FC = () => {
     const flag = STRATEGIC_FLAG_MAP[active.flagId];
     headerTitle = flag ? `${flag.name} (${flag.hanja})` : '전장 대장기';
     headerSub = flag?.flagRoleLabel ?? '';
-    accentColor = flag?.rarityColor ?? '#E5BC66';
+    accentColor = '#E5BC66';
   } else if (active.kind === 'WAR_ART') {
     const art = WAR_ARTS.find((w) => w.id === active.warArtId);
     headerTitle = art ? `${art.name} (${art.hanja})` : '비전 병서';
     headerSub = art?.artRoleLabel ?? '';
-    accentColor = art?.rarityColor ?? '#6AD19E';
+    accentColor = '#6AD19E';
   } else if (active.kind === 'COMMAND_SEAL') {
     const seal = COMMAND_SEALS.find((s) => s.id === active.sealId);
     headerTitle = seal ? `${seal.name} (${seal.hanja})` : '병부 인장';
     headerSub = seal?.sealRoleLabel ?? '';
-    accentColor = seal?.rarityColor ?? '#F59E0B';
+    accentColor = '#F59E0B';
   } else if (active.kind === 'MASTER_EMBLEM') {
     const emb = MASTER_EMBLEM_MAP[active.emblemId];
     headerTitle = emb ? `${emb.name} (${emb.hanja})` : '명장 훈장';
@@ -2249,8 +2249,8 @@ export const GlobalDetailModal: React.FC = () => {
                 <div className="flex gap-3 items-start rounded-lg border border-[#7A5E39] bg-[#1D150D] p-3">
                   <SmartImg src={flag.imageUrl} alt={flag.name} className="w-20 h-20 rounded-xl object-cover border-2 border-[#E5BC66] shrink-0" />
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="font-bold" style={{ color: flag.rarityColor }}>
-                      {flag.rarityLabel} · {st?.unlocked ? `해금 (Lv.${st.level})` : '미해금'}
+                    <div className="font-bold text-[#F5D689]">
+                      {flag.flagRoleLabel} · {st?.unlocked ? `해금 (Lv.${st.level})` : '미해금'}
                       {st?.extremeAwakened ? ' · ★극의 각성' : ''}
                     </div>
                     <p className="text-[11.5px] text-[#EDE1CB]">{flag.description}</p>
@@ -2300,8 +2300,8 @@ export const GlobalDetailModal: React.FC = () => {
                 <div className="flex gap-3 items-start rounded-lg border border-[#487559] bg-[#131F18] p-3">
                   <SmartImg src={art.imageUrl} alt={art.name} className="w-20 h-20 rounded-xl object-cover border-2 border-[#6AD19E] shrink-0" />
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="font-bold" style={{ color: art.rarityColor }}>
-                      {art.rarityLabel} · {st?.unlocked ? `해금 (Lv.${st.level})` : '미해금'}
+                    <div className="font-bold text-[#8AE8B8]">
+                      {art.artRoleLabel} · {st?.unlocked ? `해금 (Lv.${st.level})` : '미해금'}
                     </div>
                     <p className="text-[11.5px] text-[#EDE1CB]">{art.description}</p>
                     <div className="text-[11px] text-[#9CF2C1]">{art.tacticalEffectSummary}</div>
@@ -2327,8 +2327,8 @@ export const GlobalDetailModal: React.FC = () => {
                 <div className="flex gap-3 items-start rounded-lg border border-[#7A5E39] bg-[#1E160F] p-3">
                   <SmartImg src={seal.imageUrl} alt={seal.name} className="w-20 h-20 rounded-xl object-cover border-2 border-[#F59E0B] shrink-0" />
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="font-bold" style={{ color: seal.rarityColor }}>
-                      {seal.rarityLabel} · {st?.unlocked ? `해금 (Lv.${st.level})` : '미해금'}
+                    <div className="font-bold text-[#F59E0B]">
+                      {seal.sealRoleLabel} · {st?.unlocked ? `해금 (Lv.${st.level})` : '미해금'}
                       {st?.extremeAwakened ? ' · ★극의 각성' : ''}
                     </div>
                     <p className="text-[11.5px] text-[#EDE1CB]">{seal.description}</p>

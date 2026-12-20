@@ -41,6 +41,7 @@ import {
   normalizeGradeSlotItems,
   normalizeOrbBag,
   pickRouletteFeaturedItems,
+  resolveSkillAcquisitionSource,
 } from '../utils/combatMath';
 import { ItemArt } from './ItemArt';
 import { OrbArt } from './OrbArt';
@@ -359,7 +360,7 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
   const basicSkills = useMemo(
     () =>
       Object.values(SKILLS)
-        .filter((s) => s.id.startsWith('tac_'))
+        .filter((s) => s.id.startsWith('tac_') && resolveSkillAcquisitionSource(s) !== 'MASTER')
         .sort((a, b) => {
           const order: Record<string, number> = { S: 0, A: 1, B: 2, C: 3 };
           return (order[a.baseGrade] ?? 9) - (order[b.baseGrade] ?? 9);

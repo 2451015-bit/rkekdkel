@@ -247,6 +247,7 @@ const HERO_COLLECTION_OVERRIDES: Partial<
   wimugeuk: { roleTag: '무극 패왕', bonuses: { armorPiercePct: 2, coreStr: 1 }, sourceHint: '천명 모집' },
   hwaryeonhui: { roleTag: '화련 여제', bonuses: { critBonus: 1, critDmgPct: 3 }, sourceHint: '천명 모집' },
   xuchu_paladin: { roleTag: '성기사 호치', bonuses: { dmgReductionPct: 2, hpPct: 1 }, sourceHint: '천명 모집' },
+  diaochan_shingi: { roleTag: '비연 검희', bonuses: { critBonus: 2, evadeBonus: 1 }, sourceHint: '천명 모집' },
 };
 
 export function getHeroCollectionEntry(heroId: string): HeroCollectionEntry {
@@ -483,8 +484,8 @@ export const HERO_COMBO_COLLECTIONS: HeroComboCollectionDef[] = [
   {
     id: 'col_ex_celestials',
     title: '천명 강림 외전 영웅',
-    subtitle: '백리현 · 설청아 · 위무극 · 화련희 · 허저(팔라딘)',
-    members: ['baekli', 'seolcheonga', 'wimugeuk', 'hwaryeonhui', 'xuchu_paladin'],
+    subtitle: '백리현 · 설청아 · 위무극 · 화련희 · 허저(팔라딘) · 초선(신기)',
+    members: ['baekli', 'seolcheonga', 'wimugeuk', 'hwaryeonhui', 'xuchu_paladin', 'diaochan_shingi'],
     bonuses: { armorPiercePct: 2, dmgReductionPct: 1 },
     rewardGold: 6800,
     rewardWine: 6,

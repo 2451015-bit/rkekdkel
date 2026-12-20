@@ -61,6 +61,8 @@ import {
   GUOJIA_MASTER_SKILL_META,
   SUYEONHWA_MASTER_SKILL_LEVELS,
   SUYEONHWA_MASTER_SKILL_META,
+  LYUJUN_MASTER_SKILL_LEVELS,
+  LYUJUN_MASTER_SKILL_META,
   GUOJIA_REJUVENATED_PORTRAIT_URL,
   GUOJIA_REJUVENATION_ITEM_ID,
   GUOJIA_REJUVENATION_SKILL_ID,
@@ -448,6 +450,8 @@ export function getGongsunMasterSpentTotals(
       ? GUOJIA_MASTER_SKILL_LEVELS
       : hero.id === 'suyeonhwa'
       ? SUYEONHWA_MASTER_SKILL_LEVELS
+      : hero.id === 'lyujun'
+      ? LYUJUN_MASTER_SKILL_LEVELS
       : GONGSUNZAN_MASTER_SKILL_LEVELS;
   const rankDefs = getMasterRanksForHero(hero.id);
 
@@ -496,6 +500,12 @@ export function getGongsunMasterDerivedBonuses(
   suyeonhwaCritBonus: number;
   suyeonhwaEvadeBonus: number;
   suyeonhwaDmgRedBonus: number;
+  lyujunAtkBonus: number;
+  lyujunIntBonus: number;
+  lyujunMagBonus: number;
+  lyujunCritDmgBonus: number;
+  lyujunEvadeBonus: number;
+  lyujunDmgRedBonus: number;
 } {
   if (!isMasterEligibleHero(hero.id)) {
     return {
@@ -522,6 +532,12 @@ export function getGongsunMasterDerivedBonuses(
       suyeonhwaCritBonus: 0,
       suyeonhwaEvadeBonus: 0,
       suyeonhwaDmgRedBonus: 0,
+      lyujunAtkBonus: 0,
+      lyujunIntBonus: 0,
+      lyujunMagBonus: 0,
+      lyujunCritDmgBonus: 0,
+      lyujunEvadeBonus: 0,
+      lyujunDmgRedBonus: 0,
     };
   }
   const tpl = HERO_TEMPLATES[hero.id];
@@ -566,6 +582,12 @@ export function getGongsunMasterDerivedBonuses(
       suyeonhwaCritBonus: 0,
       suyeonhwaEvadeBonus: 0,
       suyeonhwaDmgRedBonus: 0,
+      lyujunAtkBonus: 0,
+      lyujunIntBonus: 0,
+      lyujunMagBonus: 0,
+      lyujunCritDmgBonus: 0,
+      lyujunEvadeBonus: 0,
+      lyujunDmgRedBonus: 0,
     };
   }
 
@@ -600,6 +622,12 @@ export function getGongsunMasterDerivedBonuses(
       suyeonhwaCritBonus: 0,
       suyeonhwaEvadeBonus: 0,
       suyeonhwaDmgRedBonus: 0,
+      lyujunAtkBonus: 0,
+      lyujunIntBonus: 0,
+      lyujunMagBonus: 0,
+      lyujunCritDmgBonus: 0,
+      lyujunEvadeBonus: 0,
+      lyujunDmgRedBonus: 0,
     };
   }
 
@@ -637,6 +665,55 @@ export function getGongsunMasterDerivedBonuses(
       suyeonhwaCritBonus,
       suyeonhwaEvadeBonus,
       suyeonhwaDmgRedBonus,
+      lyujunAtkBonus: 0,
+      lyujunIntBonus: 0,
+      lyujunMagBonus: 0,
+      lyujunCritDmgBonus: 0,
+      lyujunEvadeBonus: 0,
+      lyujunDmgRedBonus: 0,
+    };
+  }
+
+  if (hero.id === 'lyujun') {
+    const troopFamily = TROOP_CLASSES[activeTroopClass]?.family;
+    const isSpearOrCav = troopFamily === 'SPEAR' || troopFamily === 'CAVALRY';
+    const lyujunAtkBonus = (rank >= 5 && isSpearOrCav ? 22 : 0) + (rank >= 6 ? bonusStr : 0);
+    const lyujunIntBonus = rank >= 5 && isSpearOrCav ? 14 : 0;
+    const lyujunMagBonus = rank >= 6 ? bonusInt : 0;
+    const lyujunCritDmgBonus = rank >= 6 ? Number((bonusInt * 0.35).toFixed(1)) : 0;
+    const lyujunEvadeBonus = rank >= 2 ? 5 : 0;
+    const hpCapBonus = rank >= 7 ? Math.min(1600, Math.floor(totalBonusCore / 2) * 100) : 0;
+    const lyujunDmgRedBonus = rank >= 7 ? 6 : 0;
+    return {
+      rank,
+      skillLevel,
+      maxSpBonus,
+      archerAtkBonus: 0,
+      archerDefBonus: 0,
+      nansaArcherAtkBonus: 0,
+      nansaArcherDefBonus: 0,
+      hpCapBonus,
+      staminaCapBonus: 0,
+      strategistMagBonus: 0,
+      zhangliangHpBonus: 0,
+      zhangliangDmgRedBonus: 0,
+      woundedReturnPctBonus: Math.max(0, emblemWoundedBonusPct),
+      guojiaSpdBonus: 0,
+      guojiaCritBonus: 0,
+      guojiaMagDefBonus: 0,
+      guojiaDmgRedBonus: 0,
+      suyeonhwaAtkBonus: 0,
+      suyeonhwaDefBonus: 0,
+      suyeonhwaSpdBonus: 0,
+      suyeonhwaCritBonus: 0,
+      suyeonhwaEvadeBonus: 0,
+      suyeonhwaDmgRedBonus: 0,
+      lyujunAtkBonus,
+      lyujunIntBonus,
+      lyujunMagBonus,
+      lyujunCritDmgBonus,
+      lyujunEvadeBonus,
+      lyujunDmgRedBonus,
     };
   }
 
@@ -672,6 +749,12 @@ export function getGongsunMasterDerivedBonuses(
     suyeonhwaCritBonus: 0,
     suyeonhwaEvadeBonus: 0,
     suyeonhwaDmgRedBonus: 0,
+    lyujunAtkBonus: 0,
+    lyujunIntBonus: 0,
+    lyujunMagBonus: 0,
+    lyujunCritDmgBonus: 0,
+    lyujunEvadeBonus: 0,
+    lyujunDmgRedBonus: 0,
   };
 }
 
@@ -821,6 +904,7 @@ export function getTacticalGradeSkillPool(): SkillDef[] {
       s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
       s.id !== GUOJIA_MASTER_SKILL_META.id &&
       s.id !== SUYEONHWA_MASTER_SKILL_META.id &&
+      s.id !== LYUJUN_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
 }
@@ -886,12 +970,6 @@ export function getHeroEssentialBaseSkillIds(heroId: string): string[] {
   );
   if (uniqueNonTac) {
     essentials.push(uniqueNonTac);
-  } else if (
-    tpl.awakenedSkillId &&
-    !essentials.includes(tpl.awakenedSkillId) &&
-    Boolean(SKILLS[tpl.awakenedSkillId])
-  ) {
-    essentials.push(tpl.awakenedSkillId);
   }
   return essentials;
 }
@@ -1310,7 +1388,7 @@ export function applyStoredSkillBookToHero(params: {
 
     const nextLearned = [...hero.learnedSkillIds, skillId];
     const nextEquipped =
-      hero.equippedSkillIds.length < MAX_EQUIPPED_SKILLS && !skill.isAwakenedUltimate
+      hero.equippedSkillIds.length < MAX_EQUIPPED_SKILLS
         ? [...hero.equippedSkillIds, skillId]
         : [...hero.equippedSkillIds];
     const nextLevels = { ...hero.skillLevels, [skillId]: initLv };
@@ -1535,7 +1613,8 @@ export function getHeroPassiveSkillBonuses(
     | 'equippedSkillIds'
     | 'skillLevels'
     | 'equippedItems'
-  >,
+  > &
+    Partial<Pick<HeroInstance, 'level' | 'promotionTier' | 'allocatedStats' | 'bookBonusStats' | 'bookExp'>>,
   inventory: InventoryItem[] = [],
   battleScope: 'TRAINING' | 'GLOBAL' = 'TRAINING'
 ): Required<SkillPassiveStatBonuses> {
@@ -1566,7 +1645,15 @@ export function getHeroPassiveSkillBonuses(
     }
   }
   const activeTrainingIds = getHeroActiveTrainingSkillIdsForScope(hero, battleScope);
-  const baseIds = hero.id ? normalizeHeroBaseSkills(hero) : (hero.baseSkillIds ?? []);
+  const rawBaseIds = hero.id ? normalizeHeroBaseSkills(hero) : (hero.baseSkillIds ?? []);
+  const unlockedSlotCount = getHeroUnlockedBaseSkillSlotCount({
+    level: hero.level ?? 1,
+    promotionTier: hero.promotionTier ?? 0,
+    allocatedStats: hero.allocatedStats ?? { str: 0, int: 0, ldr: 0, agi: 0 },
+    bookBonusStats: hero.bookBonusStats ?? { str: 0, int: 0, ldr: 0, agi: 0 },
+    bookExp: hero.bookExp,
+  });
+  const baseIds = rawBaseIds.slice(0, unlockedSlotCount);
   const activeIds = deduplicateSkillIdsPreservingOrder([
     ...baseIds,
     ...activeTrainingIds,
@@ -1824,6 +1911,7 @@ export function rollSkillGachaPulls(params: {
       s.id !== ZHANGLIANG_MASTER_SKILL_META.id &&
       s.id !== GUOJIA_MASTER_SKILL_META.id &&
       s.id !== SUYEONHWA_MASTER_SKILL_META.id &&
+      s.id !== LYUJUN_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const eligiblePool = fullTacticalPool.filter((s) => !externalBlocked.has(s.id));
@@ -1850,7 +1938,7 @@ export function rollSkillGachaPulls(params: {
       const initLv = getSkillBookInitialLevel(pulledGrade);
       nextLearned.push(picked.id);
       nextLevels[picked.id] = initLv;
-      if (nextEquipped.length < MAX_EQUIPPED_SKILLS && !picked.isAwakenedUltimate) {
+      if (nextEquipped.length < MAX_EQUIPPED_SKILLS) {
         nextEquipped.push(picked.id);
       }
       results.push({
@@ -1970,25 +2058,25 @@ export function getPromotionStatMult(tier: HeroPromotionTier): number {
     case 0:
       return 1.0;
     case 1:
-      return 1.1;
+      return 1.07;
     case 2:
-      return 1.22;
+      return 1.15;
     case 3:
-      return 1.36;
+      return 1.24;
     case 4:
-      return 1.55;
+      return 1.34;
     case 5:
-      return 1.78;
+      return 1.45;
     default:
       return 1.0;
   }
 }
 
 export function getPromotionCritBonus(tier: HeroPromotionTier): number {
-  if (tier >= 5) return 12;
-  if (tier === 4) return 8;
-  if (tier === 3) return 5;
-  if (tier === 2) return 3;
+  if (tier >= 5) return 9;
+  if (tier === 4) return 6;
+  if (tier === 3) return 4;
+  if (tier === 2) return 2;
   if (tier === 1) return 1;
   return 0;
 }
@@ -2138,7 +2226,8 @@ export function getSkillLevelSystem(skill?: SkillDef): SkillLevelSystemMode {
     skill.id === GONGSUNZAN_MASTER_SKILL_META.id ||
     skill.id === ZHANGLIANG_MASTER_SKILL_META.id ||
     skill.id === GUOJIA_MASTER_SKILL_META.id ||
-    skill.id === SUYEONHWA_MASTER_SKILL_META.id
+    skill.id === SUYEONHWA_MASTER_SKILL_META.id ||
+    skill.id === LYUJUN_MASTER_SKILL_META.id
   ) {
     return 'NONE';
   }
@@ -2291,35 +2380,128 @@ export function getHeroAffectionCap(heroId?: string): number {
   return HERO_TEMPLATES[heroId]?.affectionCap ?? AFFECTION_MAX;
 }
 
+export const INITIAL_OPEN_BASE_SKILL_SLOTS = 2;
+export const MAX_EXTRA_BASE_SKILL_UNLOCKS = 3;
+export const MAX_ACTIVE_BASE_SKILL_SLOTS =
+  INITIAL_OPEN_BASE_SKILL_SLOTS + MAX_EXTRA_BASE_SKILL_UNLOCKS; // 5 active out of 6 candidate slots
+export const BASE_SKILL_SLOT_EXP_THRESHOLDS = [120, 260, 420] as const;
+
+export const NATURAL_ELITE_STAT_CAP = 98;
+export const BREAKTHROUGH_STAT_CAP_MAX = 105;
+export const BREAKTHROUGH_STEP_GAIN = 4;
+export const STAT_BREAKTHROUGH_ITEM_ID = 'mat_celestial_breakthrough_pill';
+
+export function getHeroAbilityExpScore(
+  hero: Pick<HeroInstance, 'level' | 'promotionTier' | 'allocatedStats' | 'bookBonusStats' | 'bookExp'>
+): number {
+  const lvlPart = Math.max(0, (hero.level ?? 1) - 1) * 12;
+  const promoPart = Math.max(0, hero.promotionTier ?? 0) * 35;
+  const alloc = hero.allocatedStats ?? { str: 0, int: 0, ldr: 0, agi: 0 };
+  const book = hero.bookBonusStats ?? { str: 0, int: 0, ldr: 0, agi: 0 };
+  const allocSum = (alloc.str ?? 0) + (alloc.int ?? 0) + (alloc.ldr ?? 0) + (alloc.agi ?? 0);
+  const bookSum = (book.str ?? 0) + (book.int ?? 0) + (book.ldr ?? 0) + (book.agi ?? 0);
+  return lvlPart + promoPart + allocSum + bookSum + Math.floor((hero.bookExp ?? 0) / 10);
+}
+
+export function getHeroUnlockedBaseSkillSlotCount(
+  hero: Pick<HeroInstance, 'level' | 'promotionTier' | 'allocatedStats' | 'bookBonusStats' | 'bookExp'>
+): number {
+  const score = getHeroAbilityExpScore(hero);
+  let unlocked = INITIAL_OPEN_BASE_SKILL_SLOTS;
+  for (const th of BASE_SKILL_SLOT_EXP_THRESHOLDS) {
+    if (score >= th) unlocked += 1;
+  }
+  return Math.min(MAX_ACTIVE_BASE_SKILL_SLOTS, unlocked);
+}
+
+export function getHeroActiveBaseSkills(hero: HeroInstance): string[] {
+  return normalizeHeroBaseSkills(hero).slice(0, getHeroUnlockedBaseSkillSlotCount(hero));
+}
+
+export function getHeroNaturalStatCapForBase(baseStat: number): number {
+  if (baseStat >= 25) return NATURAL_ELITE_STAT_CAP; // 98 — ONLY top-tier elite starting stats (~top 10%) can break past 100
+  if (baseStat >= 23) return 94;
+  if (baseStat >= 21) return 90;
+  if (baseStat >= 18) return 85;
+  if (baseStat >= 15) return 79;
+  if (baseStat >= 12) return 73;
+  if (baseStat >= 9) return 67;
+  return Math.max(55, Math.min(64, baseStat * 4 + 36));
+}
+
+export function canHeroBreakthroughStat(heroId: string, statKey: keyof CoreStats): boolean {
+  const tpl = HERO_TEMPLATES[heroId];
+  if (!tpl) return false;
+  return getHeroNaturalStatCapForBase(tpl.baseStats[statKey] ?? 0) >= NATURAL_ELITE_STAT_CAP;
+}
+
+export function applyStatBreakthroughItem(
+  hero: HeroInstance,
+  statKey: keyof CoreStats
+): { ok: boolean; nextHero: HeroInstance; newCap: number; message: string } {
+  const tpl = HERO_TEMPLATES[hero.id];
+  if (!tpl) {
+    return { ok: false, nextHero: hero, newCap: 0, message: '장수 정보를 찾을 수 없습니다.' };
+  }
+  if (!canHeroBreakthroughStat(hero.id, statKey)) {
+    const natCap = getHeroNaturalStatCapForBase(tpl.baseStats[statKey] ?? 0);
+    return {
+      ok: false,
+      nextHero: hero,
+      newCap: natCap,
+      message: `${tpl.name}의 해당 능력치는 상한 ${natCap} 고정이므로 100 돌파 대상이 아닙니다.`,
+    };
+  }
+  const curBonus = Math.max(0, hero.statBreakthroughBonus?.[statKey] ?? 0);
+  if (NATURAL_ELITE_STAT_CAP + curBonus >= BREAKTHROUGH_STAT_CAP_MAX) {
+    return {
+      ok: false,
+      nextHero: hero,
+      newCap: BREAKTHROUGH_STAT_CAP_MAX,
+      message: `${tpl.name}의 해당 능력치는 이미 최종 돌파 상한(${BREAKTHROUGH_STAT_CAP_MAX})에 도달했습니다.`,
+    };
+  }
+  const nextBonus = Math.min(
+    BREAKTHROUGH_STAT_CAP_MAX - NATURAL_ELITE_STAT_CAP,
+    curBonus + BREAKTHROUGH_STEP_GAIN
+  );
+  const newCap = NATURAL_ELITE_STAT_CAP + nextBonus;
+  return {
+    ok: true,
+    nextHero: {
+      ...hero,
+      statBreakthroughBonus: {
+        ...(hero.statBreakthroughBonus ?? {}),
+        [statKey]: nextBonus,
+      },
+    },
+    newCap,
+    message: `${tpl.name}의 한계를 돌파해 상한이 ${newCap}(으)로 확장되었습니다!`,
+  };
+}
+
 export function getHeroAttributeCaps(
   heroId: string,
-  troopClass: TroopClassId,
-  promotionTier: HeroPromotionTier
+  _troopClass: TroopClassId,
+  promotionTier: HeroPromotionTier,
+  statBreakthroughBonus?: Partial<CoreStats>
 ): CoreStats {
-  const cls = TROOP_CLASSES[troopClass];
   const tpl = HERO_TEMPLATES[heroId];
-  const famCap = FAMILY_BASE_ATTRIBUTE_CAPS[cls?.family ?? 'GUARDIAN'];
-  const tierBoost = Math.max(0, promotionTier) * 8;
-  const classCapBonus = cls?.tier === 2 ? 4 : 0;
-  const heroMod = tpl?.statCapBonus ?? {};
+  const tierPenalty = Math.max(0, (4 - Math.min(4, Math.max(0, promotionTier))) * 4);
+  const computeOne = (k: keyof CoreStats): number => {
+    const base = tpl?.baseStats[k] ?? 12;
+    const naturalCap = getHeroNaturalStatCapForBase(base);
+    const btEligible = naturalCap >= NATURAL_ELITE_STAT_CAP;
+    const btBonus = btEligible ? Math.max(0, Math.min(BREAKTHROUGH_STAT_CAP_MAX - NATURAL_ELITE_STAT_CAP, statBreakthroughBonus?.[k] ?? 0)) : 0;
+    const progressedCap = Math.max(base, naturalCap - tierPenalty);
+    return Math.min(BREAKTHROUGH_STAT_CAP_MAX, progressedCap + (promotionTier >= 4 ? btBonus : 0));
+  };
 
   return {
-    str: Math.max(
-      tpl?.baseStats.str ?? 12,
-      Math.max(12, famCap.str + tierBoost + classCapBonus + (heroMod.str ?? 0))
-    ),
-    int: Math.max(
-      tpl?.baseStats.int ?? 12,
-      Math.max(12, famCap.int + tierBoost + classCapBonus + (heroMod.int ?? 0))
-    ),
-    ldr: Math.max(
-      tpl?.baseStats.ldr ?? 12,
-      Math.max(12, famCap.ldr + tierBoost + classCapBonus + (heroMod.ldr ?? 0))
-    ),
-    agi: Math.max(
-      tpl?.baseStats.agi ?? 12,
-      Math.max(12, famCap.agi + tierBoost + classCapBonus + (heroMod.agi ?? 0))
-    ),
+    str: computeOne('str'),
+    int: computeOne('int'),
+    ldr: computeOne('ldr'),
+    agi: computeOne('agi'),
   };
 }
 
@@ -2336,7 +2518,7 @@ export function getHeroBaseTrainedStats(
   const clsId = activeTroopClass ?? hero.troopClass ?? tpl.defaultClass;
   const promoTier = (hero.promotionTier ?? 0) as HeroPromotionTier;
   const promoMult = getPromotionStatMult(promoTier);
-  const caps = getHeroAttributeCaps(hero.id, clsId, promoTier);
+  const caps = getHeroAttributeCaps(hero.id, clsId, promoTier, hero.statBreakthroughBonus);
   const bookStats: CoreStats = hero.bookBonusStats ?? { str: 0, int: 0, ldr: 0, agi: 0 };
 
   const raw: CoreStats = {
@@ -4091,7 +4273,7 @@ export function getCastleGlobalBuffs(
   const techCrit = (tech.tech_mil_sp ?? 0) * 3;
   const techStartSp = (tech.tech_mil_sp ?? 0) * 10;
   const techSkillDmg = (tech.tech_tac_skill ?? 0) * 8;
-  const techLoot = (tech.tech_tac_spoils ?? 0) * 15;
+  const techLoot = (tech.tech_tac_spoils ?? 0) * 15 + (tech.tech_gov_item_drop ?? 0) * 8;
   const techHegemonCore = (tech.tech_tac_hegemon ?? 0) * 2;
   const techFarmMult = 1 + (tech.tech_gov_farming ?? 0) * 0.15;
   const techCommMult = 1 + (tech.tech_gov_commerce ?? 0) * 0.1;
@@ -4102,6 +4284,8 @@ export function getCastleGlobalBuffs(
   const techPosthorseLv = tech.tech_gov_posthorse ?? 0;
   const techImperialTaxLv = tech.tech_gov_imperial_tax ?? 0;
   const techIrrigationLv = tech.tech_gov_irrigation ?? 0;
+  const techItemEnhanceLv = tech.tech_gov_item_enhance ?? 0;
+  const techItemCraftLv = tech.tech_gov_item_craft ?? 0;
   const techMilPierceLv = tech.tech_mil_pierce ?? 0;
 
   return {
@@ -5179,16 +5363,6 @@ export function getYeonjuArrowCount(
 }
 
 /**
- * 연주원사궁 [원사] 아군 총 턴당 최대 지원 사격 횟수: 무력 대비 1~3회 (아군 턴 총 최대 3회)
- */
-export function getWonsaMaxAssistsPerTurn(str = 18): number {
-  const s = Math.max(0, Math.round(str));
-  if (s >= 65) return 3;
-  if (s >= 35) return 2;
-  return 1;
-}
-
-/**
  * 여포 병주랑기 조건부 완전 각성 판정 (여포 전승 배속 + 2차 정예 병종 + 언월진)
  */
 export function isLubuBingzhouFullConditionActive(
@@ -5287,7 +5461,6 @@ export function getBingzhouCritSplashProfile(
     | 'formationId'
     | 'equippedSkillIds'
     | 'signatureSkillId'
-    | 'awakenedSkillId'
     | 'legendAwakened'
     | 'equippedTroopTemplateId'
     | 'equippedTemplateIds'
@@ -5432,7 +5605,6 @@ export function getBaekmaCounterBlockChance(
     | 'specialRegimentLevel'
     | 'equippedSkillIds'
     | 'signatureSkillId'
-    | 'awakenedSkillId'
     | 'legendAwakened'
     | 'equippedTroopTemplateId'
     | 'equippedTemplateIds'
@@ -8751,6 +8923,7 @@ export function calculateHeroCoreAndDerived(
       passiveBonuses.int +
       transBonuses.coreAll +
       getShopAmt('INT') +
+      gongsunBonuses.lyujunIntBonus +
       (unifiedCol?.coreInt ?? 0),
     ldr:
       trainedWithOrbs.ldr +
@@ -8817,6 +8990,7 @@ export function calculateHeroCoreAndDerived(
   let bonusAtk =
     gongsunBonuses.archerAtkBonus +
     gongsunBonuses.suyeonhwaAtkBonus +
+    gongsunBonuses.lyujunAtkBonus +
     (cls.family === 'ARCHER' ? rankOnlyBonuses.bowAtkBonus : rankOnlyBonuses.meleeAtkBonus) +
     (docBonus ? (cls.family === 'ARCHER' ? docBonus.bowAtkBonus : docBonus.atkBonus) : 0) +
     (mtStats?.atk ?? 0) +
@@ -8824,6 +8998,7 @@ export function calculateHeroCoreAndDerived(
     getShopAmt('ATK');
   let bonusMag =
     gongsunBonuses.strategistMagBonus +
+    gongsunBonuses.lyujunMagBonus +
     (mtStats?.mag ?? 0) +
     trainingAttrBonus.fameLevelBonus * 2 +
     getShopAmt('MAG');
@@ -8910,6 +9085,7 @@ export function calculateHeroCoreAndDerived(
     (tbBuff?.evadeBonus ?? 0) +
     (supBuff?.evadeBonus ?? 0) +
     gongsunBonuses.suyeonhwaEvadeBonus +
+    gongsunBonuses.lyujunEvadeBonus +
     equipSetEval.bonuses.evadeBonus +
     (flagAffixSummary?.statBonuses.evadeBonus ?? 0) +
     (sealAffixSummary?.statBonuses.evadeBonus ?? 0);
@@ -9249,6 +9425,7 @@ export function calculateHeroCoreAndDerived(
         gongsunBonuses.zhangliangDmgRedBonus +
         gongsunBonuses.guojiaDmgRedBonus +
         gongsunBonuses.suyeonhwaDmgRedBonus +
+        gongsunBonuses.lyujunDmgRedBonus +
         (unionBonuses?.dmgReductionPct ?? 0) +
         (fBonus?.dmgRedBonus ?? 0) +
         (tbBuff?.dmgRedBonus ?? 0) +
@@ -9278,6 +9455,7 @@ export function calculateHeroCoreAndDerived(
       techMilPierceLv * 6 +
       equipSetEval.bonuses.critDmgPct +
       mythicCritDmgPct +
+      gongsunBonuses.lyujunCritDmgBonus +
       (options?.petBonuses?.critDmgPct ?? 0) +
       (unifiedCol?.critDmgPct ?? 0)
   );
@@ -9497,13 +9675,13 @@ export function getEnemyRoleCalibration(
     6: { hp: 3.8, off: 2.56, def: 2.4 },
     7: { hp: 5.15, off: 3.18, def: 2.9 },
     8: { hp: 7.4, off: 4.15, def: 3.72 },
-    9: { hp: 11.6, off: 6.1, def: 5.05 },
-    10: { hp: 17.5, off: 8.75, def: 6.8 },
-    11: { hp: 21.5, off: 10.1, def: 7.65 },
-    12: { hp: 26.0, off: 11.6, def: 8.55 },
-    13: { hp: 31.2, off: 13.3, def: 9.55 },
-    14: { hp: 37.2, off: 15.2, def: 10.65 },
-    15: { hp: 44.0, off: 17.3, def: 11.85 },
+    9: { hp: 8.9, off: 4.8, def: 4.05 },
+    10: { hp: 9.5, off: 5.0, def: 4.2 },
+    11: { hp: 11.4, off: 5.8, def: 4.75 },
+    12: { hp: 13.8, off: 6.75, def: 5.4 },
+    13: { hp: 16.6, off: 7.85, def: 6.1 },
+    14: { hp: 19.9, off: 9.1, def: 6.9 },
+    15: { hp: 23.8, off: 10.5, def: 7.8 },
   };
   const dScale = diffTable[d] ?? diffTable[15];
 
@@ -9888,21 +10066,6 @@ export function getAdjacentBondedAllies(
   return results;
 }
 
-export function getSupportingArchers(
-  attacker: BattleUnit,
-  target: BattleUnit,
-  allUnits: BattleUnit[],
-  tiles: TerrainType[][]
-): BattleUnit[] {
-  return allUnits.filter((unit) => {
-    if (unit.team !== attacker.team || unit.uid === attacker.uid || unit.hp <= 0) return false;
-    if (unit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return false;
-    if (TROOP_CLASSES[unit.troopClass].family !== 'ARCHER') return false;
-    const effRange = getEffectiveAttackRange(unit, tiles[unit.y][unit.x]);
-    return manhattanDist(unit.x, unit.y, target.x, target.y) <= effRange;
-  });
-}
-
 export function getCoveringSpearman(defender: BattleUnit, allUnits: BattleUnit[]): BattleUnit | null {
   const candidates = allUnits.filter((u) => {
     if (u.team !== defender.team || u.uid === defender.uid || u.hp <= 0) return false;
@@ -10179,8 +10342,6 @@ export function previewAttackDamage(params: {
     basePower = Math.round(attacker.stats.atk * 1.1 + attacker.stats.def * 0.95);
   } else if (skill?.id === 'sig_haozhao_chencang_wall') {
     basePower = Math.round(attacker.stats.atk * 0.9 + attacker.stats.def * 1.0);
-  } else if (skill?.id === 'awk_haozhao_iron_bastion') {
-    basePower = Math.round(attacker.stats.atk * 1.0 + attacker.stats.def * 1.1);
   }
   const gongsunRank = attacker.team === 'ALLY' && attacker.heroId === 'gongsunzan' ? getGongsunMasterRank(attacker) : 0;
   const guojiaRank = attacker.team === 'ALLY' && attacker.heroId === 'guojia' ? getGongsunMasterRank(attacker) : 0;
@@ -10377,7 +10538,6 @@ export function previewAttackDamage(params: {
         skill.id === 'reg_nansa' ||
         skill.id === 'tac_rain_arrows' ||
         skill.id === 'sig_white_horse_raid' ||
-        skill.id === 'awk_white_horse_storm' ||
         atkCls.family === 'ARCHER')
     ) {
       atkBonusMult += 0.35;
@@ -10406,8 +10566,7 @@ export function previewAttackDamage(params: {
   const isRoarSkill =
     skill?.id === 'reg_jangpan_hohyo' ||
     skill?.id === 'reg_pocheon_gwanggak' ||
-    skill?.id === 'sig_roar_bridge' ||
-    skill?.id === 'awk_mountain_shatter';
+    skill?.id === 'sig_roar_bridge';
   if (isRoarSkill && attacker.specialRegimentId === 'yeonin_hohyo' && attacker.specialRegimentHeirloomActive) {
     atkBonusMult += (attacker.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.4 : 0.25;
   }
@@ -11347,7 +11506,6 @@ export function getHyeonmuRearGuardForUnit<
     | 'equippedNurtureSkillIds'
     | 'equippedTrainingSkillIds'
     | 'signatureSkillId'
-    | 'awakenedSkillId'
     | 'legendAwakened'
     | 'heroId'
     | 'equippedTroopTemplateId'
@@ -11606,7 +11764,6 @@ export function unitHasSkill(
     | 'equippedNurtureSkillIds'
     | 'equippedTrainingSkillIds'
     | 'signatureSkillId'
-    | 'awakenedSkillId'
     | 'legendAwakened'
     | 'equippedTroopTemplateId'
     | 'equippedWeaponTemplateId'
@@ -11954,34 +12111,11 @@ export interface AdjacentBondAllyInfo {
   loyalGuardianApplied: boolean;
 }
 
-export interface SupportArcherPreview {
-  uid: string;
-  name: string;
-  willFire: boolean;
-  estDmg: number;
-  troopName: string;
-}
-
-export interface AssistAllyPreview {
-  uid: string;
-  name: string;
-  kind: 'ASSIST';
-  label: string;
-  remainingUses?: number;
-  inRangeOfTarget: boolean;
-  estDmg: number;
-  guaranteedCrit: boolean;
-}
-
-export interface BattleCoopForecast {
+export interface BattleTacticalContext {
   unitUid: string;
   adjacentBondAllies: AdjacentBondAllyInfo[];
   totalAdjacentBondAtkPct: number;
   coveringSpearman: { uid: string; name: string; absorbPct: number } | null;
-  supportingArchers: SupportArcherPreview[];
-  assistAllies: AssistAllyPreview[];
-  linkWingman?: PhysicalLinkWingmanCandidate | null;
-  estimatedCoopBonusDmg: number;
   enemyCounter: {
     willCounter: boolean;
     reason: string;
@@ -11990,22 +12124,19 @@ export interface BattleCoopForecast {
   } | null;
 }
 
-export function getBattleCoopForecast(params: {
+export function getBattleTacticalContext(params: {
   unit: BattleUnit;
   defender?: BattleUnit | null;
   allUnits: BattleUnit[];
   tiles: TerrainType[][];
   bonds: Record<string, BondState>;
   weather: WeatherType;
-  skill?: SkillDef;
   formationId?: FormationId;
   enemyFormationId?: FormationId;
   formationLevel?: number;
   formationLevels?: Record<FormationId, number>;
-  usedAssistUids?: Set<string> | string[];
-  wonsaUsedThisTurn?: number;
   primaryEstimatedDamage?: number;
-}): BattleCoopForecast {
+}): BattleTacticalContext {
   const {
     unit,
     defender = null,
@@ -12013,15 +12144,12 @@ export function getBattleCoopForecast(params: {
     tiles,
     bonds,
     weather,
-    skill,
     formationId,
     enemyFormationId,
     formationLevel,
     formationLevels,
-    wonsaUsedThisTurn = 0,
     primaryEstimatedDamage,
   } = params;
-  const linkAllowedForAction = !skill || skill.type === 'PHYSICAL';
 
   // 1. Adjacent bond passives
   const adjacentBondAllies: AdjacentBondAllyInfo[] = [];
@@ -12142,127 +12270,13 @@ export function getBattleCoopForecast(params: {
       }).estimatedDamage;
   }
 
-  // 4. Supporting Archers & Physical Link Candidates (strictly blocked for STRATAGEM / HEAL / SUPPORT)
-  const linkPlan =
-    defender && defender.hp > 0
-      ? resolvePhysicalLinkAttackCandidates({
-          attacker: unit,
-          defender,
-          allUnits,
-          tiles,
-          bonds,
-          triggerKind: skill ? skill.type : 'BASIC',
-          wonsaTurnUses: wonsaUsedThisTurn,
-        })
-      : null;
-
-  let supportingArchers: SupportArcherPreview[] = [];
-  if (!linkAllowedForAction) {
-    supportingArchers = [];
-  } else if (defender && defender.hp > 0) {
-    const rawArchers = getSupportingArchers(unit, defender, allUnits, tiles);
-    const maxFires = linkPlan?.maxArchers ?? 1;
-    supportingArchers = rawArchers.map((arch, idx) => {
-      const ratio =
-        arch.specialRegimentId === 'gongyaoji_guard' && arch.specialRegimentHeirloomActive
-          ? (arch.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
-            ? 0.6
-            : 0.5
-          : arch.troopClass === 'crossbowman'
-          ? 0.38
-          : 0.32;
-      const estDmg = Math.max(10, Math.round(arch.stats.atk * ratio));
-      return {
-        uid: arch.uid,
-        name: arch.name,
-        willFire: idx < maxFires && directTotalEstDmg < defender.hp,
-        estDmg,
-        troopName: TROOP_CLASSES[arch.troopClass]?.name ?? '궁병',
-      };
-    });
-  } else {
-    supportingArchers = allUnits
-      .filter(
-        (u) =>
-          u.team === unit.team &&
-          u.uid !== unit.uid &&
-          u.hp > 0 &&
-          !u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION') &&
-          TROOP_CLASSES[u.troopClass]?.family === 'ARCHER'
-      )
-      .map((arch) => {
-        const ratio =
-          arch.specialRegimentId === 'gongyaoji_guard' && arch.specialRegimentHeirloomActive
-            ? (arch.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL
-              ? 0.6
-              : 0.5
-            : arch.troopClass === 'crossbowman'
-            ? 0.38
-            : 0.32;
-        return {
-          uid: arch.uid,
-          name: arch.name,
-          willFire: false,
-          estDmg: Math.max(10, Math.round(arch.stats.atk * ratio)),
-          troopName: TROOP_CLASSES[arch.troopClass]?.name ?? '궁병',
-        };
-      });
-  }
-
-  const assistAllies: AssistAllyPreview[] = [];
-  if (linkAllowedForAction) {
-    for (const ally of allUnits) {
-      if (ally.team !== unit.team || ally.uid === unit.uid || ally.hp <= 0) continue;
-      if (ally.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
-      const hasWonsaBow = unitHasWeapon(ally, 'wpn_yeonju_wonsa_bow');
-      const hasSeondeungWonsa =
-        unitHasWeapon(ally, 'wpn_seondeung_sinno') &&
-        (unitHasSkill(ally, 'wpn_yeonju') || ally.equippedSkillIds.includes('wpn_yeonju'));
-      if (!hasWonsaBow && !hasSeondeungWonsa) continue;
-      const maxWonsa = getWonsaMaxAssistsPerTurn(ally.str ?? 18);
-      const remainingUses = Math.max(0, maxWonsa - wonsaUsedThisTurn);
-      const effRange = Math.max(3, getEffectiveAttackRange(ally, tiles[ally.y]?.[ally.x] ?? 'PLAIN'));
-      const inRangeOfTarget = defender
-        ? manhattanDist(ally.x, ally.y, defender.x, defender.y) <= effRange
-        : true;
-      assistAllies.push({
-        uid: ally.uid,
-        name: ally.name,
-        kind: 'ASSIST',
-        label: hasSeondeungWonsa ? `신궁 원사 (${remainingUses}/${maxWonsa}회)` : `원사 (${remainingUses}/${maxWonsa}회)`,
-        remainingUses,
-        inRangeOfTarget,
-        estDmg: Math.max(12, Math.round(ally.stats.atk * (hasSeondeungWonsa ? 0.56 : 0.48))),
-        guaranteedCrit: false,
-      });
-    }
-  }
-
-  const linkWingman =
-    linkAllowedForAction && defender && directTotalEstDmg < defender.hp
-      ? linkPlan?.wingman ?? null
-      : null;
-
-  // 6. Total guaranteed/expected coop bonus damage & enemy counter prediction
-  let estimatedCoopBonusDmg = 0;
-  for (const a of supportingArchers) {
-    if (a.willFire) estimatedCoopBonusDmg += a.estDmg;
-  }
-  for (const a of assistAllies) {
-    if (a.inRangeOfTarget && (a.remainingUses ?? 0) > 0) estimatedCoopBonusDmg += a.estDmg;
-  }
-  if (linkWingman) {
-    estimatedCoopBonusDmg += Math.max(10, Math.round(linkWingman.ally.stats.atk * linkWingman.dmgRatio));
-  }
-
-  let enemyCounter: BattleCoopForecast['enemyCounter'] = null;
+  // 4. Enemy counterattack forecast (with melee spear/regiment cover absorption)
+  let enemyCounter: BattleTacticalContext['enemyCounter'] = null;
   if (defender && unit.team === 'ALLY') {
     const defEffRange = getEffectiveAttackRange(defender, tiles[defender.y]?.[defender.x] ?? 'PLAIN');
     const inDefRange = manhattanDist(unit.x, unit.y, defender.x, defender.y) <= defEffRange;
     if (directTotalEstDmg >= defender.hp) {
       enemyCounter = { willCounter: false, reason: '일격 격파(반격 없음)', estDmg: 0 };
-    } else if (directTotalEstDmg + estimatedCoopBonusDmg >= defender.hp) {
-      enemyCounter = { willCounter: false, reason: '협동 일제격파(반격 없음)', estDmg: 0 };
     } else if (unit.traits.includes('phantom_step')) {
       enemyCounter = { willCounter: false, reason: '허보 특성(반격 불가)', estDmg: 0 };
     } else if (defender.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) {
@@ -12323,10 +12337,6 @@ export function getBattleCoopForecast(params: {
     adjacentBondAllies,
     totalAdjacentBondAtkPct,
     coveringSpearman,
-    supportingArchers,
-    assistAllies,
-    linkWingman,
-    estimatedCoopBonusDmg,
     enemyCounter,
   };
 }
@@ -14461,7 +14471,7 @@ export interface YellowTurbanWoundedReturnPulseResult {
 
 /**
  * 황건적의 난 버프:
- * 장량(명장) 또는 황건 태평군 특수 병종 보유 유닛이 입은 자신의 부상 병력(maxHp - hp) 일부를
+ * 장량(명장) 또는 장량 태평 명장군 특수 병종 보유 유닛이 입은 자신의 부상 병력(maxHp - hp) 일부를
  * 주변 2칸 내 아군(자신 제외)에게 병력 치유 및 보호막·공격/방어 상승·SP 회복 버프로 환원합니다.
  */
 export function computeYellowTurbanWoundedReturnPulse(
@@ -15261,145 +15271,6 @@ export function getSkillEffectDetails(skill: SkillDef): {
     sharedTemplateId,
     statuses,
     extraNotes,
-  };
-}
-
-export type LinkAttackTriggerKind = 'BASIC' | 'PHYSICAL' | 'STRATAGEM' | 'HEAL' | 'SUPPORT';
-
-export interface PhysicalLinkWingmanCandidate {
-  ally: BattleUnit;
-  dmgRatio: number;
-  reason: string;
-}
-
-export interface PhysicalLinkAttackPlan {
-  allowed: boolean;
-  archers: BattleUnit[];
-  maxArchers: number;
-  wonsaAssist: BattleUnit | null;
-  wingman: PhysicalLinkWingmanCandidate | null;
-  participatingUids: string[];
-}
-
-export function resolvePhysicalLinkAttackCandidates(params: {
-  attacker: BattleUnit;
-  defender: BattleUnit;
-  allUnits: BattleUnit[];
-  tiles: TerrainType[][];
-  bonds: Record<string, BondState>;
-  triggerKind: LinkAttackTriggerKind;
-  wonsaTurnUses?: number;
-  isAlreadyLinkAttack?: boolean;
-}): PhysicalLinkAttackPlan {
-  const {
-    attacker,
-    defender,
-    allUnits,
-    tiles,
-    bonds,
-    triggerKind,
-    wonsaTurnUses = 0,
-    isAlreadyLinkAttack = false,
-  } = params;
-
-  // 책략(STRATAGEM), 회복(HEAL), 지원(SUPPORT) 및 연계의 연쇄 발동 전면 금지
-  if (
-    isAlreadyLinkAttack ||
-    (triggerKind !== 'BASIC' && triggerKind !== 'PHYSICAL') ||
-    attacker.hp <= 0 ||
-    defender.hp <= 0 ||
-    attacker.team === defender.team
-  ) {
-    return {
-      allowed: false,
-      archers: [],
-      maxArchers: 0,
-      wonsaAssist: null,
-      wingman: null,
-      participatingUids: [],
-    };
-  }
-
-  const participated = new Set<string>();
-
-  const hasGongyaojiSupport = allUnits.some(
-    (u) =>
-      u.team === attacker.team &&
-      u.hp > 0 &&
-      u.specialRegimentId === 'gongyaoji_guard' &&
-      Boolean(u.specialRegimentHeirloomActive)
-  );
-  const maxArchers = hasGongyaojiSupport ? 2 : 1;
-  const rawArchers = getSupportingArchers(attacker, defender, allUnits, tiles);
-  const archers = rawArchers.slice(0, maxArchers);
-  for (const a of archers) {
-    participated.add(a.uid);
-  }
-
-  let wonsaAssist: BattleUnit | null = null;
-  if (attacker.team === 'ALLY') {
-    const bowHelpers = allUnits.filter((u) => {
-      if (u.team !== attacker.team || u.uid === attacker.uid || u.hp <= 0) return false;
-      if (participated.has(u.uid)) return false;
-      if (u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) return false;
-      const hasWonsaBow = unitHasWeapon(u, 'wpn_yeonju_wonsa_bow');
-      const hasSeondeungWonsa =
-        unitHasWeapon(u, 'wpn_seondeung_sinno') &&
-        (unitHasSkill(u, 'wpn_yeonju') || u.equippedSkillIds.includes('wpn_yeonju'));
-      if (!hasWonsaBow && !hasSeondeungWonsa) return false;
-      const effRange = Math.max(3, getEffectiveAttackRange(u, tiles[u.y]?.[u.x] ?? 'PLAIN'));
-      if (manhattanDist(u.x, u.y, defender.x, defender.y) > effRange) return false;
-      const maxUses = getWonsaMaxAssistsPerTurn(u.str ?? 18);
-      return wonsaTurnUses < maxUses;
-    });
-    if (bowHelpers.length > 0) {
-      wonsaAssist = bowHelpers[0];
-      participated.add(wonsaAssist.uid);
-    }
-  }
-
-  // 조건부 물리 연계 참전 (생존, 행동 가능, 사거리 내 위치, 인연 또는 협공 대형, 중복 참여 방지, 1회 제한)
-  let wingman: PhysicalLinkWingmanCandidate | null = null;
-  if (attacker.team === 'ALLY') {
-    const candidates: Array<{ ally: BattleUnit; score: number; dmgRatio: number; reason: string }> = [];
-    for (const u of allUnits) {
-      if (u.team !== attacker.team || u.uid === attacker.uid || u.hp <= 0) continue;
-      if (participated.has(u.uid)) continue;
-      if (u.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION')) continue;
-      const effRange = getEffectiveAttackRange(u, tiles[u.y]?.[u.x] ?? 'PLAIN');
-      const distToTarget = manhattanDist(u.x, u.y, defender.x, defender.y);
-      if (distToTarget > effRange) continue;
-
-      const bondLevel = bonds[makePairKey(attacker.heroId, u.heroId)]?.level ?? 0;
-      const nearAttacker = manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 1;
-      const flankingTarget = distToTarget <= 1 && effRange <= 1;
-      if (bondLevel < 1 && !nearAttacker && !flankingTarget) continue;
-
-      const dmgRatio = bondLevel >= 2 ? 0.42 : bondLevel >= 1 ? 0.36 : 0.3;
-      const reason =
-        bondLevel >= 1
-          ? `인연 Lv.${bondLevel} 연계`
-          : flankingTarget
-          ? '근접 협공 연계'
-          : '전열 연계';
-      const score = bondLevel * 1000 + u.stats.atk;
-      candidates.push({ ally: u, score, dmgRatio, reason });
-    }
-    if (candidates.length > 0) {
-      candidates.sort((a, b) => b.score - a.score);
-      const best = candidates[0];
-      wingman = { ally: best.ally, dmgRatio: best.dmgRatio, reason: best.reason };
-      participated.add(best.ally.uid);
-    }
-  }
-
-  return {
-    allowed: true,
-    archers,
-    maxArchers,
-    wonsaAssist,
-    wingman,
-    participatingUids: Array.from(participated),
   };
 }
 
@@ -16445,6 +16316,8 @@ export function resolveHeroEffectiveFormation(
   return 'PURSUIT';
 }
 
+const CITADEL_SPECIAL_FORMATION_SET = new Set<FormationId>(CITADEL_SPECIAL_FORMATIONS);
+
 export function assignHeroExtraFormation(
   hero: HeroInstance,
   targetFormationId: FormationId,
@@ -16457,11 +16330,10 @@ export function assignHeroExtraFormation(
       nextHero: { ...hero, formationId: 'PURSUIT' },
     };
   }
-  const CITADEL_SPECIAL_SET = new Set<FormationId>(CITADEL_SPECIAL_FORMATIONS);
   if (!unlockedFormations.includes(targetFormationId)) {
     return {
       ok: false,
-      message: CITADEL_SPECIAL_SET.has(targetFormationId)
+      message: CITADEL_SPECIAL_FORMATION_SET.has(targetFormationId)
         ? `${FORMATIONS[targetFormationId]?.name ?? targetFormationId} 진형은 [치소 > 특수 진형 전당]에서 조건 달성 후 먼저 해금해야 합니다.`
         : `${FORMATIONS[targetFormationId]?.name ?? targetFormationId} 진형은 군수상점 진형 뽑기 또는 연무장 제작으로 먼저 해금해야 합니다.`,
       nextHero: hero,
@@ -16486,7 +16358,6 @@ export function assignHeroExtraFormation(
 // 2. 군수상점 진형 뽑기 · 진형 조각 제작 · 치소 특수 진형 해금 · 극살류 무기 변환
 // =====================================================================
 
-const CITADEL_SPECIAL_FORMATION_SET = new Set<FormationId>(CITADEL_SPECIAL_FORMATIONS);
 const ARCANE_FORMATION_SET = new Set<FormationId>(['BAISHUI']);
 
 export function rollFormationGacha(params: {

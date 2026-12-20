@@ -52,8 +52,8 @@ function makeTestHero(id: string, overrides: Partial<HeroInstance> = {}): HeroIn
   };
 }
 
-test('Master categorization strictly gates 명장 exclusively to the 4 configured Master heroes', () => {
-  const eligibleIds = ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa'];
+test('Master categorization strictly gates 명장 exclusively to the 5 configured Master heroes', () => {
+  const eligibleIds = ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa', 'lyujun'];
   for (const id of Object.keys(HERO_TEMPLATES)) {
     const cat = getHeroMasterCategory(id);
     if (eligibleIds.includes(id)) {
