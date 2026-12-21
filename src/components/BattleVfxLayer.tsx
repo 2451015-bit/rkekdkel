@@ -664,7 +664,7 @@ export const BoardTrajectoryOverlay: React.FC<{
           const count = isSnipe ? 3 : 5;
           const arcLift = isSnipe ? 10 : Math.min(48, Math.max(16, len * 0.16));
           return (
-            <g key={t.id} className="anim-traj-fade" style={{ filter: `drop-shadow(0 0 6px ${t.color})` }}>
+            <g key={t.id} className="anim-traj-fade">
               {Array.from({ length: count }, (_, idx) => {
                 const offset = (idx - (count - 1) / 2) * (isSnipe ? 11 : 9);
                 const cx = mx + nx * offset;
@@ -683,7 +683,8 @@ export const BoardTrajectoryOverlay: React.FC<{
                   />
                 );
               })}
-              <circle cx={x2} cy={y2} r={t.isCrit ? 18 : 11} fill={t.color} opacity="0.45" />
+              <circle cx={x2} cy={y2} r={t.isCrit ? 22 : 13} fill={t.color} opacity="0.52" />
+              <circle cx={x2} cy={y2} r="10" fill="none" stroke={t.isCrit ? "#FEF08A" : "#FFFFFF"} strokeWidth="3.5" className="anim-traj-impact" />
             </g>
           );
         }
@@ -691,7 +692,7 @@ export const BoardTrajectoryOverlay: React.FC<{
         if (t.kind === 'CAVALRY_WAKE') {
           const offsets = [-12, 0, 12];
           return (
-            <g key={t.id} className="anim-traj-fade" style={{ filter: `drop-shadow(0 0 8px ${t.color})` }}>
+            <g key={t.id} className="anim-traj-fade">
               {offsets.map((off, idx) => (
                 <line
                   key={idx}
@@ -706,14 +707,15 @@ export const BoardTrajectoryOverlay: React.FC<{
                   style={{ animationDelay: `${idx * 25}ms` }}
                 />
               ))}
-              <circle cx={mx} cy={my} r="14" fill="#D6D3D1" opacity="0.28" />
+              <circle cx={mx} cy={my} r="16" fill="#D6D3D1" opacity="0.32" />
+              <circle cx={x2} cy={y2} r="12" fill="none" stroke={t.isCrit ? "#FEF08A" : t.color} strokeWidth="4" className="anim-traj-impact" />
             </g>
           );
         }
 
         if (t.kind === 'SPEAR_LUNGE') {
           return (
-            <g key={t.id} className="anim-traj-fade" style={{ filter: `drop-shadow(0 0 7px ${t.color})` }}>
+            <g key={t.id} className="anim-traj-fade">
               <line
                 x1={x1}
                 y1={y1}
@@ -735,6 +737,8 @@ export const BoardTrajectoryOverlay: React.FC<{
                 strokeLinecap="round"
                 className="anim-traj-streak"
               />
+              <circle cx={x2} cy={y2} r="11" fill="none" stroke={t.isCrit ? "#FEF08A" : "#FFFFFF"} strokeWidth="3.5" className="anim-traj-impact" />
+              <circle cx={x2} cy={y2} r={t.isCrit ? 15 : 9} fill={t.color} opacity="0.65" />
             </g>
           );
         }
@@ -743,7 +747,7 @@ export const BoardTrajectoryOverlay: React.FC<{
           const arcCtrlX = mx + nx * 28;
           const arcCtrlY = my + ny * 28;
           return (
-            <g key={t.id} className="anim-traj-fade" style={{ filter: `drop-shadow(0 0 10px ${t.color})` }}>
+            <g key={t.id} className="anim-traj-fade">
               <path
                 d={`M ${x1} ${y1} Q ${arcCtrlX} ${arcCtrlY} ${x2} ${y2}`}
                 fill="none"
@@ -760,6 +764,7 @@ export const BoardTrajectoryOverlay: React.FC<{
                 strokeLinecap="round"
                 className="anim-traj-streak"
               />
+              <circle cx={x2} cy={y2} r="12" fill="none" stroke={t.isCrit ? "#FACC15" : "#FFFBEB"} strokeWidth="4" className="anim-traj-impact" />
             </g>
           );
         }
@@ -770,7 +775,7 @@ export const BoardTrajectoryOverlay: React.FC<{
         const wave2X = x1 + dx * 0.7 - nx * 18;
         const wave2Y = y1 + dy * 0.7 - ny * 18;
         return (
-          <g key={t.id} className="anim-traj-fade" style={{ filter: `drop-shadow(0 0 9px ${t.color})` }}>
+          <g key={t.id} className="anim-traj-fade">
             <defs>
               <linearGradient id={`trj_${uid}`} x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stopColor={t.color} />
@@ -794,6 +799,8 @@ export const BoardTrajectoryOverlay: React.FC<{
               opacity="0.9"
               className="anim-traj-streak"
             />
+            <circle cx={x2} cy={y2} r="14" fill="none" stroke={t.color} strokeWidth="4" className="anim-traj-impact" />
+            <circle cx={x2} cy={y2} r="10" fill="#FFFFFF" opacity="0.6" />
           </g>
         );
       })}

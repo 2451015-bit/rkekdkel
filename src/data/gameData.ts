@@ -14817,7 +14817,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     });
 
     const frontCoords: { x: number; y: number }[] = [];
-    for (const x of [cols - 4, cols - 3, cols - 5]) {
+    for (const x of [cols - 2, cols - 1, cols - 3]) {
       if (x < 3) continue;
       for (const y of yOrder) {
         frontCoords.push({ x, y });
@@ -14825,7 +14825,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     }
 
     const backCoords: { x: number; y: number }[] = [];
-    for (const x of [cols - 1, cols - 2, cols - 3]) {
+    for (const x of [cols - 1, cols - 2]) {
       if (x < 4) continue;
       for (const y of yOrder) {
         backCoords.push({ x, y });
@@ -14833,7 +14833,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     }
 
     const flankCoords: { x: number; y: number }[] = [];
-    for (const x of [cols - 5, cols - 4, cols - 6]) {
+    for (const x of [cols - 2, cols - 1, cols - 3]) {
       if (x < 3) continue;
       for (const y of edgeYOrder) {
         flankCoords.push({ x, y });
@@ -14848,7 +14848,7 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
     const targetLv = Math.max(1, cappedAvgLv + cfg.lvOffset);
     const region = REGIONS[(seed + idx) % REGIONS.length];
 
-    const gridCols = cfg.diff >= 5 ? 16 : cfg.diff === 4 ? 14 : cfg.diff === 3 ? 12 : 10;
+    const gridCols = cfg.diff >= 5 ? 20 : cfg.diff === 4 ? 18 : cfg.diff === 3 ? 16 : 14;
     const gridRows = cfg.diff >= 5 ? 9 : cfg.diff === 4 ? 8 : cfg.diff === 3 ? 7 : 6;
 
     // Pick strategic doctrine suited to stage terrain/type and seed
@@ -14956,8 +14956,8 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
 
     const pushSlot = (role: 'FRONT' | 'FLANK' | 'BACK', isBossSlot: boolean) => {
       const pool = role === 'FRONT' ? frontCoords : role === 'FLANK' ? flankCoords : backCoords;
-      const minX = role === 'BACK' ? Math.max(4, gridCols - 3) : 3;
-      const maxX = role === 'FRONT' ? gridCols - 2 : gridCols - 1;
+      const minX = role === 'BACK' ? Math.max(4, gridCols - 2) : Math.max(4, gridCols - 4);
+      const maxX = gridCols - 1;
       const coord = pickFreeCoord(pool, minX, maxX);
       if (coord) slotPlan.push({ role, coord, isBossSlot });
     };

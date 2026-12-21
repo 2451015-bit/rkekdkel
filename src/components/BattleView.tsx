@@ -576,11 +576,13 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
           <path d="M0 10 Q24 6 52 11 T80 8 L80 0 L0 0 Z" fill="#576A4E" opacity="0.32" />
           <ellipse cx="14" cy="49" rx="5" ry="2.2" fill="#475569" opacity="0.55" />
           <ellipse cx="66" cy="21" rx="4.5" ry="1.8" fill="#475569" opacity="0.5" />
-          {/* Layered Shimmering Currents */}
-          <path d="M0 17 Q20 11, 40 17 T80 17" fill="none" stroke="#BAE6FD" strokeWidth="1.05" opacity="0.55" />
-          <path d="M0 29 Q20 23, 40 29 T80 29" fill="none" stroke="#7DD3FC" strokeWidth="1.55" />
-          <path d="M2 42 Q24 36, 46 42 T80 42" fill="none" stroke="#93C5FD" strokeWidth="1.2" opacity="0.85" />
-          <path d="M10 53 Q32 49, 55 53 T78 52" fill="none" stroke="#38BDF8" strokeWidth="0.95" opacity="0.7" />
+          {/* Layered Animated Shimmering Currents */}
+          <g className="opacity-95">
+            <path d="M-4 17 Q20 11, 40 17 T84 17" fill="none" stroke="#BAE6FD" strokeWidth="1.15" opacity="0.65" />
+            <path d="M-4 29 Q20 23, 40 29 T84 29" fill="none" stroke="#7DD3FC" strokeWidth="1.65" />
+            <path d="M-2 42 Q24 36, 46 42 T84 42" fill="none" stroke="#93C5FD" strokeWidth="1.25" opacity="0.88" />
+            <path d="M6 53 Q32 49, 55 53 T82 52" fill="none" stroke="#38BDF8" strokeWidth="1.0" opacity="0.75" />
+          </g>
         </svg>
       </div>
     );
@@ -616,11 +618,15 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
           <line x1="16" y1="45" x2="64" y2="45" stroke="#9B774B" strokeWidth="0.8" opacity="0.7" />
           {/* Iron-bound Gatehouse */}
           <path d="M33 58 V45 A7 7 0 0 1 47 45 V58 Z" fill="#17100A" stroke="#BA8D50" strokeWidth="0.95" />
-          {/* Glowing Braziers */}
-          <circle cx="27" cy="43" r="2.6" fill="#F59E0B" opacity="0.78" />
-          <circle cx="27" cy="43" r="1.3" fill="#FEF08A" />
-          <circle cx="53" cy="43" r="2.6" fill="#F59E0B" opacity="0.78" />
-          <circle cx="53" cy="43" r="1.3" fill="#FEF08A" />
+          {/* Flickering Watchtower Braziers */}
+          <g className="opacity-95" style={{ transformOrigin: "27px 43px" }}>
+            <circle cx="27" cy="43" r="3.4" fill="#F59E0B" opacity="0.62" />
+            <circle cx="27" cy="43" r="1.5" fill="#FEF08A" />
+          </g>
+          <g className="opacity-95" style={{ transformOrigin: "53px 43px", animationDelay: "480ms" }}>
+            <circle cx="53" cy="43" r="3.4" fill="#F59E0B" opacity="0.62" />
+            <circle cx="53" cy="43" r="1.5" fill="#FEF08A" />
+          </g>
         </svg>
       </div>
     );
@@ -639,10 +645,12 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
         preserveAspectRatio="none"
         className="w-full h-full opacity-75"
       >
-        <path d="M12 56 L26 41 L21 26 L31 20" fill="none" stroke="#F97316" strokeWidth="1.7" />
-        <path d="M12 56 L26 41 L21 26 L31 20" fill="none" stroke="#FEF08A" strokeWidth="0.55" opacity="0.85" />
-        <path d="M46 57 L57 38 L69 47" fill="none" stroke="#EF4444" strokeWidth="1.7" />
-        <path d="M46 57 L57 38 L69 47" fill="none" stroke="#FDBA74" strokeWidth="0.55" opacity="0.85" />
+        <g className="opacity-92">
+          <path d="M12 56 L26 41 L21 26 L31 20" fill="none" stroke="#F97316" strokeWidth="1.9" />
+          <path d="M12 56 L26 41 L21 26 L31 20" fill="none" stroke="#FEF08A" strokeWidth="0.65" opacity="0.92" />
+          <path d="M46 57 L57 38 L69 47" fill="none" stroke="#EF4444" strokeWidth="1.9" />
+          <path d="M46 57 L57 38 L69 47" fill="none" stroke="#FDBA74" strokeWidth="0.65" opacity="0.92" />
+        </g>
         <circle cx="26" cy="41" r="2.2" fill="#FDE047" opacity="0.85" />
         <circle cx="57" cy="38" r="2.0" fill="#FB923C" opacity="0.85" />
         <circle cx="40" cy="26" r="1.2" fill="#FDBA74" opacity="0.7" />
@@ -692,10 +700,10 @@ const FACTION_BADGE: Record<Faction | 'ENEMY', { label: string; bg: string; bord
   ENEMY: { label: '적', bg: '#5C1B1B', border: '#E05A47', text: '#FFE4E0' },
 };
 
-const AMBIENT_EMBER_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-const AMBIENT_RAIN_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-const AMBIENT_SNOW_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
-const AMBIENT_WIND_INDICES = [0, 1, 2, 3, 4, 5, 6, 7];
+const AMBIENT_EMBER_INDICES = [0, 1, 2, 3];
+const AMBIENT_RAIN_INDICES = [0, 1, 2, 3, 4, 5];
+const AMBIENT_SNOW_INDICES = [0, 1, 2, 3, 4, 5, 6];
+const AMBIENT_WIND_INDICES = [0, 1, 2, 3];
 
 const BattleAmbientOverlay: React.FC<{ weather: WeatherType }> = React.memo(({ weather }) => (
   <div className="pointer-events-none absolute inset-0 z-[15] overflow-hidden rounded-lg">
@@ -709,7 +717,7 @@ const BattleAmbientOverlay: React.FC<{ weather: WeatherType }> = React.memo(({ w
           left: `${(idx * 19 + 5) % 96}%`,
           bottom: `${(idx * 13) % 45}%`,
           backgroundColor: idx % 2 === 0 ? '#F5B041' : '#FF7664',
-          boxShadow: '0 0 6px rgba(245,176,65,0.8)',
+
           animationDelay: `${(idx * 310) % 3200}ms`,
           animationDuration: `${2800 + (idx % 4) * 550}ms`,
         }}
@@ -745,7 +753,7 @@ const BattleAmbientOverlay: React.FC<{ weather: WeatherType }> = React.memo(({ w
               height: idx % 3 === 0 ? '5px' : '3.5px',
               left: `${(idx * 17 + 4) % 96}%`,
               top: `${(idx * 11) % 30}%`,
-              boxShadow: '0 0 6px rgba(224,242,254,0.8)',
+
               animationDelay: `${(idx * 230) % 2400}ms`,
               animationDuration: `${2800 + (idx % 4) * 450}ms`,
             }}
@@ -1019,6 +1027,7 @@ interface BattleGridCellProps {
   forcedLandscape: boolean;
   isDenseBoard: boolean;
   isVeryDenseBoard: boolean;
+  isAzureDragonTest: boolean;
   onCellClick: (x: number, y: number) => void;
   onCellHover: (x: number, y: number) => void;
   onCellLeave: () => void;
@@ -1067,6 +1076,7 @@ function areBattleGridCellPropsEqual(prev: BattleGridCellProps, next: BattleGrid
     prev.forcedLandscape !== next.forcedLandscape ||
     prev.isDenseBoard !== next.isDenseBoard ||
     prev.isVeryDenseBoard !== next.isVeryDenseBoard ||
+    prev.isAzureDragonTest !== next.isAzureDragonTest ||
     prev.onCellClick !== next.onCellClick ||
     prev.onCellHover !== next.onCellHover ||
     prev.onCellLeave !== next.onCellLeave
@@ -1115,6 +1125,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
   forcedLandscape,
   isDenseBoard,
   isVeryDenseBoard,
+  isAzureDragonTest,
   onCellClick,
   onCellHover,
   onCellLeave,
@@ -1216,7 +1227,19 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
       onMouseEnter={() => onCellHover(x, y)}
       onMouseLeave={onCellLeave}
       style={{ backgroundColor: cellBg }}
-      className={`relative border flex flex-col justify-between text-left transition-all duration-150 cursor-pointer touch-manipulation min-w-0 min-h-0 overflow-hidden shadow-[inset_0_1px_0_rgba(255,244,214,0.18),inset_0_-4px_8px_rgba(0,0,0,0.58)] hover:border-[#D4A853]/90 ${
+      className={`relative border flex flex-col justify-between text-left transition-[border-color,transform] duration-150 cursor-pointer touch-manipulation min-w-0 min-h-0 overflow-hidden shadow-[inset_0_1.5px_0_rgba(255,248,225,0.26),inset_0_-5px_10px_rgba(0,0,0,0.62)] hover:border-[#D4A853]/90 ${
+        terrain === 'FOREST'
+          ? 'tile-3d-forest'
+          : terrain === 'MOUNTAIN'
+          ? 'tile-3d-mountain'
+          : terrain === 'RIVER'
+          ? 'tile-3d-river'
+          : terrain === 'FORTRESS'
+          ? 'tile-3d-fortress'
+          : terrain === 'SCORCHED'
+          ? 'tile-3d-scorched'
+          : 'tile-3d-plain'
+      } ${
         compact || isVeryDenseBoard ? 'rounded-md p-[2px]' : 'rounded-lg p-0.5 @xl:p-1'
       } ${borderClass} ${
         unit
@@ -1249,16 +1272,32 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
         />
       )}
 
-      {/* Standing Terrain Emphasis Glow for Selected Ally / Inspected Enemy */}
+      {/* Standing Terrain Emphasis Glow & Corner Reticle for Selected / Inspected / Attackable */}
       {(isSelected || isInspectedEnemyTile) && (
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 z-[1] ${
-            isSelected
-              ? 'ring-2 ring-inset ring-[#F5D689]/85 bg-[#D4A853]/14'
-              : 'ring-2 ring-inset ring-[#FF7664]/85 bg-[#E05A47]/14'
-          }`}
-        />
+        <>
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 z-[1] ${
+              isSelected
+                ? 'ring-2 ring-inset ring-[#FDE047]/90 bg-[#D4A853]/16'
+                : 'ring-2 ring-inset ring-[#FF7664]/90 bg-[#E05A47]/16'
+            }`}
+          />
+          <span aria-hidden="true" className={`pointer-events-none absolute top-0.5 left-0.5 w-2.5 h-2.5 z-[5] border-t-2 border-l-2 ${isSelected ? 'border-[#FEF08A]' : 'border-[#FF8C7A]'}`} />
+          <span aria-hidden="true" className={`pointer-events-none absolute top-0.5 right-0.5 w-2.5 h-2.5 z-[5] border-t-2 border-r-2 ${isSelected ? 'border-[#FEF08A]' : 'border-[#FF8C7A]'}`} />
+          <span aria-hidden="true" className={`pointer-events-none absolute bottom-0.5 left-0.5 w-2.5 h-2.5 z-[5] border-b-2 border-l-2 ${isSelected ? 'border-[#FEF08A]' : 'border-[#FF8C7A]'}`} />
+          <span aria-hidden="true" className={`pointer-events-none absolute bottom-0.5 right-0.5 w-2.5 h-2.5 z-[5] border-b-2 border-r-2 ${isSelected ? 'border-[#FEF08A]' : 'border-[#FF8C7A]'}`} />
+        </>
+      )}
+
+      {/* Attackable Enemy Lock-On Brackets */}
+      {isAttackable && unit && (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-[5] ">
+          <span className="absolute top-1 left-1 w-2 h-2 border-t-2 border-l-2 border-[#FCA5A5]" />
+          <span className="absolute top-1 right-1 w-2 h-2 border-t-2 border-r-2 border-[#FCA5A5]" />
+          <span className="absolute bottom-1 left-1 w-2 h-2 border-b-2 border-l-2 border-[#FCA5A5]" />
+          <span className="absolute bottom-1 right-1 w-2 h-2 border-b-2 border-r-2 border-[#FCA5A5]" />
+        </span>
       )}
 
       {/* Top Terrain Strip */}
@@ -1345,6 +1384,27 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
               formationId={unitFormIdForTile}
               team={unit.team}
               troopFamily={TROOP_CLASSES[unit.troopClass].family}
+              troopClass={unit.troopClass}
+              element={unit.element}
+              faction={unit.team === 'ALLY' ? HERO_TEMPLATES[unit.heroId]?.faction : undefined}
+              isNamedCommander={Boolean(
+                unit.isBoss ||
+                  unit.team === 'ALLY' ||
+                  unit.era === 'ANCIENT_LEGEND' ||
+                  unit.legendAwakened
+              )}
+              isCriticalLow={isCriticalLow}
+              isAttackable={isAttackable}
+              isAzureDragon={Boolean(
+                isAzureDragonTest ||
+                  unit.equippedFlagTemplateId === 'trp_flag_azure_dragon' ||
+                  unit.equippedWeaponTemplateId === 'wpn_qinglong_guandao' ||
+                  unit.heroId === 'guanyu' ||
+                  unit.heroId === 'guanyinping' ||
+                  unit.name.includes('청룡') ||
+                  (unit.isBoss && (unit.element === 'WOOD' || unit.element === 'WATER'))
+              )}
+              seedIndex={x * 7 + y * 13}
               showBanner={shouldShowUnitBanner(unit)}
               bannerLabel={getUnitBannerLabel(unit)}
               isBoss={unit.isBoss}
@@ -1353,6 +1413,8 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
               compact={compact && !compactLandscape && !forcedLandscape}
             />
           </div>
+
+
 
           {/* Adjacent Bond / Spear Cover Tag tucked cleanly to corner without blocking formation center */}
           {isCoopLinkedUnit && coopRole && coopTone && (
@@ -1411,7 +1473,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                       : 'text-[#FECACA]'
                   }`}
                 >
-                  {unit.name}
+                  {unit.isBoss ? `♛ ${unit.name}` : unit.name}
                 </span>
               )}
               {unitHasActedVisual && (
@@ -1481,6 +1543,32 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
               {TERRAIN_SHORT_BADGE[terrain]}
             </span>
           ) : null}
+        </div>
+      )}
+
+      {/* Immediate Impact Shockwave Ring & Spark Particles on Hit */}
+      {hitKind && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[22] flex items-center justify-center overflow-visible">
+          <span
+            className={`anim-battle-impact-ring absolute rounded-full border-2 ${
+              hitKind === 'CRIT' ? 'w-12 h-12 border-[#FDE047] bg-[#F59E0B]/25' : 'w-9 h-9 border-[#FFFFFF]/90 bg-[#F87171]/18'
+            }`}
+          />
+          {['18px,-18px', '-19px,-15px', '20px,14px', '-16px,17px'].map((vec, sIdx) => {
+            const [sx, sy] = vec.split(',');
+            return (
+              <span
+                key={sIdx}
+                className="anim-battle-spark absolute w-1.5 h-1.5 rounded-full"
+                style={{
+                  backgroundColor: hitKind === 'CRIT' ? '#FEF08A' : '#FDBA74',
+                  boxShadow: hitKind === 'CRIT' ? '0 0 8px #FACC15' : '0 0 5px #FB923C',
+                  ['--spark-x' as string]: sx,
+                  ['--spark-y' as string]: sy,
+                }}
+              />
+            );
+          })}
         </div>
       )}
 
@@ -2562,6 +2650,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [showCommanderTacticsModal, setShowCommanderTacticsModal] = useState(false);
   const [inspectedEnemyUid, setInspectedEnemyUid] = useState<string | null>(null);
   const [showAllEnemyThreat, setShowAllEnemyThreat] = useState(false);
+  const [azureDragonTestUid, setAzureDragonTestUid] = useState<string | null>(null);
   const [inspectMode, setInspectMode] = useState(false);
   const [killTracker, setKillTracker] = useState<Record<string, number>>({});
   const contributionRef = useRef<Record<string, UnitContributionStats>>({});
@@ -9792,6 +9881,39 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
               <button
                 type="button"
+                onClick={() => {
+                  const preferred =
+                    selectedUnit && selectedUnit.team === 'ALLY' && selectedUnit.hp > 0
+                      ? selectedUnit
+                      : units.find((u) => u.team === 'ALLY' && u.hp > 0) ??
+                        units.find((u) => u.hp > 0);
+                  if (!preferred) return;
+                  if (azureDragonTestUid === preferred.uid) {
+                    setAzureDragonTestUid(null);
+                    addLog(`[신수 청룡 테스트] ${preferred.name} 원형 복귀`, 'INFO');
+                  } else {
+                    setAzureDragonTestUid(preferred.uid);
+                    triggerCellVfx(preferred.x, preferred.y, 'SHOCKWAVE', '#2DD4BF');
+                    triggerCellVfx(preferred.x, preferred.y, 'WATER', '#5EEAD4');
+                    addLog(`[신수 청룡 테스트] ${preferred.name} 위치에 신수 청룡 강림!`, 'HEAL');
+                  }
+                }}
+                data-testid="toggle-azure-dragon-test"
+                title="선택한 아군(없으면 선봉 아군)을 신수 청룡으로 전환해 전장에서 미리 확인합니다"
+                className={`inline-flex items-center gap-1 ${
+                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
+                } rounded font-semibold border cursor-pointer whitespace-nowrap shrink-0 ${
+                  azureDragonTestUid
+                    ? 'bg-[#0D4A4F] border-[#5EEAD4] text-[#CCFBF1]'
+                    : 'bg-[#20252E] border-transparent text-[#7DD3FC] hover:bg-[#233240]'
+                }`}
+              >
+                <Sparkles className="w-3 h-3" />
+                {azureDragonTestUid ? '청룡 해제' : '청룡 테스트'}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowFieldGuideModal(true)}
                 className={`inline-flex items-center gap-1 ${
                   compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
@@ -10118,7 +10240,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 suppressCellClickRef.current = false;
               }
             }}
-            className="relative flex-1 min-w-0 min-h-0 overflow-hidden touch-none select-none rounded-xl border-2 border-[#7E603B] bg-[#130E09]/48 shadow-[inset_0_0_24px_rgba(0,0,0,0.72),0_12px_32px_rgba(0,0,0,0.65)]"
+            className="relative flex-1 min-w-0 min-h-0 overflow-hidden touch-none select-none rounded-xl border-2 border-[#8D6B42] border-b-[5px] border-b-[#3C2B18] bg-[#110D08]/72 shadow-[inset_0_2px_18px_rgba(0,0,0,0.78),0_16px_38px_rgba(0,0,0,0.72)]"
           >
             <div
               data-testid="battle-board-grid"
@@ -10283,6 +10405,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   forcedLandscape={forcedLandscape}
                   isDenseBoard={isDenseBoard}
                   isVeryDenseBoard={isVeryDenseBoard}
+                  isAzureDragonTest={Boolean(unit && azureDragonTestUid && unit.uid === azureDragonTestUid)}
                   onCellClick={stableCellClick}
                   onCellHover={stableCellHover}
                   onCellLeave={stableCellLeave}
@@ -10292,6 +10415,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           {/* BOARD-WIDE ATTACK TRAJECTORIES (ARROW VOLLEYS, CAVALRY WAKES, SPEAR LANCES, BLADE WAVES, ARCANE BEAMS) */}
           <BoardTrajectoryOverlay trajectories={trajectories} cols={cols} rows={rows} />
+
+          {/* Subtle Mid-Board Battle Frontline Atmosphere Divider (West Ally vs East Enemy) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[2px] z-[12] opacity-35"
+            style={{
+              background: 'linear-gradient(180deg, transparent 0%, rgba(212,168,83,0.7) 25%, rgba(212,168,83,0.9) 50%, rgba(212,168,83,0.7) 75%, transparent 100%)',
+
+            }}
+          />
 
           {/* AMBIENT WAR EMBERS & WEATHER ATMOSPHERE OVERLAYS */}
           <BattleAmbientOverlay weather={currentWeather} />

@@ -1127,23 +1127,23 @@ export function buildProvinceSiegeMission(provinceId: string): MissionDef {
   const bossTpl = ENEMY_TEMPLATES[prov.governorBossId] ?? Object.values(ENEMY_TEMPLATES)[0];
 
   const tiles: TerrainType[][] = Array.from({ length: 6 }, (_, y) =>
-    Array.from({ length: 10 }, (_, x) => {
+    Array.from({ length: 14 }, (_, x) => {
       if (x <= 1) return y === 1 || y === 4 ? 'PLAIN' : 'FOREST';
-      if (x >= 7 && (y === 1 || y === 4)) return 'FORTRESS';
-      if (prov.terrainFocus === 'RIVER' && x === 4 && y >= 1 && y <= 4) return 'RIVER';
-      if (prov.terrainFocus === 'MOUNTAIN' && (x === 5 || x === 6) && (y === 0 || y === 5)) return 'MOUNTAIN';
+      if (x >= 11 && (y === 1 || y === 4)) return 'FORTRESS';
+      if (prov.terrainFocus === 'RIVER' && x === 6 && y >= 1 && y <= 4) return 'RIVER';
+      if (prov.terrainFocus === 'MOUNTAIN' && (x === 7 || x === 8) && (y === 0 || y === 5)) return 'MOUNTAIN';
       if (prov.terrainFocus === 'FOREST' && (x + y) % 3 === 0) return 'FOREST';
       return 'PLAIN';
     })
   );
 
   const coords = [
-    { x: 8, y: 2 },
-    { x: 8, y: 1 },
-    { x: 8, y: 4 },
-    { x: 9, y: 2 },
-    { x: 9, y: 0 },
-    { x: 9, y: 5 },
+    { x: 13, y: 2 },
+    { x: 12, y: 1 },
+    { x: 12, y: 4 },
+    { x: 13, y: 3 },
+    { x: 13, y: 0 },
+    { x: 13, y: 5 },
   ];
   const elements: ElementType[] = ['FIRE', 'WATER', 'WOOD', 'METAL', 'EARTH'];
   const enemyIds = [prov.governorBossId, ...prov.escortIds].slice(0, 6);
@@ -1151,7 +1151,7 @@ export function buildProvinceSiegeMission(provinceId: string): MissionDef {
   const enemies = enemyIds.map((tid, idx) => {
     const tpl = ENEMY_TEMPLATES[tid] ?? bossTpl;
     const isBoss = idx === 0;
-    const coord = coords[idx] ?? { x: 8, y: idx % 6 };
+    const coord = coords[idx] ?? { x: 12, y: idx % 6 };
     const cls: TroopClassId = tpl.defaultClass;
     const fam = TROOP_CLASSES[cls].family;
     const roleTag: '선봉' | '돌격' | '궁수' | '책사' | '총수' = isBoss
@@ -1222,29 +1222,29 @@ export function buildWorldBossMission(bossId: string, tier: 1 | 2 | 3): MissionD
   const recLevel = lvMap[tier];
 
   const tiles: TerrainType[][] = Array.from({ length: 6 }, (_, y) =>
-    Array.from({ length: 10 }, (_, x) => {
+    Array.from({ length: 14 }, (_, x) => {
       if (x <= 1) return 'PLAIN';
-      if (boss.terrainFocus === 'FORTRESS' && x >= 7 && (y === 1 || y === 4)) return 'FORTRESS';
-      if (boss.terrainFocus === 'RIVER' && x === 4 && y >= 1 && y <= 4) return 'RIVER';
+      if (boss.terrainFocus === 'FORTRESS' && x >= 11 && (y === 1 || y === 4)) return 'FORTRESS';
+      if (boss.terrainFocus === 'RIVER' && x === 6 && y >= 1 && y <= 4) return 'RIVER';
       if (boss.terrainFocus === 'FOREST' && (x + y) % 3 === 0) return 'FOREST';
       return 'PLAIN';
     })
   );
 
   const coords = [
-    { x: 8, y: 2 },
-    { x: 8, y: 1 },
-    { x: 8, y: 4 },
-    { x: 9, y: 1 },
-    { x: 9, y: 4 },
-    { x: 9, y: 2 },
+    { x: 13, y: 2 },
+    { x: 12, y: 1 },
+    { x: 12, y: 4 },
+    { x: 13, y: 1 },
+    { x: 13, y: 4 },
+    { x: 13, y: 3 },
   ];
   const baseEnemyIds = [boss.bossTemplateId, ...boss.escortIds].slice(0, 5);
   const enemyIds = tier === 3 ? [...baseEnemyIds, boss.escortIds[0]] : baseEnemyIds;
   const enemies = enemyIds.map((tid, idx) => {
     const tpl = ENEMY_TEMPLATES[tid] ?? bossTpl;
     const isBoss = idx === 0;
-    const coord = coords[idx] ?? { x: 9, y: idx % 6 };
+    const coord = coords[idx] ?? { x: 13, y: idx % 6 };
     const cls: TroopClassId = tpl.defaultClass;
     return {
       enemyTemplateId: tpl.id,
@@ -1351,10 +1351,10 @@ export function buildCitadelDefenseMission(day: number, castleTotalLv: number): 
 
   // Ally side (x <= 1) stands on fortified Citadel ramparts
   const tiles: TerrainType[][] = Array.from({ length: 6 }, (_, y) =>
-    Array.from({ length: 10 }, (_, x) => {
+    Array.from({ length: 14 }, (_, x) => {
       if (x <= 1) return 'FORTRESS';
-      if (x === 4 && (y === 1 || y === 4)) return 'RIVER';
-      if (x === 5 && (y === 0 || y === 5)) return 'FOREST';
+      if (x === 6 && (y === 1 || y === 4)) return 'RIVER';
+      if (x === 7 && (y === 0 || y === 5)) return 'FOREST';
       return 'PLAIN';
     })
   );
@@ -1370,18 +1370,18 @@ export function buildCitadelDefenseMission(day: number, castleTotalLv: number): 
   ];
 
   const coords = [
-    { x: 8, y: 2 },
-    { x: 7, y: 1 },
-    { x: 7, y: 4 },
-    { x: 9, y: 1 },
-    { x: 9, y: 4 },
+    { x: 13, y: 2 },
+    { x: 12, y: 1 },
+    { x: 12, y: 4 },
+    { x: 13, y: 1 },
+    { x: 13, y: 4 },
   ];
 
   const enemies = enemyIds.map((tid, idx) => {
     const fallback = Object.values(ENEMY_TEMPLATES)[0];
     const tpl = ENEMY_TEMPLATES[tid] ?? fallback;
     const isBoss = idx === 0;
-    const coord = coords[idx] ?? { x: 8, y: idx % 6 };
+    const coord = coords[idx] ?? { x: 12, y: idx % 6 };
     const cls: TroopClassId = tpl.defaultClass;
     const fam = TROOP_CLASSES[cls].family;
     const roleTag: '선봉' | '돌격' | '궁수' | '책사' | '총수' = isBoss

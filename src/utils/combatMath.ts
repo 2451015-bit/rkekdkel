@@ -15979,7 +15979,7 @@ export function resolveBattleSpawnPositions(params: {
   for (let x = cols - 1; x >= rightHalfStart; x--) enemyColOrder.push(x);
   for (let x = rightHalfStart - 1; x >= 0; x--) enemyColOrder.push(x);
 
-  const frontLineThreshold = Math.floor(cols / 2) + 2;
+  const frontLineThreshold = cols >= 12 ? cols - 2 : Math.floor(cols / 2) + 2;
   const enemyCoords: { x: number; y: number; row: 'FRONT' | 'BACK' }[] = [];
 
   for (let i = 0; i < params.enemies.length; i++) {

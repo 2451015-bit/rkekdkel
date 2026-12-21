@@ -178,13 +178,13 @@ test('All 30 TOWER_FLOOR_SPECS and buildTowerFloorMission(1..30) reference valid
     assert.equal(mission.id, `tower_floor_${floor}`);
     assert.equal(mission.towerFloor, floor);
     assert.equal(mission.tiles.length, 6);
-    assert.ok(mission.tiles.every((row) => row.length === 10));
+    assert.ok(mission.tiles.every((row) => row.length === 14));
     assert.ok(mission.enemies.length >= 3);
     assert.ok(mission.enemies.some((e) => e.isBoss));
 
     for (const en of mission.enemies) {
       assert.ok(ENEMY_TEMPLATES[en.enemyTemplateId]);
-      assert.ok(en.x >= 0 && en.x <= 9, `Floor ${floor} enemy x=${en.x} out of bounds`);
+      assert.ok(en.x >= 11 && en.x <= 13, `Floor ${floor} enemy x=${en.x} should spawn at far right`);
       assert.ok(en.y >= 0 && en.y <= 5, `Floor ${floor} enemy y=${en.y} out of bounds`);
     }
 
@@ -346,11 +346,11 @@ test('All 12 PROVINCE_DEFS and buildProvinceSiegeMission reference valid enemies
     const mission = buildProvinceSiegeMission(prov.id);
     assert.equal(mission.provinceId, prov.id);
     assert.equal(mission.tiles.length, 6);
-    assert.ok(mission.tiles.every((r) => r.length === 10));
+    assert.ok(mission.tiles.every((r) => r.length === 14));
     assert.ok(mission.enemies.some((e) => e.isBoss));
     for (const en of mission.enemies) {
       assert.ok(ENEMY_TEMPLATES[en.enemyTemplateId]);
-      assert.ok(en.x >= 0 && en.x <= 9);
+      assert.ok(en.x >= 11 && en.x <= 13);
       assert.ok(en.y >= 0 && en.y <= 5);
     }
   }
@@ -368,11 +368,11 @@ test('All 4 WORLD_BOSS_DEFS and buildWorldBossMission(tier 1..3) reference valid
       const mission = buildWorldBossMission(wb.id, tier);
       assert.equal(mission.raidBossId, wb.id);
       assert.equal(mission.tiles.length, 6);
-      assert.ok(mission.tiles.every((r) => r.length === 10));
+      assert.ok(mission.tiles.every((r) => r.length === 14));
       assert.ok(mission.enemies.some((e) => e.isBoss));
       for (const en of mission.enemies) {
         assert.ok(ENEMY_TEMPLATES[en.enemyTemplateId]);
-        assert.ok(en.x >= 0 && en.x <= 9);
+        assert.ok(en.x >= 11 && en.x <= 13);
         assert.ok(en.y >= 0 && en.y <= 5);
       }
     }
@@ -548,7 +548,7 @@ test('buildCitadelDefenseMission creates valid 6x10 FORTRESS defense stage and v
   assert.equal(mission.isCitadelDefense, true);
   assert.equal(mission.type, 'SIEGE');
   assert.equal(mission.tiles.length, 6);
-  assert.ok(mission.tiles.every((row) => row.length === 10));
+  assert.ok(mission.tiles.every((row) => row.length === 14));
   for (let y = 0; y < 6; y++) {
     assert.equal(mission.tiles[y][0], 'FORTRESS');
     assert.equal(mission.tiles[y][1], 'FORTRESS');
@@ -557,7 +557,7 @@ test('buildCitadelDefenseMission creates valid 6x10 FORTRESS defense stage and v
   assert.ok(mission.enemies.some((en) => en.isBoss));
   for (const en of mission.enemies) {
     assert.ok(ENEMY_TEMPLATES[en.enemyTemplateId]);
-    assert.ok(en.x >= 0 && en.x <= 9);
+    assert.ok(en.x >= 11 && en.x <= 13);
     assert.ok(en.y >= 0 && en.y <= 5);
   }
 });
