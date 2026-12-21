@@ -53,6 +53,7 @@ import { WorldTravelPreviewPanel } from './citadel/WorldTravelPreviewPanel';
 import { CaravanRivalryPreviewPanel } from './citadel/CaravanRivalryPreviewPanel';
 import { StableFeedStoragePanel } from './citadel/StableFeedStoragePanel';
 import { ChisoIndustryPanel, type ChisoMaterialActionType } from './citadel/ChisoIndustryPanel';
+import { getThreeKingdomsSeason } from '../utils/rpgPolish2026';
 import { evaluatePlacedFurnitureBonuses } from '../systems/domestic/chisoIndustrySystem';
 import {
   BACKDROP_BANQUET_HALL,
@@ -423,6 +424,7 @@ interface CitadelViewProps {
   onOpenQuests?: () => void;
   onOpenLedger?: () => void;
   onOpenCodex?: (tab: 'COLLECTION' | 'SKILLS' | 'WEAKNESS') => void;
+  onOpenWarCouncil?: () => void;
   strategyTechOfficers?: [string | null, string | null];
   onAssignTechOfficer?: (slotIndex: 0 | 1, heroId: string | null) => string;
   onResearchTech?: (techId: string) => string;
@@ -731,6 +733,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onOpenQuests,
   onOpenLedger,
   onOpenCodex,
+  onOpenWarCouncil,
   strategyTechOfficers = [null, null],
   onAssignTechOfficer,
   onResearchTech,
@@ -1545,7 +1548,10 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                   </div>
                   <div className="text-[10.5px] text-[#DFCAA2] font-mono-num tabular-nums whitespace-nowrap">
                     {castleRankInfo.current.title} · 치안 {govMetrics.publicOrder} · 민심{' '}
-                    {govMetrics.popularSupport}
+                    {govMetrics.popularSupport} ·{' '}
+                    <span style={{ color: getThreeKingdomsSeason(day).accentColor }}>
+                      {getThreeKingdomsSeason(day).label}({getThreeKingdomsSeason(day).hanja})
+                    </span>
                   </div>
                 </div>
 
@@ -1587,6 +1593,17 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     <Utensils className="w-3 h-3 text-[#E5B85C]" />
                     <span>요리·연회</span>
                   </button>
+                  {onOpenWarCouncil && (
+                    <button
+                      type="button"
+                      data-testid="chiso-quick-council-briefing"
+                      onClick={() => onOpenWarCouncil()}
+                      className="px-2 @xl:px-2.5 py-1 rounded bg-[#2B2016]/92 hover:bg-[#3F2E1F] border border-[#C99B42] text-[11px] font-bold text-[#FDE68A] inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shadow"
+                    >
+                      <Compass className="w-3 h-3 text-[#FDE047]" />
+                      <span>참모실</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

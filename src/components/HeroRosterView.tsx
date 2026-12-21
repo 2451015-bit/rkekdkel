@@ -133,6 +133,12 @@ import { TreasureDetailModal, TreasureSkillModal } from './TreasureModals';
 import { HeroCompareModal } from './HeroCompareModal';
 import { useDetailInspect } from '../context/DetailInspectContext';
 import { getCharacterChronicle } from '../data/heroBiographies';
+import { resolveHeroArchetype } from '../utils/rpgPolish2026';
+import {
+  computeHeroMoraleStatus,
+  computeHeroNextMilestone,
+  evaluateEquipmentReadiness,
+} from '../utils/rpgMajorWave2';
 import { HeroShowcasePane } from './hero-growth/HeroShowcasePane';
 import { HeroRadarModal } from './hero-growth/HeroRadarModal';
 import { OverviewTabPanel } from './hero-growth/OverviewTabPanel';
@@ -172,6 +178,7 @@ export interface HeroRosterViewProps {
   formationPresets?: Record<number, FormationPreset>;
   compact?: boolean;
   compactLandscape?: boolean;
+  day?: number;
   onChangeOrPromoteClass: (heroId: string, classId: TroopClassId) => void;
   onPromoteHero: (heroId: string, useSeals?: boolean) => void;
   onEquipItem: (heroId: string, slot: ItemSlot, instanceId: string | undefined) => void;
@@ -309,6 +316,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   buildings,
   bonds,
   formationId,
+  day = 1,
   formationSlots,
   formationLevels,
   gold,
@@ -866,6 +874,27 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             >
               무장 육성
             </h1>
+            {!compact && hero && (() => {
+              const arch = resolveHeroArchetype(hero);
+              const morale = computeHeroMoraleStatus(hero, day);
+              const readiness = evaluateEquipmentReadiness(hero);
+              const milestone = computeHeroNextMilestone(hero);
+              return (
+                <span
+                  className="hidden @md:inline-flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap truncate"
+                  title={`${arch.description} | 사기: ${morale.label}(${morale.flavor}) | 무장 ${readiness.filledSlots}/${readiness.totalSlots} | 다음 목표: ${milestone.title} — ${milestone.reason}`}
+                >
+                  <span style={{ color: arch.accentColor }}>· {arch.label}</span>
+                  <span style={{ color: morale.accentColor }}>· {morale.label}</span>
+                  <span className="hidden @xl:inline font-mono-num text-[#CBB898]">
+                    · 무장 {readiness.filledSlots}/{readiness.totalSlots}
+                  </span>
+                  <span className="hidden @2xl:inline text-[#F5D689]">
+                    · 목표: {milestone.title}
+                  </span>
+                </span>
+              );
+            })()}
             <button
               type="button"
               onClick={() => setShowHelpPopover((p) => !p)}

@@ -271,6 +271,7 @@ import {
   getFormationTerrainLabel,
 } from '../utils/combatMath';
 import { playSfx } from '../utils/sound';
+import { evaluateBattlePerformance, getContextBattleTip } from '../utils/rpgPolish2026';
 import {
   ACQUISITION_PATH_LABELS,
   LOOT_GRADE_LABELS,
@@ -2692,6 +2693,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const hitAnimTimersRef = useRef<Map<string, number>>(new Map());
   const flashTimersRef = useRef<Map<string, number>>(new Map());
   const shakeTimerRef = useRef<number | null>(null);
+  const shakeRafRef = useRef<number | null>(null);
   const cryTimerRef = useRef<number | null>(null);
   const skillBurstTimerRef = useRef<number | null>(null);
   const speedlineTimerRef = useRef<number | null>(null);
@@ -2746,6 +2748,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (shakeTimerRef.current !== null) {
       window.clearTimeout(shakeTimerRef.current);
       shakeTimerRef.current = null;
+    }
+    if (shakeRafRef.current !== null) {
+      cancelAnimationFrame(shakeRafRef.current);
+      shakeRafRef.current = null;
     }
     if (skillBurstTimerRef.current !== null) {
       window.clearTimeout(skillBurstTimerRef.current);
@@ -2819,6 +2825,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
       cancelTrackedTimeout(shakeTimerRef.current);
       shakeTimerRef.current = null;
     }
+    if (shakeRafRef.current !== null) {
+      cancelAnimationFrame(shakeRafRef.current);
+      shakeRafRef.current = null;
+    }
     if (skillBurstTimerRef.current !== null) {
       cancelTrackedTimeout(skillBurstTimerRef.current);
       skillBurstTimerRef.current = null;
@@ -2846,6 +2856,34 @@ export const BattleView: React.FC<BattleViewProps> = ({
   continuousAutoRef.current = continuousAuto;
   const battleSpeedRef = useRef(battleSpeed);
   battleSpeedRef.current = battleSpeed;
+
+  // 2026 Battle keyboard shortcuts: Space (end turn), A (auto toggle), F (speed toggle)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || endedRef.current) return;
+      const lower = e.key.toLowerCase();
+      if (lower === 'f') {
+        playSfx('select');
+        setBattleSpeed((s) => (s === 1 ? 2 : s === 2 ? 3 : 1));
+      } else if (lower === 'a') {
+        playSfx('select');
+        setContinuousAuto((v) => !v);
+      } else if (e.key === ' ') {
+        const endBtn = document.querySelector<HTMLButtonElement>('[data-testid="battle-end-turn-btn"]');
+        if (endBtn && !endBtn.disabled) {
+          e.preventDefault();
+          endBtn.click();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const enragedBossUidsRef = useRef<Set<string>>(new Set());
   const latestAutoTurnRef = useRef<() => void>(() => {});
   const nanchamUsedUnitUidsRef = useRef<Set<string>>(new Set());
@@ -3102,9 +3140,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (shakeTimerRef.current !== null) {
       cancelTrackedTimeout(shakeTimerRef.current);
     }
+    if (shakeRafRef.current !== null) {
+      cancelAnimationFrame(shakeRafRef.current);
+      shakeRafRef.current = null;
+    }
     // Brief reset allows re-triggering identical consecutive shakes smoothly
     setBoardShake('NONE');
-    window.requestAnimationFrame(() => {
+    shakeRafRef.current = window.requestAnimationFrame(() => {
+      shakeRafRef.current = null;
       if (!endedRef.current) setBoardShake(shakeKind);
     });
     shakeTimerRef.current = scheduleTimeout(() => {
@@ -10381,7 +10424,36 @@ export const BattleView: React.FC<BattleViewProps> = ({
             <div className="min-w-0 px-2.5 py-0.5 rounded-md bg-[#221D15]/95 border border-[#D4A853] text-[10.5px] font-bold text-[#F5E6C8] truncate shadow">
               {battleCry}
             </div>
-          ) : null}
+          ) : !compactLandscape ? (() => {
+            const allyUnits = units.filter((u) => u.team === 'ALLY');
+            const aliveAllies = allyUnits.filter((u) => u.hp > 0);
+            const liveGrade = evaluateBattlePerformance({
+              victory: aliveAllies.length > 0,
+              turns: turn,
+              alliesAlive: aliveAllies.length,
+              alliesTotal: Math.max(1, allyUnits.length),
+            });
+            return (
+              <div className="min-w-0 flex items-center gap-2 px-2.5 py-0.5 rounded bg-[#18130E]/90 border border-[#3B2E20] text-[10.5px] text-[#C8B89B]">
+                <span className="truncate flex-1 min-w-0">
+                  {getContextBattleTip({
+                    turn,
+                    lowHpAlliesCount: aliveAllies.filter((u) => u.hp / Math.max(1, u.stats.maxHp) < 0.35).length,
+                    enemyBossPresent: units.some((u) => u.team === 'ENEMY' && u.hp > 0 && u.isBoss),
+                    weatherLabel: WEATHER_INFO[currentWeather]?.name,
+                    autoBattle: continuousAuto,
+                  })}
+                </span>
+                <span
+                  className="font-mono-num font-bold whitespace-nowrap shrink-0"
+                  style={{ color: liveGrade.accentColor }}
+                  title={`생존율 ${liveGrade.survivalRatePct}% · ${liveGrade.turnEfficiencyLabel}`}
+                >
+                  예상 {liveGrade.grade}
+                </span>
+              </div>
+            );
+          })() : null}
 
           {/* Boss Pattern Telegraph Warning Strip (Counterplay visibility) */}
           {phase === 'ALLY' && bossTelegraphs.length > 0 && !endedRef.current && (

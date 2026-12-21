@@ -909,17 +909,14 @@
 
 .anim-promo-star {
   animation: promo-star-twinkle 2.2s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .anim-promo-crest {
   animation: promo-crest-breathe 2.8s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .anim-promo-sheen {
   animation: promo-sheen-sweep 3.8s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .anim-promo-celebrate {
@@ -1155,3 +1152,206 @@
   }
 }
 
+/* ============================================================================
+   2026 Flagship Imperial RPG Visual & Interaction Polish
+   ============================================================================ */
+
+/* Crisp typography optical compensation on dark surfaces */
+body {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Accessible Imperial Gold focus-visible ring for keyboard navigation */
+button:focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #E5BC66;
+  outline-offset: 2px;
+}
+
+/* Tactile button press micro-feedback (<=140ms, compositor-only) */
+.rpg-btn-press {
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease, border-color 150ms ease;
+}
+.rpg-btn-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Imperial Ink Vignette subtle depth overlay */
+.rpg-imperial-vignette {
+  background: radial-gradient(circle at 50% 45%, transparent 56%, rgba(8, 6, 4, 0.52) 100%);
+}
+
+/* High-contrast outlined combat damage numbers */
+.rpg-dmg-stroke {
+  text-shadow:
+    -1.5px -1.5px 0 rgba(10, 8, 6, 0.96),
+     1.5px -1.5px 0 rgba(10, 8, 6, 0.96),
+    -1.5px  1.5px 0 rgba(10, 8, 6, 0.96),
+     1.5px  1.5px 0 rgba(10, 8, 6, 0.96),
+     0 3px 10px rgba(0, 0, 0, 0.78);
+}
+
+/* Subtle horizontal/vertical edge fade for scrollable strips */
+.rpg-scroll-mask-x {
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+}
+
+/* New 2026 Skill VFX Keyframes */
+@keyframes vfx-ink-slash-sweep {
+  0% { transform: scale(0.3) rotate(-36deg); opacity: 0; filter: brightness(1.8); }
+  22% { transform: scale(1.16) rotate(4deg); opacity: 1; filter: brightness(1.3); }
+  70% { transform: scale(1.32) rotate(18deg); opacity: 0.85; }
+  100% { transform: scale(1.52) rotate(28deg); opacity: 0; }
+}
+
+@keyframes vfx-seal-stamp-drop {
+  0% { transform: scale(2.15) rotate(-14deg); opacity: 0; filter: brightness(2); }
+  28% { transform: scale(0.94) rotate(0deg); opacity: 1; filter: brightness(1.4); }
+  45% { transform: scale(1.04) rotate(0deg); opacity: 0.96; }
+  80% { transform: scale(1) rotate(0deg); opacity: 0.9; }
+  100% { transform: scale(1.12) rotate(0deg); opacity: 0; }
+}
+
+@keyframes vfx-thunder-strike {
+  0% { transform: translate3d(0, -32px, 0) scaleY(0.2); opacity: 0; filter: brightness(2.6); }
+  18% { transform: translate3d(0, 0, 0) scaleY(1.12); opacity: 1; filter: brightness(2.2); }
+  42% { transform: translate3d(0, 0, 0) scaleY(1); opacity: 0.85; }
+  58% { opacity: 1; filter: brightness(2); }
+  100% { transform: translate3d(0, 8px, 0) scaleY(1.05); opacity: 0; }
+}
+
+@keyframes vfx-dragon-roar-ring {
+  0% { transform: scale(0.24) rotate(0deg); opacity: 0; filter: brightness(1.9); }
+  24% { transform: scale(1.1) rotate(24deg); opacity: 1; filter: brightness(1.35); }
+  68% { transform: scale(1.45) rotate(60deg); opacity: 0.8; }
+  100% { transform: scale(1.9) rotate(95deg); opacity: 0; }
+}
+
+@keyframes rpg-toast-enter {
+  0% { transform: translate3d(24px, 0, 0) scale(0.96); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+}
+
+@keyframes rpg-toast-progress {
+  0% { transform: scaleX(1); }
+  100% { transform: scaleX(0); }
+}
+
+@keyframes rpg-modal-enter {
+  0% { transform: translate3d(0, 10px, 0) scale(0.985); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+}
+
+@keyframes rpg-aura-shimmer {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.9; transform: scale(1.02); }
+}
+
+@keyframes rpg-low-hp-border {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@keyframes rpg-fade-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+.anim-vfx-ink-slash {
+  animation: vfx-ink-slash-sweep 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-vfx-seal-stamp {
+  animation: vfx-seal-stamp-drop 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-vfx-thunder-strike {
+  animation: vfx-thunder-strike 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-vfx-dragon-roar {
+  animation: vfx-dragon-roar-ring 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-rpg-toast {
+  animation: rpg-toast-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-rpg-toast-bar {
+  transform-origin: left center;
+  animation: rpg-toast-progress linear forwards;
+}
+
+.anim-rpg-modal {
+  animation: rpg-modal-enter 190ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-rpg-aura {
+  animation: rpg-aura-shimmer 2.8s ease-in-out infinite;
+}
+
+.anim-rpg-low-hp {
+  animation: rpg-low-hp-border 1.4s ease-in-out infinite;
+}
+
+.anim-rpg-fade {
+  animation: rpg-fade-in 200ms ease-out forwards;
+}
+
+/* Battle tile subtle tactical lift on hover */
+[data-battle-tile="true"] {
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-vfx-ink-slash,
+  .anim-vfx-seal-stamp,
+  .anim-vfx-thunder-strike,
+  .anim-vfx-dragon-roar,
+  .anim-rpg-toast,
+  .anim-rpg-toast-bar,
+  .anim-rpg-modal,
+  .anim-rpg-aura,
+  .anim-rpg-low-hp,
+  .anim-rpg-fade {
+    animation: none !important;
+  }
+  .rpg-btn-press:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Date/Time Patch Notes Imperial Chronicle Timeline */
+.rpg-timeline-spine {
+  position: relative;
+}
+.rpg-timeline-spine::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 9px;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(229, 188, 102, 0.65), rgba(122, 94, 57, 0.25));
+}
+
+.rpg-timeline-node {
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background-color: #1A1510;
+  border: 1.5px solid #C99B42;
+  flex-shrink: 0;
+}
+.rpg-timeline-node-unread {
+  background-color: #E5BC66;
+  border-color: #FFF0CE;
+  box-shadow: 0 0 0 3px rgba(229, 188, 102, 0.2);
+}

@@ -23,6 +23,10 @@ import {
   Flag,
 } from 'lucide-react';
 import {
+  evaluateMissionThreatForecast,
+  evaluateSquadDoctrineResonance,
+} from '../utils/rpgMajorWave2';
+import {
   BACKDROP_WAR_MAP,
   CITADEL_EDICTS,
   ELEMENT_INFO,
@@ -464,6 +468,22 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
     [saveState, selectedMission]
   );
 
+  const activeDoctrines = useMemo(
+    () =>
+      saveState
+        ? evaluateSquadDoctrineResonance(saveState.roster, saveState.deployedIds).filter((d) => d.active)
+        : [],
+    [saveState]
+  );
+
+  const threatForecast = useMemo(
+    () =>
+      saveState
+        ? evaluateMissionThreatForecast(saveState.roster, saveState.deployedIds, selectedMission)
+        : null,
+    [saveState, selectedMission]
+  );
+
   return (
     <div
       data-testid="expedition-difficulty-hub"
@@ -582,6 +602,41 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Wave 2 Squad Doctrine Resonance & Threat Forecast Strip */}
+      {saveState && viewMode === 'THEATER' && threatForecast && !compactLandscape && (
+        <div
+          className="shrink-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 @xl:px-4 py-1.5 border-b border-[#3F3122] bg-[#140F0B] text-[11px]"
+          data-testid="expedition-wave2-strip"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[#9E8F78] whitespace-nowrap shrink-0">전장 위험도</span>
+            <span
+              className="font-bold whitespace-nowrap shrink-0"
+              style={{ color: threatForecast.accentColor }}
+            >
+              {threatForecast.label}
+            </span>
+            <span className="font-mono-num text-[#B8A78D] whitespace-nowrap shrink-0">
+              (아군 Lv.{threatForecast.avgAllyLevel} · 적 Lv.{threatForecast.avgEnemyLevel})
+            </span>
+            <span className="hidden @2xl:inline text-[#A89880] truncate">
+              · {threatForecast.advice}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[#9E8F78] whitespace-nowrap shrink-0">부대 공명</span>
+            {activeDoctrines.length > 0 ? (
+              <span className="font-semibold text-[#F5D689] truncate">
+                {activeDoctrines.slice(0, 3).map((d) => d.name).join(' · ')}
+                {activeDoctrines.length > 3 ? ` 외 ${activeDoctrines.length - 3}` : ''}
+              </span>
+            ) : (
+              <span className="text-[#8E7F69] whitespace-nowrap">미발동 (참모실에서 확인)</span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Main Campaign Stage: Tower / Unification OR War Map Table */}
       {viewMode === 'TOWER' && saveState && onSweepMission ? (

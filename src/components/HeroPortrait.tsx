@@ -229,9 +229,23 @@ const HeroPortraitInner: React.FC<HeroPortraitProps> = ({
     <div
       style={borderStyle}
       onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick(e as unknown as React.MouseEvent<HTMLDivElement>);
+              }
+            }
+          : undefined
+      }
       title={title ?? (onClick ? `${name} 상세정보 보기` : undefined)}
       className={`group/portrait relative shrink-0 overflow-hidden rounded-lg bg-[#14110E] ${SIZE_CLASSES[size]} ${
-        onClick ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#E5BC66]/80 transition-all' : ''
+        onClick
+          ? 'cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-[#E5BC66]/80 active:scale-[0.97] transition-all duration-150'
+          : ''
       } ${className}`}
     >
       {!failed && src ? (

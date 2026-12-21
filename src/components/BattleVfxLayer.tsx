@@ -39,7 +39,12 @@ export type CellVfxKind =
   | 'CELESTIAL_FLAME'
   | 'AZURE_TEMPEST'
   | 'JADE_BLOOM'
-  | 'CAST_HALO';
+  | 'CAST_HALO'
+  // 2026 signature tactical RPG VFX
+  | 'INK_SLASH'
+  | 'DRAGON_ROAR'
+  | 'SEAL_STAMP'
+  | 'THUNDER_STRIKE';
 
 export interface CellVfx {
   id: string;
@@ -596,6 +601,121 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
     );
   }
 
+  if (v.kind === 'INK_SLASH') {
+    return (
+      <div className="relative w-20 h-20 flex items-center justify-center">
+        <svg
+          viewBox="0 0 80 80"
+          className="anim-vfx-ink-slash w-full h-full"
+          style={{ filter: `drop-shadow(0 0 10px ${v.color})` }}
+          aria-hidden="true"
+        >
+          <path
+            d="M8 62 C24 38, 42 22, 74 12 C56 26, 38 44, 18 68 Z"
+            fill="#0F172A"
+            stroke={v.color}
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M14 58 Q40 32 70 16 Q44 38 20 62 Z"
+            fill="#FFFBEB"
+            opacity="0.95"
+          />
+          <circle cx="62" cy="18" r="3" fill="#FFFFFF" />
+          <line x1="28" y1="22" x2="14" y2="12" stroke={v.color} strokeWidth="2.2" strokeLinecap="round" />
+          <line x1="52" y1="54" x2="66" y2="66" stroke="#FEF08A" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </div>
+    );
+  }
+
+  if (v.kind === 'DRAGON_ROAR') {
+    return (
+      <div className="relative w-24 h-24 flex items-center justify-center">
+        <div
+          className="anim-vfx-dragon-roar absolute inset-1 rounded-full border-[3px]"
+          style={{
+            borderColor: v.color || '#FDE047',
+            boxShadow: `0 0 26px ${v.color || '#F59E0B'}, inset 0 0 16px ${v.color || '#F59E0B'}66`,
+          }}
+        />
+        <svg
+          viewBox="0 0 80 80"
+          className="anim-vfx-dragon-roar relative w-20 h-20"
+          style={{ filter: `drop-shadow(0 0 12px ${v.color || '#F59E0B'})` }}
+          aria-hidden="true"
+        >
+          <circle cx="40" cy="40" r="24" fill="none" stroke="#FFFBEB" strokeWidth="2" strokeDasharray="10 6" />
+          <polygon
+            points="40,8 48,30 72,40 48,50 40,72 32,50 8,40 32,30"
+            fill={`${v.color || '#F59E0B'}33`}
+            stroke="#FEF08A"
+            strokeWidth="2.2"
+          />
+          <circle cx="40" cy="40" r="8" fill="#FFFBEB" opacity="0.92" />
+        </svg>
+      </div>
+    );
+  }
+
+  if (v.kind === 'SEAL_STAMP') {
+    return (
+      <div className="relative w-20 h-20 flex items-center justify-center">
+        <div
+          className="anim-vfx-seal-stamp relative w-14 h-14 rounded-md border-[3px] flex items-center justify-center"
+          style={{
+            borderColor: '#DC2626',
+            backgroundColor: 'rgba(127, 29, 29, 0.88)',
+            boxShadow: '0 0 20px rgba(245, 196, 105, 0.7), inset 0 0 0 2px rgba(254, 240, 138, 0.72)',
+          }}
+          aria-hidden="true"
+        >
+          <span className="font-display text-2xl font-black text-[#FEF08A] leading-none select-none">
+            令
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (v.kind === 'THUNDER_STRIKE') {
+    return (
+      <div className="relative w-20 h-24 flex items-center justify-center">
+        <div
+          className="anim-vfx-hit-core absolute bottom-2 w-12 h-12 rounded-full"
+          style={{
+            background: 'radial-gradient(circle, #FFFFFF 0%, #38BDF8 45%, transparent 75%)',
+          }}
+        />
+        <svg
+          viewBox="0 0 64 80"
+          className="anim-vfx-thunder-strike relative w-full h-full"
+          style={{ filter: 'drop-shadow(0 0 10px #38BDF8)' }}
+          aria-hidden="true"
+        >
+          <polyline
+            points="36,2 22,30 34,30 20,58 32,58 24,78"
+            fill="none"
+            stroke="#7DD3FC"
+            strokeWidth="8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <polyline
+            points="36,2 22,30 34,30 20,58 32,58 24,78"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="24" cy="70" r="8" fill="none" stroke="#FEF08A" strokeWidth="2" />
+        </svg>
+      </div>
+    );
+  }
+
   if (
     v.kind === 'FIRE' ||
     v.kind === 'WATER' ||
@@ -931,6 +1051,7 @@ export const BoardTrajectoryOverlay: React.FC<{
               fill="none"
               stroke="#FFFFFF"
               strokeWidth="2.2"
+              strokeDasharray={t.kind === 'HEAL_STREAM' ? '8 6' : undefined}
               strokeLinecap="round"
               opacity="0.9"
               className="anim-traj-streak"

@@ -566,7 +566,35 @@ import {
   evaluatePaladinSanctuaryUnlock,
   unlockCitadelSpecialFormation,
 } from './utils/combatMath';
-import { playSfx, setSoundMuted } from './utils/sound';
+import {
+  getBgmEnabled,
+  getBgmVolume,
+  getSfxVolume,
+  playSfx,
+  setBgmEnabled,
+  setBgmVolume,
+  setSfxVolume,
+  setSoundMuted,
+  stopAmbientBgm,
+  unlockAudioOnGesture,
+} from './utils/sound';
+import {
+  analyzeDeployedTeamBalance,
+  evaluateWarlordRank,
+  getDailyMilitaryOmen,
+  getResourceHealthStatus,
+  getThreeKingdomsSeason,
+} from './utils/rpgPolish2026';
+import { RpgToastItem, RpgToastStack, RpgToastTone } from './components/RpgToastStack';
+import { WarlordCommandModal } from './components/WarlordCommandModal';
+import { PatchNotesTimelineModal } from './components/PatchNotesTimelineModal';
+import { WarCouncilBriefingModal } from './components/WarCouncilBriefingModal';
+import {
+  getUnreadPatchCount,
+  readLastReadPatchWaveId,
+  writeLastReadPatchWaveId,
+} from './data/patchNotesData';
+import { getProverbForDay } from './utils/rpgMajorWave2';
 import type { CitadelCraftSubTab, CitadelTab } from './components/CitadelView';
 import type { TrainingSubTab } from './components/TrainingGroundView';
 import type { ScenarioSubTab } from './components/ScenarioView';
@@ -591,11 +619,22 @@ const StrategyTechModal = React.lazy(() => import('./components/StrategyTechModa
 const ImperialEventModal = React.lazy(() => import('./components/ImperialEventModal').then((m) => ({ default: m.ImperialEventModal })));
 const PetNurtureModal = React.lazy(() => import('./components/PetNurtureModal').then((m) => ({ default: m.PetNurtureModal })));
 
-const LazyViewFallback: React.FC = () => (
-  <div className="w-full min-h-[240px] flex items-center justify-center bg-[#111317]/60 text-[#D4A853] text-xs font-bold tracking-wider">
-    화면을 불러오는 중…
-  </div>
-);
+const LazyViewFallback: React.FC<{ day?: number }> = ({ day = 1 }) => {
+  const proverb = getProverbForDay(day);
+  return (
+    <div className="w-full min-h-[260px] flex flex-col items-center justify-center gap-3 px-6 text-center bg-[#111317]/60 text-[#D4A853] anim-rpg-fade">
+      <div className="w-10 h-10 rounded-lg border-2 border-[#E5BC66]/80 bg-gradient-to-b from-[#7E2119] to-[#46110D] flex items-center justify-center font-display text-lg font-black text-[#FFF2CE] shadow-lg anim-rpg-aura">
+        漢
+      </div>
+      <span className="text-xs font-semibold tracking-wider text-[#DEC89F]">
+        군부 서고를 펼치는 중…
+      </span>
+      <p className="max-w-md text-[11px] text-[#A89880] italic">
+        “{proverb.quote}” — {proverb.author}
+      </p>
+    </div>
+  );
+};
 import {
   PET_DAILY_NURTURE_LIMIT,
   PET_DEFS,
@@ -2037,7 +2076,62 @@ export default function App() {
   const [showTechModal, setShowTechModal] = useState(false);
   const [showEventModal, setShowEventModal] = useState(false);
   const [showPetModal, setShowPetModal] = useState(false);
+  const [showCommandModal, setShowCommandModal] = useState(false);
+  const [showPatchNotesModal, setShowPatchNotesModal] = useState(false);
+  const [showWarCouncilModal, setShowWarCouncilModal] = useState(false);
+  const [lastReadPatchWaveId, setLastReadPatchWaveId] = useState<string | null>(() =>
+    readLastReadPatchWaveId()
+  );
   const [codexTab, setCodexTab] = useState<CodexSectionTab | null>(null);
+  const [sfxVol, setSfxVol] = useState<number>(() => getSfxVolume());
+  const [bgmOn, setBgmOn] = useState<boolean>(() => getBgmEnabled());
+  const [bgmVol, setBgmVol] = useState<number>(() => getBgmVolume());
+  const [lastSavedLabel, setLastSavedLabel] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<RpgToastItem[]>([]);
+  const toastTimersRef = useRef<Map<string, number>>(new Map());
+  const toastSeqRef = useRef(0);
+
+  const dismissToast = (id: string) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const pushToast = (message: string, tone: RpgToastTone = 'info', durationMs = 3000) => {
+    toastSeqRef.current += 1;
+    const id = `t_${Date.now()}_${toastSeqRef.current}`;
+    setToasts((prev) => {
+      const next = [...prev, { id, message, tone, durationMs }];
+      if (next.length > 4) {
+        const evicted = next.slice(0, next.length - 4);
+        for (const e of evicted) {
+          const oldTimer = toastTimersRef.current.get(e.id);
+          if (oldTimer !== undefined) {
+            window.clearTimeout(oldTimer);
+            toastTimersRef.current.delete(e.id);
+          }
+        }
+        return next.slice(-4);
+      }
+      return next;
+    });
+    const timer = window.setTimeout(() => {
+      toastTimersRef.current.delete(id);
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, durationMs);
+    toastTimersRef.current.set(id, timer);
+  };
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
   const [armoryTreasureShopNonce, setArmoryTreasureShopNonce] = useState(0);
   const [scenarioInitialSubTab, setScenarioInitialSubTab] = useState<ScenarioSubTab>('SPECIAL_BATTLEFIELD');
   const [scenarioSubTabNonce, setScenarioSubTabNonce] = useState(0);
@@ -2125,10 +2219,151 @@ export default function App() {
     setSoundMuted(save.soundMuted);
   }, [save.soundMuted]);
 
+  // 2026 Audio gesture unlock + BGM lifecycle (mount-only so modal toggles never kill BGM)
+  useEffect(() => {
+    const handleFirstGesture = () => unlockAudioOnGesture();
+    window.addEventListener('pointerdown', handleFirstGesture, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      stopAmbientBgm();
+    };
+  }, []);
+
+  // Global keyboard shortcuts (1-9, P, N, B, L, Q, M, Esc)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === 'Escape') {
+        if (showPatchNotesModal) { setShowPatchNotesModal(false); return; }
+        if (showWarCouncilModal) { setShowWarCouncilModal(false); return; }
+        if (showCommandModal) { setShowCommandModal(false); return; }
+        if (codexTab) { setCodexTab(null); return; }
+        if (showRecruit) { setShowRecruit(false); return; }
+        if (showQuestsModal) { setShowQuestsModal(false); return; }
+        if (showLedgerModal) { setShowLedgerModal(false); return; }
+        if (showTechModal) { setShowTechModal(false); return; }
+        if (showEventModal) { setShowEventModal(false); return; }
+        if (showPetModal) { setShowPetModal(false); return; }
+        return;
+      }
+
+      const lower = e.key.toLowerCase();
+      if (lower === 'm') {
+        setSave((prev) => {
+          const nextMuted = !prev.soundMuted;
+          pushToast(nextMuted ? '효과음을 음소거했습니다.' : '효과음을 켰습니다.', 'info', 2000);
+          return { ...prev, soundMuted: nextMuted };
+        });
+        return;
+      }
+      if (activeBattle) return;
+
+      if (lower === 'p') {
+        playSfx('scroll_open');
+        setShowCommandModal((v) => !v);
+        return;
+      }
+      if (lower === 'n') {
+        playSfx('scroll_open');
+        setShowPatchNotesModal((v) => !v);
+        return;
+      }
+      if (lower === 'b') {
+        playSfx('scroll_open');
+        setShowWarCouncilModal((v) => !v);
+        return;
+      }
+      if (lower === 'l') {
+        playSfx('scroll_open');
+        setShowLedgerModal((v) => !v);
+        return;
+      }
+      if (lower === 'q') {
+        playSfx('scroll_open');
+        setShowQuestsModal((v) => !v);
+        return;
+      }
+      if (/^[1-9]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        const targetNav = NAV_ITEMS[idx];
+        if (targetNav) {
+          playSfx('tab_switch');
+          if (targetNav.id === 'EXPEDITION') setExpeditionViewMode(undefined);
+          setActiveTab(targetNav.id);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [
+    activeBattle,
+    codexTab,
+    showCommandModal,
+    showEventModal,
+    showLedgerModal,
+    showPatchNotesModal,
+    showPetModal,
+    showQuestsModal,
+    showRecruit,
+    showTechModal,
+    showWarCouncilModal,
+  ]);
+
+  const unreadPatchCount = useMemo(
+    () => getUnreadPatchCount(lastReadPatchWaveId),
+    [lastReadPatchWaveId]
+  );
+
+  const seasonInfo = useMemo(() => getThreeKingdomsSeason(save.day), [save.day]);
+  const dailyOmen = useMemo(() => getDailyMilitaryOmen(save.day), [save.day]);
+  const teamBalance = useMemo(
+    () => analyzeDeployedTeamBalance(save.roster, save.deployedIds),
+    [save.roster, save.deployedIds]
+  );
+  const resourceHealth = useMemo(
+    () => getResourceHealthStatus(save.gold, save.food ?? 0),
+    [save.gold, save.food]
+  );
+  const warlordRank = useMemo(() => {
+    const heroes = Object.values(save.roster);
+    const avgLv =
+      heroes.length > 0
+        ? heroes.reduce((s, h) => s + (h.level || 1), 0) / heroes.length
+        : 1;
+    return evaluateWarlordRank({
+      wins: save.totalVictories ?? 0,
+      heroCount: heroes.length,
+      avgHeroLevel: avgLv,
+      bestTowerFloor: save.highestTowerFloor ?? 0,
+      achievementsUnlocked: save.claimedAchievementIds?.length ?? 0,
+      capturedRegions: save.conqueredProvinceIds?.length ?? 0,
+      totalDay: save.day,
+    });
+  }, [
+    save.roster,
+    save.totalVictories,
+    save.highestTowerFloor,
+    save.claimedAchievementIds,
+    save.conqueredProvinceIds,
+    save.day,
+  ]);
+
   useEffect(() => {
     if (lastPersistedSaveRef.current === save && !forceImmediateSaveRef.current) {
       return;
     }
+    const formatNow = () => {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+    };
     const shouldFlushNow =
       forceImmediateSaveRef.current ||
       shouldFlushSaveImmediately(lastPersistedSaveRef.current, save);
@@ -2141,6 +2376,7 @@ export default function App() {
       forceImmediateSaveRef.current = false;
       writeSaveToStorage(STORAGE_KEY, save);
       lastPersistedSaveRef.current = save;
+      setLastSavedLabel(formatNow());
       return;
     }
 
@@ -2151,6 +2387,7 @@ export default function App() {
       saveDebounceTimerRef.current = null;
       writeSaveToStorage(STORAGE_KEY, latestSaveRef.current);
       lastPersistedSaveRef.current = latestSaveRef.current;
+      setLastSavedLabel(formatNow());
     }, 400);
   }, [save]);
 
@@ -11992,11 +12229,13 @@ export default function App() {
                       <button
                         key={item.id}
                         disabled={Boolean(activeBattle)}
+                        aria-current={active ? 'page' : undefined}
                         onClick={() => {
+                          playSfx('tab_switch');
                           if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
                           setActiveTab(item.id);
                         }}
-                        className={`inline-flex items-center rounded-lg border transition-all whitespace-nowrap shrink-0 ${
+                        className={`rpg-btn-press inline-flex items-center rounded-lg border transition-all whitespace-nowrap shrink-0 ${
                           isCompactLandscape
                             ? 'px-1.5 py-0.5 gap-0.5'
                             : isPhoneViewport
@@ -12035,14 +12274,76 @@ export default function App() {
                 </div>
               )}
 
-              {/* Zone 3: Forced Landscape Toggle + Primary Action */}
+              {/* Zone 3: War Council + Patch Notes + Warlord Hub + Forced Landscape Toggle + Primary Action */}
               <div className={`shrink-0 flex items-center ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
+                <button
+                  type="button"
+                  data-testid="open-war-council-modal"
+                  onClick={() => {
+                    playSfx('scroll_open');
+                    setShowWarCouncilModal(true);
+                  }}
+                  title="군주 참모실: 일일 브리핑·부대 공명·장수 컨디션·세이브 진단 (단축키 B)"
+                  className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors bg-[#201811] border-[#6B5030] text-[#F2E0B6] hover:border-[#E5BC66] ${
+                    isCompactLandscape
+                      ? 'px-1.5 py-0.5 text-[10px]'
+                      : 'px-2 py-1.5 text-xs'
+                  }`}
+                >
+                  <span>참모</span>
+                  {!isPhoneViewport && <span className="hidden xl:inline">실</span>}
+                </button>
+                <button
+                  type="button"
+                  data-testid="open-patch-notes-timeline"
+                  onClick={() => {
+                    playSfx('scroll_open');
+                    setShowPatchNotesModal(true);
+                  }}
+                  title="날짜·시간별 패치노트 연대기 (단축키 N)"
+                  className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    unreadPatchCount > 0
+                      ? 'bg-[#2B2012] border-[#C99B42] text-[#FDE68A] hover:border-[#FDE047]'
+                      : 'bg-[#201811] border-[#5E472B] text-[#DAC8A4] hover:border-[#C99B42]'
+                  } ${
+                    isCompactLandscape
+                      ? 'px-1.5 py-0.5 text-[10px]'
+                      : 'px-2 py-1.5 text-xs'
+                  }`}
+                >
+                  <span>패치</span>
+                  {unreadPatchCount > 0 && (
+                    <span className="font-mono-num text-[#FDE047]">+{unreadPatchCount}</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  data-testid="open-warlord-command-hub"
+                  onClick={() => {
+                    playSfx('scroll_open');
+                    setShowCommandModal(true);
+                  }}
+                  title="군주 위명·계절·오늘의 군점·오디오·단축키 (단축키 P)"
+                  className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors bg-[#221912] border-[#6E5331] text-[#F5D689] hover:border-[#E5BC66] ${
+                    isCompactLandscape
+                      ? 'px-1.5 py-0.5 text-[10px]'
+                      : 'px-2.5 py-1.5 text-xs'
+                  }`}
+                >
+                  <span style={{ color: seasonInfo.accentColor }}>{seasonInfo.label}</span>
+                  {!isPhoneViewport && (
+                    <>
+                      <span aria-hidden="true" className="text-[#6E5D46]">·</span>
+                      <span>{warlordRank.current.title}</span>
+                    </>
+                  )}
+                </button>
                 <button
                   type="button"
                   data-testid="toggle-forced-landscape"
                   onClick={() => setForcedLandscape((v) => !v)}
                   title="화면 비율이 세로일 때도 강제 가로모드로 전환합니다"
-                  className={`inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     isCompactLandscape
                       ? 'px-1.5 py-0.5 text-[10px]'
                       : 'px-2.5 py-1.5 text-xs'
@@ -12290,7 +12591,7 @@ export default function App() {
                 }`
           }
         >
-          <Suspense fallback={<LazyViewFallback />}>
+          <Suspense fallback={<LazyViewFallback day={save.day} />}>
           {!save.started ? (
             <StarterCampModal onSelectStarter={handleSelectStarter} compact={isPhoneViewport} />
           ) : activeBattle ? (
@@ -12494,6 +12795,10 @@ export default function App() {
                   onOpenQuests={() => setShowQuestsModal(true)}
                   onOpenLedger={() => setShowLedgerModal(true)}
                   onOpenCodex={(tab) => setCodexTab(tab)}
+                  onOpenWarCouncil={() => {
+                    playSfx('scroll_open');
+                    setShowWarCouncilModal(true);
+                  }}
                   strategyTechOfficers={save.strategyTechOfficers ?? [null, null]}
                   onAssignTechOfficer={handleAssignTechOfficer}
                   onResearchTech={handleResearchTech}
@@ -12604,6 +12909,7 @@ export default function App() {
 
               {activeTab === 'ROSTER' && (
                 <HeroRosterView
+                  day={save.day}
                   roster={save.roster}
                   inventory={save.inventory}
                   buildings={save.buildings}
@@ -13094,7 +13400,9 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => {
+                  playSfx('tab_switch');
                   if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
                   setActiveTab(item.id);
                 }}
@@ -13252,6 +13560,94 @@ export default function App() {
       )}
       </Suspense>
       <GlobalDetailModal />
+      <WarlordCommandModal
+        open={showCommandModal}
+        onClose={() => setShowCommandModal(false)}
+        season={seasonInfo}
+        warlordRank={warlordRank}
+        dailyOmen={dailyOmen}
+        teamBalance={teamBalance}
+        resourceHealth={resourceHealth}
+        muted={save.soundMuted}
+        sfxVolume={sfxVol}
+        bgmEnabled={bgmOn}
+        bgmVolume={bgmVol}
+        lastSavedLabel={lastSavedLabel}
+        onToggleMute={() =>
+          setSave((prev) => ({ ...prev, soundMuted: !prev.soundMuted }))
+        }
+        onChangeSfxVolume={(v) => {
+          setSfxVol(v);
+          setSfxVolume(v);
+        }}
+        onToggleBgm={() => {
+          const next = !bgmOn;
+          setBgmOn(next);
+          setBgmEnabled(next);
+          pushToast(
+            next ? '5음계 배경음악을 켰습니다.' : '배경음악을 껐습니다.',
+            'info',
+            2000
+          );
+        }}
+        onChangeBgmVolume={(v) => {
+          setBgmVol(v);
+          setBgmVolume(v);
+        }}
+        onQuickNavigate={(focus) => {
+          if (activeBattle) return;
+          if (focus === 'BATTLE') setActiveTab('EXPEDITION');
+          else if (focus === 'CITADEL') setActiveTab('CITADEL');
+          else if (focus === 'TRAINING') setActiveTab('TRAINING_GROUND');
+          else if (focus === 'RECRUIT') setShowRecruit(true);
+        }}
+        onOpenPatchTimeline={() => {
+          playSfx('scroll_open');
+          setShowPatchNotesModal(true);
+        }}
+        onOpenWarCouncil={() => {
+          playSfx('scroll_open');
+          setShowWarCouncilModal(true);
+        }}
+        unreadPatchCount={unreadPatchCount}
+      />
+      <PatchNotesTimelineModal
+        open={showPatchNotesModal}
+        onClose={() => setShowPatchNotesModal(false)}
+        lastReadWaveId={lastReadPatchWaveId}
+        onMarkAllRead={(latestWaveId) => {
+          writeLastReadPatchWaveId(latestWaveId);
+          setLastReadPatchWaveId(latestWaveId);
+          playSfx('seal_stamp');
+          pushToast('모든 패치노트를 확인 완료로 기록했습니다.', 'success', 2400);
+        }}
+      />
+      <WarCouncilBriefingModal
+        open={showWarCouncilModal}
+        onClose={() => setShowWarCouncilModal(false)}
+        save={save}
+        claimableRewardsTotal={claimableRewards.total}
+        onActionJump={(target) => {
+          if (activeBattle) return;
+          playSfx('seal_stamp');
+          if (target === 'CITADEL') setActiveTab('CITADEL');
+          else if (target === 'EXPEDITION') setActiveTab('EXPEDITION');
+          else if (target === 'ROSTER') setActiveTab('ROSTER');
+          else if (target === 'TRAINING') setActiveTab('TRAINING_GROUND');
+          else if (target === 'QUESTS') setShowQuestsModal(true);
+          else if (target === 'RECRUIT') setShowRecruit(true);
+          else if (target === 'EVENT') setShowEventModal(true);
+        }}
+        onSelectHero={() => {
+          if (activeBattle) return;
+          playSfx('tab_switch');
+          setActiveTab('ROSTER');
+        }}
+      />
+      <RpgToastStack
+        toasts={toasts}
+        onDismiss={dismissToast}
+      />
       </div>
     </div>
     </DetailInspectProvider>

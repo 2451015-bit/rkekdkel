@@ -29,6 +29,7 @@ import { getElementMultiplier, resolveHeroPortraitUrl } from '../utils/combatMat
 import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
+import { playSfx } from '../utils/sound';
 
 interface DuelArenaPanelProps {
   save: GameSaveState;
@@ -123,12 +124,14 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
 
   const handleSelectStage = (stageId: string) => {
     clearAutoTimer();
+    playSfx('select');
     setSelectedStageId(stageId);
     setDuelState(null);
   };
 
   const handleSelectHero = (heroId: string) => {
     clearAutoTimer();
+    playSfx('select');
     setSelectedHeroId(heroId);
     setDuelState(null);
   };
@@ -136,6 +139,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
   const startDuel = (autoPlay: boolean) => {
     if (!activeCandidate || !stageUnlocked) return;
     clearAutoTimer();
+    playSfx('war_drum');
     const p = activeCandidate.profile;
     const e = enemyProfile;
     setDuelState({
@@ -174,10 +178,14 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
       enemySp: duelState.enemySp,
       playerStance: stance,
     });
+    if (!res.finished) {
+      playSfx(stance === 'ULTIMATE' ? 'crit' : 'clash');
+    }
 
     let rewardSummaryLabel = '';
     if (res.finished) {
       clearAutoTimer();
+      playSfx(res.victory ? 'victory' : 'defeat');
       const isFirstClear = res.victory && !clearedSet.has(selectedStage.id);
       const canClaimDaily = res.victory && dailyRemaining > 0;
       const earnedBundle = !res.victory
