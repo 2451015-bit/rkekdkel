@@ -65,13 +65,14 @@ import { enrichSkillsRecord } from './skillTaxonomy';
 
 export const BACKDROP_WAR_MAP = '/src/assets/images/battle_arena_2026_hd_1797838946419.jpg';
 export const BACKDROP_CITADEL = '/src/assets/images/battle_citadel_2026_hd_1797838946888.jpg';
-export const BACKDROP_TRAINING_COURTYARD = '/src/assets/images/backdrop_training_courtyard_1797048136225.jpg';
-export const BACKDROP_BANQUET_HALL = '/src/assets/images/backdrop_banquet_hall_1797048137392.jpg';
+export const BACKDROP_TRAINING_COURTYARD = '/src/assets/images/training_courtyard_2026_hd_1797867504509.jpg';
+export const BACKDROP_BANQUET_HALL = '/src/assets/images/banquet_hall_2026_hd_1797867505860.jpg';
 export const BACKDROP_DUEL_ARENA = '/src/assets/images/duel_arena_2026_hd_1797838948289.jpg';
-export const BACKDROP_BARRACKS_ARMORY = '/src/assets/images/backdrop_barracks_armory_1797048137063.jpg';
-export const BACKDROP_HERO_HALL = '/src/assets/images/backdrop_hero_hall_1797048137232.jpg';
+export const BACKDROP_BARRACKS_ARMORY = '/src/assets/images/armory_forge_2026_hd_1797867507228.jpg';
+export const BACKDROP_HERO_HALL = '/src/assets/images/hero_hall_2026_hd_1797867506218.jpg';
 export const BACKDROP_IMPERIAL_SCROLL = '/src/assets/images/backdrop_imperial_scroll_1797048137950.jpg';
-
+export const BACKDROP_WORLD_BOSS = '/src/assets/images/world_boss_altar_2026_hd_1797867505970.jpg';
+export const BACKDROP_TOWER_ARENA = '/src/assets/images/tower_citadel_2026_hd_1797867506420.jpg';
 export const VFX_SKILL_DRAGON_FLAME = '/src/assets/images/vfx_skill_dragon_flame_1797838947710.jpg';
 export const VFX_SKILL_AZURE_TEMPEST = '/src/assets/images/vfx_skill_azure_tempest_1797838948012.jpg';
 export const VFX_SKILL_JADE_BLOOM = '/src/assets/images/vfx_skill_jade_bloom_1797838946917.jpg';

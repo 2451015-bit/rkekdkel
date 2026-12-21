@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Flame, Gift, ShieldAlert, Skull, Swords } from 'lucide-react';
 import {
-  BACKDROP_DUEL_ARENA,
+  BACKDROP_WORLD_BOSS,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
@@ -78,9 +78,13 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
           }`}
         >
           <SmartImg
-            src={BACKDROP_DUEL_ARENA}
-            alt="패왕 토벌전"
-            className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+            src={BACKDROP_WORLD_BOSS}
+            alt="패왕 토벌전 제단"
+            className="absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none bg-gradient-to-r from-[#170B0A]/88 via-[#1E0F0E]/65 to-[#170B0A]/90"
           />
           <div className="relative z-10 flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg border border-[#E05A47] bg-[#3B1715] flex items-center justify-center shrink-0 shadow">
@@ -107,9 +111,9 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
           {bossTpl && bossClass && bossElem && (
             <div className="relative overflow-hidden rounded-xl border-2 border-[#A64236] bg-[#1F1411] p-4 flex flex-col @sm:flex-row items-start @sm:items-center gap-3.5 shadow-xl">
               <SmartImg
-                src={BACKDROP_DUEL_ARENA}
+                src={BACKDROP_WORLD_BOSS}
                 alt={todayBoss.name}
-                className="absolute inset-0 w-full h-full object-cover opacity-45 pointer-events-none"
+                className="absolute inset-0 w-full h-full object-cover opacity-60 pointer-events-none"
               />
               <div
                 aria-hidden="true"

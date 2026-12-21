@@ -27,6 +27,14 @@ import {
   evaluateSquadDoctrineResonance,
 } from '../utils/rpgMajorWave2';
 import {
+  computeCampaignModifiers,
+  evaluateCampaignThreat,
+  evaluateFormationMatchup,
+  loadCampaignTactics,
+  saveCampaignTactics,
+  type CampaignTacticsState,
+} from '../utils/tacticalExpansion2026';
+import {
   BACKDROP_WAR_MAP,
   CITADEL_EDICTS,
   ELEMENT_INFO,
@@ -71,6 +79,7 @@ import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 import { TacticalGuideModal } from './TacticalGuideModal';
+import { CampaignDifficultyModal } from './CampaignDifficultyModal';
 import { TowerArenaPanel } from './TowerArenaPanel';
 import { UnificationMapPanel } from './UnificationMapPanel';
 
@@ -350,9 +359,20 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   const [showReconModal, setShowReconModal] = useState<boolean>(false);
   const [reconTile, setReconTile] = useState<{ x: number; y: number } | null>(null);
   const [showTacticalGuide, setShowTacticalGuide] = useState<boolean>(false);
+  const [showCampaignDifficulty, setShowCampaignDifficulty] = useState<boolean>(false);
+  const [campaignTactics, setCampaignTactics] = useState<CampaignTacticsState>(() =>
+    loadCampaignTactics()
+  );
   const [sweepFeedback, setSweepFeedback] = useState<string | null>(null);
   const [diffTierGroup, setDiffTierGroup] = useState<'NORMAL' | 'NIGHTMARE' | 'MYTHIC'>('NORMAL');
   const isCompactMode = compact || compactLandscape;
+  const campaignMods = useMemo(
+    () => computeCampaignModifiers(campaignTactics),
+    [campaignTactics]
+  );
+  const handleUpdateCampaignTactics = (next: CampaignTacticsState) => {
+    setCampaignTactics(saveCampaignTactics(next));
+  };
 
   const groupedMissions = useMemo(() => {
     const map: Record<MissionCategory, MissionDef[]> = {
@@ -1345,6 +1365,58 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 장수 육성 → 배치에서 최소 1명의 장수를 편성하세요.
               </div>
             )}
+            {(() => {
+              const pFormId: FormationId = saveState?.formationId ?? 'SQUARE';
+              const deployedLevels = (saveState?.deployedIds ?? [])
+                .map((id) => saveState?.roster[id]?.level ?? 1);
+              const avgLv =
+                deployedLevels.length > 0
+                  ? deployedLevels.reduce((a, b) => a + b, 0) / deployedLevels.length
+                  : selectedMission.recommendedLevel;
+              const threat = evaluateCampaignThreat(selectedMission, avgLv, campaignMods);
+              const fMatch = evaluateFormationMatchup(pFormId, selectedMission.enemyFormationId ?? 'SQUARE');
+              return (
+                <button
+                  type="button"
+                  onClick={() => setShowCampaignDifficulty(true)}
+                  className={`w-full flex items-center justify-between gap-2 rounded-lg border border-[#4D3B28] bg-[#16110C] hover:border-[#D4A853] transition-colors cursor-pointer text-left ${
+                    isCompactMode ? 'px-2 py-1 text-[10px]' : 'px-2.5 py-2 text-[11px]'
+                  }`}
+                >
+                  <div className="min-w-0 flex items-center gap-1.5 truncate">
+                    <span className="font-bold whitespace-nowrap" style={{ color: campaignMods.difficulty.accentColor }}>
+                      {campaignMods.difficulty.name}
+                    </span>
+                    <span className="text-[#7E6E5B]">·</span>
+                    <span className="text-[#C8B89B] whitespace-nowrap">
+                      {campaignMods.tacticOrder.name}
+                    </span>
+                    {campaignMods.mutators.length > 0 && (
+                      <>
+                        <span className="text-[#7E6E5B]">·</span>
+                        <span className="text-[#F07A59] whitespace-nowrap">
+                          변이 {campaignMods.mutators.length}
+                        </span>
+                      </>
+                    )}
+                    {!isCompactMode && (
+                      <>
+                        <span className="text-[#7E6E5B]">·</span>
+                        <span className="whitespace-nowrap" style={{ color: fMatch.accentColor }}>
+                          {fMatch.label}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 font-mono-num shrink-0 whitespace-nowrap">
+                    <span style={{ color: threat.accentColor }}>{threat.rating}</span>
+                    <span className="text-[#F2C15A] font-bold">
+                      ×{campaignMods.rewardMult.toFixed(2)}
+                    </span>
+                  </div>
+                </button>
+              );
+            })()}
             <div className={onSweepMission && sweepStatus ? 'grid grid-cols-12 gap-1.5' : ''}>
               <button
                 type="button"
@@ -1853,6 +1925,25 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           compact={compact}
         />
       )}
+      {showCampaignDifficulty && (() => {
+        const deployedLevels = (saveState?.deployedIds ?? [])
+          .map((id) => saveState?.roster[id]?.level ?? 1);
+        const avgLv =
+          deployedLevels.length > 0
+            ? deployedLevels.reduce((a, b) => a + b, 0) / deployedLevels.length
+            : selectedMission.recommendedLevel;
+        return (
+          <CampaignDifficultyModal
+            open={showCampaignDifficulty}
+            onClose={() => setShowCampaignDifficulty(false)}
+            tactics={campaignTactics}
+            onChangeTactics={handleUpdateCampaignTactics}
+            mission={selectedMission}
+            playerFormationId={saveState?.formationId ?? 'SQUARE'}
+            avgPartyLevel={avgLv}
+          />
+        );
+      })()}
     </div>
   );
 };

@@ -764,7 +764,7 @@ export const TrainingSparringArena: React.FC<TrainingSparringArenaProps> = ({
               <SmartImg
                 src={BACKDROP_TRAINING_COURTYARD}
                 alt="연무 대련장"
-                className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+                className="absolute inset-0 w-full h-full object-cover opacity-50 pointer-events-none"
               />
               <div
                 aria-hidden="true"

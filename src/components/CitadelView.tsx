@@ -5292,9 +5292,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             <SmartImg
               src={BACKDROP_TRAINING_COURTYARD}
               alt="치소 마정감"
-              className="absolute inset-0 w-full h-full object-cover opacity-40 pointer-events-none"
+              className="absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none"
             />
-            <div className={`relative bg-gradient-to-r from-[#1A120B]/92 via-[#231910]/85 to-[#140E09]/92 ${compact ? 'p-3' : 'p-4'} flex flex-wrap items-center justify-between gap-2`}>
+            <div className={`relative bg-gradient-to-r from-[#1A120B]/88 via-[#231910]/68 to-[#140E09]/88 ${compact ? 'p-3' : 'p-4'} flex flex-wrap items-center justify-between gap-2`}>
               <div className="flex items-center gap-3">
                 <button
                   type="button"

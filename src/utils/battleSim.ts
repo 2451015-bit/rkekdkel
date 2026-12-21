@@ -16,10 +16,15 @@ import {
   isMasterEligibleHero,
 } from '../data/gameData';
 import {
-  getArmyRpgTraitTotals,
   getHeroActiveTrainingSkillIdsForScope,
+  getArmyRpgTraitTotals,
   TRAINING_BATTLEFIELD_BUFFS,
 } from '../data/trainingOverhaulData';
+import {
+  computeCampaignModifiers,
+  loadCampaignTactics,
+  type CampaignTacticsState,
+} from './tacticalExpansion2026';
 import {
   isBossSupremeSkillActive,
   resolveEnemyBossMechanicId,
@@ -621,8 +626,14 @@ export interface SimResult {
   allyAvgAtk: number;
 }
 
-export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed = 1): SimResult {
+export function simulateBattle(
+  preset: SimPartyPreset,
+  mission: MissionDef,
+  seed = 1,
+  campaignTactics?: CampaignTacticsState
+): SimResult {
   const rng = createSeededRng(seed);
+  const campaignMods = computeCampaignModifiers(campaignTactics ?? loadCampaignTactics());
   const bonds = createInitialBonds();
   if (preset.bondLevel > 0) {
     const aff = preset.bondLevel === 3 ? 250 : preset.bondLevel === 2 ? 140 : 70;
@@ -878,8 +889,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
         (slot.heroId === 'suyeonhwa' && getGongsunMasterRank(hero) >= 2 ? 15 : 0) +
         (guojiaRejuv.active ? 12 : 0) +
         transAwakening.startSp +
-        paladinBonuses.startSp +
-        (natMilMods?.startSp ?? 0)
+        (paladinBonuses.startSp ?? 0) +
+        (natMilMods?.startSp ?? 0) +
+        campaignMods.allyStartSpBonus
     );
     const initialStatuses: BattleUnit['statuses'] = [];
     const pushSimStatus = (type: BattleUnit['statuses'][number]['type'], turns: number) => {
@@ -908,6 +920,9 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       pushSimStatus('SHIELD', 2);
       pushSimStatus('ATK_UP', 2);
     }
+    if (campaignMods.allyOpeningShield) pushSimStatus('SHIELD', 2);
+    if (campaignMods.allyOpeningAtkUp) pushSimStatus('ATK_UP', 2);
+    if (campaignMods.allyOpeningDefUp) pushSimStatus('DEF_UP', 2);
 
     const regGrantedSkills = getHeroSpecialRegimentSkillIds(assignedReg?.def.id, slot.heroId);
     const flagGrantedSkills = getHeroStrategicFlagSkillIds(assignedFlag?.def.id);
@@ -991,7 +1006,7 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
       element: tpl.element,
       traits: [...hero.activeTraits],
       stats: derived,
-      hp: derived.maxHp,
+      hp: Math.max(1, Math.round(derived.maxHp * (campaignMods.allyStartHpPct / 100))),
       sp: startSp,
       x: spawnPositions.allyCoords[allyIdx]?.x ?? (slot.row === 'FRONT' ? 1 : 0),
       y: spawnPositions.allyCoords[allyIdx]?.y ?? (allyIdx % rows),
@@ -1093,18 +1108,48 @@ export function simulateBattle(preset: SimPartyPreset, mission: MissionDef, seed
     if (mission.difficulty >= 5 && !enemyTraits.includes('iron_bulwark')) enemyTraits.push('iron_bulwark');
     if (mission.difficulty >= 7 && e.isBoss && !enemyTraits.includes('one_vs_thousand')) enemyTraits.push('one_vs_thousand');
 
-    const enemyStats = { ...baseDerived };
+    const enemyStats = {
+      ...baseDerived,
+      maxHp: Math.max(1, Math.round(baseDerived.maxHp * campaignMods.enemyHpMult)),
+      atk: Math.max(
+        1,
+        Math.round(
+          baseDerived.atk *
+            campaignMods.enemyAtkMult *
+            (e.isBoss ? campaignMods.bossAtkMult : 1)
+        )
+      ),
+      def: Math.max(1, Math.round(baseDerived.def * campaignMods.enemyDefMult)),
+    };
     const enemyStatuses: BattleUnit['statuses'] = [];
-    let enemyHp = baseDerived.maxHp;
-    let enemySp = Math.min(baseDerived.maxSp, (e.isBoss ? 68 : 55) + (mission.difficulty >= 4 ? (mission.difficulty - 3) * 6 : 0));
-
+    let enemyHp = enemyStats.maxHp;
+    let enemySp = Math.max(
+      0,
+      Math.min(
+        enemyStats.maxSp,
+        (e.isBoss ? 68 : 55) +
+          (mission.difficulty >= 4 ? (mission.difficulty - 3) * 6 : 0) +
+          campaignMods.enemyStartSpBonus
+      )
+    );
+    if (campaignMods.enemyOpeningShield || (e.isBoss && campaignMods.bossOpeningShield)) {
+      enemyStatuses.push({ type: 'SHIELD', turns: 2 });
+    }
+    if (campaignMods.enemyOpeningAtkUp) {
+      enemyStatuses.push({ type: 'ATK_UP', turns: 2 });
+    }
+    if (campaignMods.enemyOpeningMoraleDown) {
+      enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+    }
     if (preset.activeStratagemOpId === 'DISCORD_SCHEME') {
       const mult = 1 - stratagemEval.enemyDebuffPct / 100;
       enemyStats.atk = Math.max(1, Math.round(enemyStats.atk * mult));
       enemyStats.def = Math.max(1, Math.round(enemyStats.def * mult));
-      enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+      if (!enemyStatuses.some((s) => s.type === 'MORALE_DOWN')) {
+        enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+      }
     } else if (preset.activeStratagemOpId === 'FIRE_AMBUSH') {
-      enemyHp = Math.max(1, baseDerived.maxHp - Math.round(baseDerived.maxHp * (stratagemEval.fireDamagePct / 100)));
+      enemyHp = Math.max(1, enemyStats.maxHp - Math.round(enemyStats.maxHp * (stratagemEval.fireDamagePct / 100)));
       enemyStatuses.push({ type: 'BURN', turns: 2 });
     } else if (preset.activeStratagemOpId === 'SUPPLY_RAID') {
       const mult = 1 - stratagemEval.enemyDebuffPct / 100;

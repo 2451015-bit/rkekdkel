@@ -273,6 +273,12 @@ import {
 import { playSfx } from '../utils/sound';
 import { evaluateBattlePerformance, getContextBattleTip } from '../utils/rpgPolish2026';
 import {
+  computeCampaignModifiers,
+  evaluateBattleObjectives,
+  formatCampaignModifierBadge,
+  loadCampaignTactics,
+} from '../utils/tacticalExpansion2026';
+import {
   ACQUISITION_PATH_LABELS,
   LOOT_GRADE_LABELS,
   getCatalogItem,
@@ -1822,6 +1828,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   );
   const colEval = useMemo(() => evaluateCollections(roster, inventory), [roster, inventory]);
   const activePetBonuses = useMemo(() => computeActivePetBonuses(pets), [pets]);
+  const campaignMods = useMemo(() => computeCampaignModifiers(loadCampaignTactics()), []);
 
   // Initialize battle units
   const [units, setUnits] = useState<BattleUnit[]>(() => {
@@ -2048,7 +2055,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (guojiaRejuv.active ? 12 : 0) +
             transAwakening.startSp +
             paladinBonuses.startSp +
-            (natMilMods?.startSp ?? 0)
+            (natMilMods?.startSp ?? 0) +
+            campaignMods.allyStartSpBonus
         );
 
         const initialStatuses: BattleUnit['statuses'] = [];
@@ -2085,6 +2093,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           pushInitStatus('SHIELD', 2);
           pushInitStatus('ATK_UP', 2);
         }
+        if (campaignMods.allyOpeningShield) pushInitStatus('SHIELD', 2);
+        if (campaignMods.allyOpeningAtkUp) pushInitStatus('ATK_UP', 2);
+        if (campaignMods.allyOpeningDefUp) pushInitStatus('DEF_UP', 2);
 
         const equippedItemNames: string[] = [];
         const equippedTemplateIds: string[] = [];
@@ -2186,7 +2197,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           element: tpl.element,
           traits: [...hero.activeTraits],
           stats: derived,
-          hp: derived.maxHp,
+          hp: Math.max(1, Math.round(derived.maxHp * (campaignMods.allyStartHpPct / 100))),
           sp: startSp,
           x: spawnPositions.allyCoords[allyIdx]?.x ?? (slot.row === 'FRONT' ? 1 : 0),
           y: spawnPositions.allyCoords[allyIdx]?.y ?? (allyIdx % initRows),
@@ -2290,19 +2301,47 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const bossMechanicId = e.isBoss
         ? resolveEnemyBossMechanicId(mission, e, bossOrderCounter++)
         : undefined;
-      const enemyStats = applyEnemyArchetypeToStats(baseDerived, archetypeId);
+      const enemyStatsRaw = applyEnemyArchetypeToStats(baseDerived, archetypeId);
+      const enemyStats = {
+        ...enemyStatsRaw,
+        maxHp: Math.max(1, Math.round(enemyStatsRaw.maxHp * campaignMods.enemyHpMult)),
+        atk: Math.max(
+          1,
+          Math.round(
+            enemyStatsRaw.atk *
+              campaignMods.enemyAtkMult *
+              (e.isBoss ? campaignMods.bossAtkMult : 1)
+          )
+        ),
+        def: Math.max(1, Math.round(enemyStatsRaw.def * campaignMods.enemyDefMult)),
+      };
       const enemyStatuses: BattleUnit['statuses'] = [];
       let enemyHp = enemyStats.maxHp;
-      let enemySp = Math.min(
-        enemyStats.maxSp,
-        (e.isBoss ? 68 : 55) + (mission.difficulty >= 4 ? (mission.difficulty - 3) * 6 : 0)
+      let enemySp = Math.max(
+        0,
+        Math.min(
+          enemyStats.maxSp,
+          (e.isBoss ? 68 : 55) +
+            (mission.difficulty >= 4 ? (mission.difficulty - 3) * 6 : 0) +
+            campaignMods.enemyStartSpBonus
+        )
       );
-
+      if (campaignMods.enemyOpeningShield || (e.isBoss && campaignMods.bossOpeningShield)) {
+        enemyStatuses.push({ type: 'SHIELD', turns: 2 });
+      }
+      if (campaignMods.enemyOpeningAtkUp) {
+        enemyStatuses.push({ type: 'ATK_UP', turns: 2 });
+      }
+      if (campaignMods.enemyOpeningMoraleDown) {
+        enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+      }
       if (activeCitadelStratagemOp === 'DISCORD_SCHEME') {
         const mult = 1 - stratagemEval.enemyDebuffPct / 100;
         enemyStats.atk = Math.max(1, Math.round(enemyStats.atk * mult));
         enemyStats.def = Math.max(1, Math.round(enemyStats.def * mult));
-        enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+        if (!enemyStatuses.some((s) => s.type === 'MORALE_DOWN')) {
+          enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+        }
       } else if (activeCitadelStratagemOp === 'FIRE_AMBUSH') {
         const ambushDmg = Math.round(enemyStats.maxHp * (stratagemEval.fireDamagePct / 100));
         enemyHp = Math.max(1, enemyStats.maxHp - ambushDmg);
@@ -3555,23 +3594,35 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const lootBonusTotal =
         castleBuffs.lootBonusPct +
         (edictSet.has('SPOILS_HUNTER') ? 40 : 0) +
-        (activeCitadelStratagemOp === 'SUPPLY_RAID' ? stratagemEval.lootBonusPct : 0);
+        (activeCitadelStratagemOp === 'SUPPLY_RAID' ? stratagemEval.lootBonusPct : 0) +
+        campaignMods.lootDropBonusPct;
+      const aliveAlliesEnd = nextUnits.filter((u) => u.team === 'ALLY' && u.hp > 0).length;
+      const totalAlliesEnd = Math.max(1, nextUnits.filter((u) => u.team === 'ALLY').length);
+      const objectiveEvalEnd = evaluateBattleObjectives({
+        mission,
+        victory,
+        turnsTaken: currentTurn,
+        alliesAlive: aliveAlliesEnd,
+        alliesTotal: totalAlliesEnd,
+        mods: campaignMods,
+      });
       const lootMult = victory ? 1 + lootBonusTotal / 100 : 1;
+      const objectiveGoldMult = victory ? 1 + objectiveEvalEnd.totalBonusGoldPct / 100 : 1;
       const baseGold = victory
-        ? Math.round(mission.rewardsPreview.gold * lootMult)
+        ? Math.round(mission.rewardsPreview.gold * lootMult * campaignMods.rewardMult * objectiveGoldMult)
         : Math.round(mission.rewardsPreview.gold * 0.25);
       const baseFame = victory
-        ? Math.round(mission.rewardsPreview.fame * lootMult)
+        ? Math.round(mission.rewardsPreview.fame * lootMult * campaignMods.fameMult)
         : 5;
-      const baseStones = victory ? Math.round(mission.rewardsPreview.stones * lootMult) : 0;
+      const baseStones = victory ? Math.round(mission.rewardsPreview.stones * lootMult * campaignMods.rewardMult) : 0;
       const baseWood = victory
-        ? Math.round(mission.rewardsPreview.wood * lootMult)
+        ? Math.round(mission.rewardsPreview.wood * lootMult * campaignMods.rewardMult)
         : Math.round(mission.rewardsPreview.wood * 0.25);
       const baseIron = victory
-        ? Math.round(mission.rewardsPreview.iron * lootMult)
+        ? Math.round(mission.rewardsPreview.iron * lootMult * campaignMods.rewardMult)
         : Math.round(mission.rewardsPreview.iron * 0.25);
       const baseStoneMat = victory
-        ? Math.round(mission.rewardsPreview.stoneMat * lootMult)
+        ? Math.round(mission.rewardsPreview.stoneMat * lootMult * campaignMods.rewardMult)
         : Math.round(mission.rewardsPreview.stoneMat * 0.25);
       const huntingTicketBonus = mission.category === 'HUNTING_GROUND' && mission.difficulty >= 4 ? 1 : 0;
       const ticketsEarned = victory
@@ -10451,6 +10502,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 >
                   예상 {liveGrade.grade}
                 </span>
+                {campaignMods.isModified && (
+                  <span
+                    className="hidden @md:inline font-mono-num whitespace-nowrap shrink-0 text-[#E5B85C]"
+                    title={campaignMods.mutators.map((m) => m.name).join(', ') || campaignMods.difficulty.description}
+                  >
+                    · {formatCampaignModifierBadge(campaignMods)}
+                  </span>
+                )}
               </div>
             );
           })() : null}
@@ -12522,6 +12581,54 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 </div>
               </div>
             </div>
+            {/* Tactical Objectives Summary */}
+            {(() => {
+              const aliveCount = units.filter((u) => u.team === 'ALLY' && u.hp > 0).length;
+              const totalCount = Math.max(1, units.filter((u) => u.team === 'ALLY').length);
+              const objEval = evaluateBattleObjectives({
+                mission: summary.mission,
+                victory: summary.victory,
+                turnsTaken: summary.turnsTaken,
+                alliesAlive: aliveCount,
+                alliesTotal: totalCount,
+                mods: campaignMods,
+              });
+              return (
+                <div className="rounded-lg border border-[#443525] bg-[#16110C] px-3 py-2.5 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-[#F5E6C8]">
+                      전술 목표 달성 {objEval.completedCount}/{objEval.items.length}
+                      <span className="ml-2 font-normal text-[#A8967E]">
+                        {formatCampaignModifierBadge(campaignMods)}
+                      </span>
+                    </span>
+                    {objEval.totalBonusGoldPct > 0 && (
+                      <span className="font-mono-num font-bold text-[#F2C15A]">
+                        목표 추가 은화 +{objEval.totalBonusGoldPct}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 @sm:grid-cols-3 gap-1.5 text-[10.5px]">
+                    {objEval.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`rounded border px-2 py-1.5 ${
+                          item.achieved
+                            ? 'border-[#3F7A5B] bg-[#13241B] text-[#C6F2DC]'
+                            : 'border-[#382C20] bg-[#1A140F] text-[#9A8972]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 font-semibold">
+                          <span>{item.label}</span>
+                          <span className="font-mono-num">{item.progressText}</span>
+                        </div>
+                        <div className="text-[10px] opacity-80 truncate">{item.description}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Individual Hero Battle Record (EXP only comes from Military Books) */}
             <div className="space-y-2">

@@ -10,6 +10,12 @@ const ASSETS_WITHOUT_WEBP = new Set<string>([
   'vfx_skill_dragon_flame_1797838947710.jpg',
   'vfx_skill_azure_tempest_1797838948012.jpg',
   'vfx_skill_jade_bloom_1797838946917.jpg',
+  'hero_hall_2026_hd_1797867506218.jpg',
+  'training_courtyard_2026_hd_1797867504509.jpg',
+  'armory_forge_2026_hd_1797867507228.jpg',
+  'banquet_hall_2026_hd_1797867505860.jpg',
+  'world_boss_altar_2026_hd_1797867505970.jpg',
+  'tower_citadel_2026_hd_1797867506420.jpg',
 ]);
 
 export function resolveOptimizedAssetUrl(src?: string): string {

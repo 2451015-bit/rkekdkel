@@ -12,7 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
-  BACKDROP_DUEL_ARENA,
+  BACKDROP_TOWER_ARENA,
   ELEMENT_INFO,
   ENEMY_TEMPLATES,
   FORMATIONS,
@@ -181,9 +181,13 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
           }`}
         >
           <SmartImg
-            src={BACKDROP_DUEL_ARENA}
-            alt="천하비무탑"
-            className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+            src={BACKDROP_TOWER_ARENA}
+            alt="천하비무탑 전경"
+            className="absolute inset-0 w-full h-full object-cover opacity-55 pointer-events-none"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none bg-gradient-to-r from-[#130E0A]/88 via-[#1B140E]/60 to-[#130E0A]/90"
           />
           <div className="relative z-10 flex items-center gap-2 min-w-0">
             <div className="w-7 h-7 rounded-lg border border-[#D4A853]/85 bg-gradient-to-b from-[#493218] to-[#24170A] flex items-center justify-center shrink-0 shadow">
