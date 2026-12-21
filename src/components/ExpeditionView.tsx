@@ -635,7 +635,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
           {/* Top-left Map Theater Plaque (hidden in compact landscape so top nodes never collide) */}
           {!compactLandscape && (
             <div className={`relative z-10 flex items-center justify-between ${compact ? 'p-2' : 'p-3.5'}`}>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded border border-[#7A5E3B]/85 bg-[#17120D]/90 backdrop-blur-sm shadow">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded border border-[#7A5E3B]/85 bg-[#17120D]/90 shadow">
                 <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: activeTheater.accent }} />
                 <span className={`${compact ? 'text-[10.5px]' : 'text-xs'} font-bold text-[#F3E6CC]`}>
                   {activeTheater.title}
@@ -744,7 +744,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
 
                 {/* Compact Battlefield Banner Plate */}
                 <div
-                  className={`mt-1 rounded border text-center backdrop-blur-sm transition-colors shadow-md ${
+                  className={`mt-1 rounded border text-center transition-colors shadow-md ${
                     isCompactMode ? 'px-1.5 py-0.5 max-w-[92px]' : 'px-2 py-0.5 max-w-[138px]'
                   } ${
                     active
@@ -1338,7 +1338,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
       {showReconModal && (
         <div
           onClick={() => setShowReconModal(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-2 @xl:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-2 @xl:p-4"
         >
           <div
             data-testid="expedition-recon-modal"

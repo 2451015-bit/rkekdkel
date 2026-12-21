@@ -20,6 +20,7 @@ import {
   BuildingId,
   CommandSealState,
   GameSaveState,
+  GukgiBenefitOptionId,
   HeroInstance,
   MasterTreasureInstance,
   SpecialRegimentState,
@@ -34,9 +35,11 @@ import {
   evaluateTechResearchDiscount,
   getTechUpgradeCost,
 } from '../utils/progressionLogic';
+import { GUKGI_BENEFIT_OPTIONS } from '../systems/domestic/gukgiBenefitSystem';
+import { GukgiBenefitPanel } from './citadel/GukgiBenefitPanel';
 import { SmartImg } from './SmartImg';
 
-export type HanmalRelicTabId = 'GUKGI1' | 'GUKGI2' | 'GUKGI3' | 'SINGI';
+export type HanmalRelicTabId = 'GUKGI1' | 'GUKGI2' | 'GUKGI3' | 'SINGI' | 'BENEFIT';
 
 export const RELIC_TREE_BUILDING_IDS: BuildingId[] = [
   'grand_citadel',
@@ -198,6 +201,7 @@ const TAB_VISUAL_EDGES: Record<HanmalRelicTabId, TreeEdge[]> = {
     { from: 'imperial_forge', to: 'WAR_ART', dashed: true },
     { from: 'merchant_guild', to: 'TREASURE', dashed: true },
   ],
+  BENEFIT: [],
 };
 
 const TAB_THEME: Record<
@@ -243,6 +247,14 @@ const TAB_THEME: Record<
     accentHex: '#5ED098',
     badgeText: '치소·신기',
   },
+  BENEFIT: {
+    label: '군정·혜택',
+    shortLabel: '혜택·옵션',
+    diamondBg: '#1E3A4C',
+    diamondBorder: '#60A5FA',
+    accentHex: '#7DD3FC',
+    badgeText: '세금·요리·말',
+  },
 };
 
 export interface HanmalTechTreeBoardProps {
@@ -267,10 +279,12 @@ export interface HanmalTechTreeBoardProps {
   warArts?: Record<string, WarArtState>;
   commandSeals?: Record<string, CommandSealState>;
   masterTreasures?: MasterTreasureInstance[];
+  gukgiBenefitLevels?: Partial<Record<GukgiBenefitOptionId, number>>;
   compact?: boolean;
   onResearchTech?: (techId: string) => string;
   onUpgradeBuilding?: (id: BuildingId) => void;
   onAssignTechOfficer?: (slotIndex: 0 | 1, heroId: string | null) => string;
+  onUpgradeGukgiBenefit?: (optionId: GukgiBenefitOptionId) => string;
   onOpenTroopHall?: () => void;
   onClose: () => void;
 }
@@ -443,10 +457,12 @@ export const HanmalTechTreeBoard: React.FC<HanmalTechTreeBoardProps> = ({
   warArts,
   commandSeals,
   masterTreasures = [],
+  gukgiBenefitLevels,
   compact = false,
   onResearchTech,
   onUpgradeBuilding,
   onAssignTechOfficer,
+  onUpgradeGukgiBenefit,
   onOpenTroopHall,
   onClose,
 }) => {
@@ -670,9 +686,12 @@ export const HanmalTechTreeBoard: React.FC<HanmalTechTreeBoardProps> = ({
       setSelectedBuildingId(null);
       setSelectedSingiId(null);
       setSelectedTechId('tech_debuff_burn_ward');
-    } else {
+    } else if (tabId === 'SINGI') {
       setSelectedSingiId(null);
       setSelectedBuildingId('grand_citadel');
+    } else {
+      setSelectedSingiId(null);
+      setSelectedBuildingId(null);
     }
   };
 
@@ -746,7 +765,7 @@ export const HanmalTechTreeBoard: React.FC<HanmalTechTreeBoardProps> = ({
   return (
     <div
       onClick={onClose}
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/78 backdrop-blur-[2px] ${
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/85 ${
         compact ? 'p-1' : 'p-2 sm:p-4'
       }`}
     >
@@ -813,12 +832,19 @@ export const HanmalTechTreeBoard: React.FC<HanmalTechTreeBoardProps> = ({
           <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
             {/* Hanmal Underline Tab Navigation Bar */}
             <div className="shrink-0 flex items-stretch border-b border-[#6C5D4A]/80 bg-[#2C261F]/70 px-2 sm:px-4 overflow-x-auto no-scrollbar">
-              {(['GUKGI1', 'GUKGI2', 'GUKGI3', 'SINGI'] as const).map((tabId, idx) => {
+              {(['GUKGI1', 'GUKGI2', 'GUKGI3', 'SINGI', 'BENEFIT'] as const).map((tabId, idx) => {
                 const active = activeTab === tabId;
                 const info = TAB_THEME[tabId];
+                const benefitCur = GUKGI_BENEFIT_OPTIONS.reduce(
+                  (s, o) => s + (gukgiBenefitLevels?.[o.id] ?? 0),
+                  0
+                );
+                const benefitMax = GUKGI_BENEFIT_OPTIONS.reduce((s, o) => s + o.maxLevel, 0);
                 const prog =
                   tabId === 'SINGI'
                     ? `${RELIC_TREE_BUILDING_IDS.reduce((s, b) => s + (buildings[b] ?? 0), 0)}Lv`
+                    : tabId === 'BENEFIT'
+                    ? `${benefitCur}/${benefitMax}`
                     : `${groupInvested[tabId].cur}/${groupInvested[tabId].max}`;
                 return (
                   <button
@@ -865,7 +891,16 @@ export const HanmalTechTreeBoard: React.FC<HanmalTechTreeBoardProps> = ({
               </div>
             )}
 
-            {/* Split Content: Left Orthogonal Tech Tree + Right Ivory Parchment Scroll */}
+            {/* Split Content: Benefit Panel OR Left Orthogonal Tech Tree + Right Ivory Parchment Scroll */}
+            {activeTab === 'BENEFIT' ? (
+              <GukgiBenefitPanel
+                gold={gold}
+                fame={fame}
+                strategyTechLevels={strategyTechLevels}
+                gukgiBenefitLevels={gukgiBenefitLevels}
+                onUpgradeGukgiBenefit={onUpgradeGukgiBenefit}
+              />
+            ) : (
             <div className="flex-1 min-h-0 overflow-y-auto @3xl:overflow-hidden flex flex-col @3xl:flex-row gap-3 p-2.5 sm:p-4">
               {/* LEFT: Connected Orthogonal Diamond Tech Tree */}
               <div className="w-full @3xl:w-[53%] min-h-[380px] sm:min-h-[430px] @3xl:h-full relative rounded border border-[#5B4B39]/75 bg-[#201A14]/55 shadow-inner overflow-hidden shrink-0 @3xl:shrink">
@@ -1267,7 +1302,7 @@ export const HanmalTechTreeBoard: React.FC<HanmalTechTreeBoardProps> = ({
                                       alt={tpl.name}
                                       className="w-full h-full object-cover object-top"
                                     />
-                                    <span className="absolute inset-x-0 bottom-0 bg-black/75 text-[9.5px] font-bold text-[#FFE8B3] text-center truncate px-0.5 py-[1px]">
+                                    <span className="absolute inset-x-0 bottom-0 bg-black/84 text-[9.5px] font-bold text-[#FFE8B3] text-center truncate px-0.5 py-[1px]">
                                       {tpl.name}
                                     </span>
                                   </>
@@ -1422,6 +1457,7 @@ export const HanmalTechTreeBoard: React.FC<HanmalTechTreeBoardProps> = ({
                 </div>
               </div>
             </div>
+            )}
           </div>
 
           <LeatherStitchRail side="right" />

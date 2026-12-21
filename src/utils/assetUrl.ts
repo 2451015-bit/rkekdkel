@@ -3,7 +3,14 @@
  * to their optimized WebP counterpart when available while preserving original
  * URLs for assets that only ship as JPEG/PNG.
  */
-const ASSETS_WITHOUT_WEBP = new Set<string>();
+const ASSETS_WITHOUT_WEBP = new Set<string>([
+  'battle_arena_2026_hd_1797838946419.jpg',
+  'battle_citadel_2026_hd_1797838946888.jpg',
+  'duel_arena_2026_hd_1797838948289.jpg',
+  'vfx_skill_dragon_flame_1797838947710.jpg',
+  'vfx_skill_azure_tempest_1797838948012.jpg',
+  'vfx_skill_jade_bloom_1797838946917.jpg',
+]);
 
 export function resolveOptimizedAssetUrl(src?: string): string {
   if (!src) return '';

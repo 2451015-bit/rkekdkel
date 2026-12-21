@@ -84,7 +84,12 @@ import {
   getTalismanUpgradeSuccessRate,
   normalizeSpecialTalismansState,
 } from '../data/specialTalismans';
-import { STRATEGY_TECH_DEFS } from '../data/strategyExpansionData';
+import {
+  CITADEL_DIPLOMACY_ACTIONS,
+  CITADEL_READINESS_STANCES,
+  CITADEL_STRATAGEM_OPS,
+  STRATEGY_TECH_DEFS,
+} from '../data/strategyExpansionData';
 import {
   HERO_STAT_SHOP_ITEMS,
   RPG_TRAIT_DEFS,
@@ -141,11 +146,6 @@ import {
   COMMAND_SEAL_MAP,
   MAX_COMMAND_SEAL_LEVEL,
 } from '../data/commandSeals';
-import {
-  CITADEL_DIPLOMACY_ACTIONS,
-  CITADEL_READINESS_STANCES,
-  CITADEL_STRATAGEM_OPS,
-} from '../data/strategyExpansionData';
 import {
   ROULETTE_EXCLUSIVE_ITEM_IDS,
   TRAINING_GROUND_SKILL_IDS,

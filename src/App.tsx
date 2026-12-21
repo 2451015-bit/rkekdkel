@@ -262,11 +262,16 @@ import {
   BattleHistoryRecord,
   DailyQuestId,
   HeroJobId,
+  CaravanGuildState,
+  ChisoPrimaryFieldId,
+  GukgiBenefitOptionId,
   NationalPolicyId,
   NationalTaxRateTier,
   ProvinceControlState,
   PaladinSanctuaryState,
   PaladinVowId,
+  StableFeedStorageState,
+  StableFeedType,
 } from './types/game';
 import {
   ensureThreeSuppressionAffixes,
@@ -299,6 +304,31 @@ import {
   upgradeProvinceSector,
 } from './systems/territory/territorySystem';
 import { applyIntegratedGovernanceTurnStep } from './systems/simulation/dailyTurnSystem';
+import { upgradeGukgiBenefitOnSave } from './systems/domestic/gukgiBenefitSystem';
+import {
+  buyCaravanSupplyOnSave,
+  convertDishToRationOnSave,
+  createDefaultCaravanGuildState,
+  normalizeCaravanGuildState,
+  settleCaravanTaxOnSave,
+  updateCaravanGuildSettingsOnSave,
+} from './systems/domestic/caravanTaxSystem';
+import {
+  createDefaultStableFeedStorage,
+  depositFeedToStorageOnSave,
+  feedHorsesFromStorageOnSave,
+  normalizeStableFeedStorage,
+  updateStableFeedSettingsOnSave,
+} from './systems/domestic/stableFeedSystem';
+import {
+  assignChisoFieldOfficerOnSave,
+  craftChisoIndustryRecipeOnSave,
+  createDefaultChisoIndustryState,
+  normalizeChisoIndustryState,
+  performChisoGatherOnSave,
+  removePlacedFurnitureOnSave,
+  useChisoMaterialActionOnSave,
+} from './systems/domestic/chisoIndustrySystem';
 import {
   ACHIEVEMENT_DEFS,
   DAILY_QUEST_DEFS,
@@ -942,6 +972,10 @@ function createEmptySave(): GameSaveState {
     transcendentTrialsCleared: [],
     itemEconomy: createDefaultItemEconomyState(1),
     pets: createInitialPetSystemState(),
+    gukgiBenefitLevels: {},
+    caravanGuild: createDefaultCaravanGuildState(1),
+    stableFeedStorage: createDefaultStableFeedStorage(1),
+    chisoIndustry: createDefaultChisoIndustryState(1),
     jinhaeNamMokCount: 0,
     jinhaeChangryongUpgraded: false,
     rouletteSpinCount: 0,
@@ -1941,6 +1975,10 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
       lastDailyLedger: parsed.lastDailyLedger,
       paladinSanctuary: normalizePaladinSanctuaryState(parsed.paladinSanctuary),
       pets: normalizePetSystemState(parsed.pets),
+      gukgiBenefitLevels: parsed.gukgiBenefitLevels ?? {},
+      caravanGuild: normalizeCaravanGuildState(parsed.caravanGuild, parsed.day ?? 1),
+      stableFeedStorage: normalizeStableFeedStorage(parsed.stableFeedStorage, parsed.day ?? 1),
+      chisoIndustry: normalizeChisoIndustryState(parsed.chisoIndustry, parsed.day ?? 1),
       jinhaeNamMokCount:
         typeof parsed.jinhaeNamMokCount === 'number' && Number.isFinite(parsed.jinhaeNamMokCount)
           ? Math.max(0, Math.floor(parsed.jinhaeNamMokCount))
@@ -2146,6 +2184,7 @@ export default function App() {
   // Periodically check calendar day rollover for Citadel daily supply accumulation
   useEffect(() => {
     const interval = window.setInterval(() => {
+      if (document.hidden) return;
       setSave((prev) => syncDailySupplyState(prev));
     }, 30000);
     return () => window.clearInterval(interval);
@@ -2846,6 +2885,7 @@ export default function App() {
         strategyTechLevels: synced.strategyTechLevels,
         conqueredProvinceIds: synced.conqueredProvinceIds,
         threeExcellencies: synced.threeExcellencies,
+        gukgiBenefitLevels: synced.gukgiBenefitLevels,
       });
       const today = getTodayDateKey();
       const prevBooks = synced.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
@@ -5358,6 +5398,148 @@ export default function App() {
       ),
     }));
     return { ok: true, message: `국가 세율을 [${def.name}] 단계로 변경했습니다.` };
+  };
+
+  const handleUpgradeGukgiBenefit = (optionId: GukgiBenefitOptionId): string => {
+    const preview = upgradeGukgiBenefitOnSave(save, optionId);
+    if (!preview.ok) return preview.message;
+    playSfx('levelup');
+    setSave((prev) => {
+      const inner = upgradeGukgiBenefitOnSave(prev, optionId);
+      return inner.ok ? inner.nextSave : prev;
+    });
+    return preview.message;
+  };
+
+  const handleSettleCaravanTax = (
+    mode: 'FULL' | 'PREPAY' | 'DEFER',
+    daysOverride?: number
+  ): string => {
+    const preview = settleCaravanTaxOnSave(save, mode, daysOverride);
+    if (!preview.ok) return preview.message;
+    playSfx(mode === 'DEFER' ? 'select' : 'combo');
+    setSave((prev) => {
+      const inner = settleCaravanTaxOnSave(prev, mode, daysOverride);
+      return inner.ok ? inner.nextSave : prev;
+    });
+    return preview.message;
+  };
+
+  const handleConvertDishToRation = (itemId: string, qty: number): string => {
+    const preview = convertDishToRationOnSave(save, itemId, qty);
+    if (!preview.ok) return preview.message;
+    playSfx('heal');
+    setSave((prev) => {
+      const inner = convertDishToRationOnSave(prev, itemId, qty);
+      return inner.ok ? inner.nextSave : prev;
+    });
+    return preview.message;
+  };
+
+  const handleBuyCaravanSupply = (packId: string): string => {
+    const preview = buyCaravanSupplyOnSave(save, packId);
+    if (!preview.ok) return preview.message;
+    playSfx('combo');
+    setSave((prev) => {
+      const inner = buyCaravanSupplyOnSave(prev, packId);
+      return inner.ok ? inner.nextSave : prev;
+    });
+    return preview.message;
+  };
+
+  const handleUpdateCaravanSettings = (
+    patch: Partial<Pick<CaravanGuildState, 'autoSettleOnDay' | 'settlementCycleDays'>>
+  ) => {
+    playSfx('select');
+    setSave((prev) => updateCaravanGuildSettingsOnSave(prev, patch));
+  };
+
+  const handleDepositStableFeed = (
+    feedType: StableFeedType,
+    qty: number,
+    source: 'GOLD' | 'FOOD' | 'BAG_HAY'
+  ): string => {
+    const preview = depositFeedToStorageOnSave(save, feedType, qty, source);
+    if (!preview.ok) return preview.message;
+    playSfx('heal');
+    setSave((prev) => {
+      const inner = depositFeedToStorageOnSave(prev, feedType, qty, source);
+      return inner.ok ? inner.nextSave : prev;
+    });
+    return preview.message;
+  };
+
+  const handleFeedHorsesFromStorage = (
+    targetHorseId?: string,
+    preferredFeedType?: StableFeedType
+  ): string => {
+    const preview = feedHorsesFromStorageOnSave(save, targetHorseId, preferredFeedType);
+    if (!preview.ok) return preview.message;
+    playSfx('heal');
+    setSave((prev) => {
+      const inner = feedHorsesFromStorageOnSave(prev, targetHorseId, preferredFeedType);
+      return inner.ok ? inner.nextSave : prev;
+    });
+    return preview.message;
+  };
+
+  const handleUpdateStableFeedSettings = (
+    patch: Partial<
+      Pick<StableFeedStorageState, 'autoFeedEnabled' | 'autoFeedIntervalDays' | 'feedPriority'>
+    >
+  ) => {
+    playSfx('select');
+    setSave((prev) => updateStableFeedSettingsOnSave(prev, patch));
+  };
+
+  const handleChisoGather = (fieldId: ChisoPrimaryFieldId): string => {
+    const preview = performChisoGatherOnSave(save, fieldId);
+    if (!preview.ok) return preview.message;
+    playSfx('select');
+    setSave((prev) => {
+      const inner = performChisoGatherOnSave(prev, fieldId);
+      return inner.ok ? inner.nextSave : prev;
+    });
+    return preview.message;
+  };
+
+  const handleChisoCraft = (recipeId: string, qty = 1): string => {
+    const preview = craftChisoIndustryRecipeOnSave(save, recipeId, qty);
+    if (!preview.ok) return preview.message;
+    playSfx('skill');
+    setSave((prev) => {
+      const inner = craftChisoIndustryRecipeOnSave(prev, recipeId, qty);
+      return inner.ok ? inner.nextSave : prev;
+    });
+    return preview.message;
+  };
+
+  const handleChisoMaterialAction = (
+    materialId: string,
+    action: 'TO_RATION' | 'TO_FEED' | 'SELL_GOLD' | 'TRIBUTE_FAME' | 'PLACE_FURNISHING',
+    qty = 1
+  ): string => {
+    const preview = useChisoMaterialActionOnSave(save, materialId, action, qty);
+    if (!preview.ok) return preview.message;
+    playSfx(action === 'SELL_GOLD' ? 'select' : 'heal');
+    setSave((prev) => {
+      const inner = useChisoMaterialActionOnSave(prev, materialId, action, qty);
+      return inner.ok ? inner.nextSave : prev;
+    });
+    return preview.message;
+  };
+
+  const handleAssignChisoFieldOfficer = (
+    fieldId: ChisoPrimaryFieldId,
+    heroId: string | null
+  ) => {
+    playSfx('select');
+    setSave((prev) => assignChisoFieldOfficerOnSave(prev, fieldId, heroId));
+  };
+
+  const handleRemovePlacedFurniture = (materialId: string) => {
+    playSfx('select');
+    setSave((prev) => removePlacedFurnitureOnSave(prev, materialId));
   };
 
   const handleConscriptTroops = (batchSize = 500): { ok: boolean; message: string } => {
@@ -10562,6 +10744,7 @@ export default function App() {
       strategyTechLevels: prev.strategyTechLevels,
       conqueredProvinceIds: prev.conqueredProvinceIds,
       threeExcellencies: prev.threeExcellencies,
+      gukgiBenefitLevels: prev.gukgiBenefitLevels,
     });
     const prevBooks = prev.droppedMilitaryBooks ?? { LOW: 0, MID: 0, HIGH: 0, LEGEND: 0 };
     const keepHero = prev.citadelAssignments?.grand_citadel
@@ -11272,6 +11455,7 @@ export default function App() {
       policyId: save.citadelPolicy ?? 'BALANCED',
       strategyTechLevels: save.strategyTechLevels,
       conqueredProvinceIds: save.conqueredProvinceIds,
+      gukgiBenefitLevels: save.gukgiBenefitLevels,
     });
     const baseOut = buildQuickSweepOutcome({
       mission,
@@ -12343,6 +12527,19 @@ export default function App() {
                   onDrillTroops={handleDrillTroops}
                   onAppointProvinceGovernor={handleAppointProvinceGovernor}
                   onUpgradeProvinceSector={handleUpgradeProvinceSector}
+                  onUpgradeGukgiBenefit={handleUpgradeGukgiBenefit}
+                  onSettleCaravanTax={handleSettleCaravanTax}
+                  onConvertDishToRation={handleConvertDishToRation}
+                  onBuyCaravanSupply={handleBuyCaravanSupply}
+                  onUpdateCaravanSettings={handleUpdateCaravanSettings}
+                  onDepositStableFeed={handleDepositStableFeed}
+                  onFeedHorsesFromStorage={handleFeedHorsesFromStorage}
+                  onUpdateStableFeedSettings={handleUpdateStableFeedSettings}
+                  onChisoGather={handleChisoGather}
+                  onChisoCraft={handleChisoCraft}
+                  onChisoMaterialAction={handleChisoMaterialAction}
+                  onAssignChisoFieldOfficer={handleAssignChisoFieldOfficer}
+                  onRemovePlacedFurniture={handleRemovePlacedFurniture}
                   fullSave={save}
                   onBuyChisoItem={handleBuyChisoItem}
                   onCraftLifeItem={handleCraftLifeItem}
@@ -12944,7 +13141,7 @@ export default function App() {
       )}
 
       {codexTab && (
-        <div className={`fixed inset-0 z-50 flex items-center justify-center bg-black/82 backdrop-blur-xs ${isPhoneViewport ? 'p-1.5' : 'p-2 @xl:p-4'}`}>
+        <div className={`fixed inset-0 z-50 flex items-center justify-center bg-black/86 ${isPhoneViewport ? 'p-1.5' : 'p-2 @xl:p-4'}`}>
           <div className="w-full max-w-6xl max-h-[94%] flex flex-col rounded-xl bg-[#16100B] border-2 border-[#8F6E3E] shadow-[0_24px_60px_rgba(0,0,0,0.85)] overflow-hidden">
             <div
               className={`relative overflow-hidden flex items-center justify-between border-b-2 border-[#6B4E2B] shrink-0 ${
@@ -13020,6 +13217,7 @@ export default function App() {
           compact={isPhoneViewport}
           onResearchTech={handleResearchTech}
           onAssignTechOfficer={handleAssignTechOfficer}
+          onUpgradeGukgiBenefit={handleUpgradeGukgiBenefit}
           onClose={() => setShowTechModal(false)}
         />
       )}

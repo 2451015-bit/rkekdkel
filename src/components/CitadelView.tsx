@@ -38,9 +38,22 @@ import {
   Landmark,
   Utensils,
   Scale,
+  Wand2,
+  Flag,
+  Gift,
+  Coins as CoinsIcon,
+  HeartHandshake,
+  Lock,
+  ShieldCheck,
+  Target,
+  Zap,
+  HeartPulse,
 } from 'lucide-react';
 import { WorldTravelPreviewPanel } from './citadel/WorldTravelPreviewPanel';
 import { CaravanRivalryPreviewPanel } from './citadel/CaravanRivalryPreviewPanel';
+import { StableFeedStoragePanel } from './citadel/StableFeedStoragePanel';
+import { ChisoIndustryPanel, type ChisoMaterialActionType } from './citadel/ChisoIndustryPanel';
+import { evaluatePlacedFurnitureBonuses } from '../systems/domestic/chisoIndustrySystem';
 import {
   BACKDROP_BANQUET_HALL,
   BACKDROP_BARRACKS_ARMORY,
@@ -91,18 +104,6 @@ import {
   getTrainingArmySystemGlobalUnlockCost,
 } from '../data/trainingOverhaulData';
 import { FAMILY_LINEAGES } from '../data/familyUnionData';
-import {
-  Wand2,
-  Flag,
-  Gift,
-  Coins as CoinsIcon,
-  HeartHandshake,
-  Lock,
-  ShieldCheck,
-  Target,
-  Zap,
-  HeartPulse,
-} from 'lucide-react';
 import {
   BuildingId,
   CitadelAffairId,
@@ -523,6 +524,35 @@ interface CitadelViewProps {
   ) => { ok: boolean; message: string };
   jinhaeNamMokCount?: number;
   jinhaeChangryongUpgraded?: boolean;
+  onUpgradeGukgiBenefit?: (optionId: import('../types/game').GukgiBenefitOptionId) => string;
+  onSettleCaravanTax?: (mode: 'FULL' | 'PREPAY' | 'DEFER', daysOverride?: number) => string;
+  onConvertDishToRation?: (itemId: string, qty: number) => string;
+  onBuyCaravanSupply?: (packId: string) => string;
+  onUpdateCaravanSettings?: (
+    patch: Partial<Pick<import('../types/game').CaravanGuildState, 'autoSettleOnDay' | 'settlementCycleDays'>>
+  ) => void;
+  onDepositStableFeed?: (
+    feedType: import('../types/game').StableFeedType,
+    qty: number,
+    source: 'GOLD' | 'FOOD' | 'BAG_HAY'
+  ) => string;
+  onFeedHorsesFromStorage?: (
+    targetHorseId?: string,
+    preferredFeedType?: import('../types/game').StableFeedType
+  ) => string;
+  onUpdateStableFeedSettings?: (
+    patch: Partial<
+      Pick<
+        import('../types/game').StableFeedStorageState,
+        'autoFeedEnabled' | 'autoFeedIntervalDays' | 'feedPriority'
+      >
+    >
+  ) => void;
+  onChisoGather?: (fieldId: import('../types/game').ChisoPrimaryFieldId) => string;
+  onChisoCraft?: (recipeId: string, qty?: number) => string;
+  onChisoMaterialAction?: (materialId: string, action: ChisoMaterialActionType, qty?: number) => string;
+  onAssignChisoFieldOfficer?: (fieldId: import('../types/game').ChisoPrimaryFieldId, heroId: string | null) => void;
+  onRemovePlacedFurniture?: (materialId: string) => void;
   onUpgradeJinhaeChangryong?: () => string;
   onMythicEnhanceItem?: (instanceId: string) => { ok: boolean; success: boolean; message: string };
   onOpenPetModal?: () => void;
@@ -534,6 +564,7 @@ export type CitadelTab =
   | 'MAP'
   | 'GOVERNANCE'
   | 'ECONOMY'
+  | 'INDUSTRY'
   | 'COUNCIL'
   | 'STRATEGY'
   | 'CRAFT'
@@ -783,6 +814,19 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   onSetFormationGradeTier,
   onConvertFormationWeaponGeuksal,
   onUpgradeRpgTrait,
+  onUpgradeGukgiBenefit,
+  onSettleCaravanTax,
+  onConvertDishToRation,
+  onBuyCaravanSupply,
+  onUpdateCaravanSettings,
+  onDepositStableFeed,
+  onFeedHorsesFromStorage,
+  onUpdateStableFeedSettings,
+  onChisoGather,
+  onChisoCraft,
+  onChisoMaterialAction,
+  onAssignChisoFieldOfficer,
+  onRemovePlacedFurniture,
   onUnlockTrainingArmySystemGlobal,
   jinhaeNamMokCount = 0,
   jinhaeChangryongUpgraded = false,
@@ -814,6 +858,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   const [seonoInitialSection, setSeonoInitialSection] = useState<
     'GOVERNANCE' | 'TAEHAK' | 'DISPATCH' | 'COMMAND' | 'STABLE'
   >('GOVERNANCE');
+  const [gukgiInitialTab, setGukgiInitialTab] = useState<'GUKGI1' | 'BENEFIT'>('GUKGI1');
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [showBenefitMenu, setShowBenefitMenu] = useState(false);
   const [promoSlide, setPromoSlide] = useState(0);
@@ -1188,13 +1233,19 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           warArts={warArts}
           commandSeals={commandSeals}
           masterTreasures={masterTreasures}
+          gukgiBenefitLevels={fullSave?.gukgiBenefitLevels}
+          initialTab={gukgiInitialTab}
           compact={compact}
           onResearchTech={onResearchTech}
           onAssignTechOfficer={onAssignTechOfficer}
+          onUpgradeGukgiBenefit={onUpgradeGukgiBenefit}
           onUpgradeBuilding={onUpgradeBuilding}
           onOpenTechModal={onOpenTechModal}
           onOpenTroopHall={onOpenTab ? () => onOpenTab('TROOP_HALL') : undefined}
-          onClose={() => setActiveChisoModal(null)}
+          onClose={() => {
+            setGukgiInitialTab('GUKGI1');
+            setActiveChisoModal(null);
+          }}
         />
       )}
 
@@ -2408,6 +2459,15 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                     {nationalOverview.netFood >= 0 ? `+${nationalOverview.netFood}` : nationalOverview.netFood}식
                   </strong>
                 </span>
+                {fullSave && (() => {
+                  const fb = evaluatePlacedFurnitureBonuses(fullSave);
+                  if (fb.totalPlacedCount <= 0) return null;
+                  return (
+                    <span className="px-1.5 py-0.5 rounded bg-[#162736] border border-[#4D89BF] text-[10px] text-[#93C5FD] font-sans font-bold">
+                      관저 가구 {fb.totalPlacedCount}점 (+{fb.dailyGold}은/+{fb.dailyFood}식)
+                    </span>
+                  );
+                })()}
               </div>
               <button
                 type="button"
@@ -2448,6 +2508,11 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               icon: <Store className="w-3.5 h-3.5" />,
             },
             {
+              id: 'INDUSTRY',
+              label: `생산 · 세공 · 가구`,
+              icon: <Hammer className="w-3.5 h-3.5" />,
+            },
+            {
               id: 'COUNCIL',
               label: `정청 평정 (${completedAffairsCount + completedCouncilCount}/${CITADEL_AFFAIRS.length + CITADEL_COUNCIL_ORDERS.length}${claimableMilestoneCount > 0 ? ` +${claimableMilestoneCount}` : ''})`,
               icon: <Briefcase className="w-3.5 h-3.5" />,
@@ -2474,7 +2539,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
             },
             {
               id: 'CARAVAN',
-              label: '상단 · AI경쟁 (구현중)',
+              label: '상단 · 세금정산',
               icon: <Scale className="w-3.5 h-3.5" />,
             },
           ] as const
@@ -5173,7 +5238,32 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       {/* ===================================================================== */}
       {activeTab === 'WORLD_TRAVEL' && <WorldTravelPreviewPanel />}
 
-      {activeTab === 'CARAVAN' && <CaravanRivalryPreviewPanel />}
+      {activeTab === 'INDUSTRY' && (
+        <ChisoIndustryPanel
+          save={fullSave}
+          onGather={onChisoGather}
+          onCraft={onChisoCraft}
+          onMaterialAction={onChisoMaterialAction}
+          onAssignOfficer={onAssignChisoFieldOfficer}
+          onRemovePlacedFurniture={onRemovePlacedFurniture}
+        />
+      )}
+
+      {activeTab === 'CARAVAN' && (
+        <CaravanRivalryPreviewPanel
+          save={fullSave}
+          onSettleTax={onSettleCaravanTax}
+          onConvertDishToRation={onConvertDishToRation}
+          onBuyCaravanSupply={onBuyCaravanSupply}
+          onUpdateCaravanSettings={onUpdateCaravanSettings}
+          onChangeTaxRateTier={onChangeTaxRateTier}
+          onChisoMaterialAction={onChisoMaterialAction}
+          onOpenGukgiBenefits={() => {
+            setGukgiInitialTab('BENEFIT');
+            setActiveChisoModal('GUKGI');
+          }}
+        />
+      )}
 
       {activeTab === 'STABLE' && (
         <div
@@ -5301,6 +5391,25 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               {stableFeedback}
             </div>
           )}
+
+          <StableFeedStoragePanel
+            day={day}
+            gold={gold}
+            food={food}
+            bagHayCount={horseItems.feed}
+            horses={horses}
+            selectedHorse={selectedHorse}
+            storage={fullSave?.stableFeedStorage}
+            gukgiBenefitLevels={fullSave?.gukgiBenefitLevels}
+            strategyTechLevels={strategyTechLevels}
+            onDepositFeed={onDepositStableFeed}
+            onFeedFromStorage={onFeedHorsesFromStorage}
+            onUpdateSettings={onUpdateStableFeedSettings}
+            onOpenGukgiBenefits={() => {
+              setGukgiInitialTab('BENEFIT');
+              setActiveChisoModal('GUKGI');
+            }}
+          />
 
           {showHorseCodex && (
             <div className="space-y-2.5 p-2.5 rounded-lg bg-[#14171D] border border-[#323947]">

@@ -979,12 +979,10 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
             }`}
           >
             <div className="relative overflow-hidden shrink-0 px-2.5 py-1.5 rounded-md bg-[#1B130C] border border-[#7E5D36] flex flex-wrap items-center justify-between gap-1.5">
-              <img
+              <SmartImg
                 src={BACKDROP_BARRACKS_ARMORY}
                 alt=""
                 aria-hidden="true"
-                loading="lazy"
-                decoding="async"
                 className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30"
               />
               <div className="relative z-10 flex items-center gap-2">

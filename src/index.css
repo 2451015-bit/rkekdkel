@@ -998,3 +998,160 @@
 .tile-3d-river { border-bottom: 3px solid #0f3858; }
 .tile-3d-fortress { border-bottom: 3px solid #4d371c; }
 .tile-3d-scorched { border-bottom: 3px solid #4c1710; }
+
+/* 2026 Upgraded Tactical RPG Screen Shake, Hit-Stop & Painted Skill VFX */
+@keyframes battle-board-skill-burst-shake {
+  0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  10% { transform: translate3d(-12px, 6px, 0) scale(1.022) rotate(-0.65deg); }
+  22% { transform: translate3d(13px, -7px, 0) scale(1.018) rotate(0.55deg); }
+  36% { transform: translate3d(-10px, -6px, 0) scale(1.014) rotate(-0.35deg); }
+  50% { transform: translate3d(9px, 6px, 0) scale(1.01) rotate(0.28deg); }
+  66% { transform: translate3d(-6px, 3px, 0) scale(1.005) rotate(-0.15deg); }
+  82% { transform: translate3d(4px, -2px, 0) scale(1.002) rotate(0.08deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+
+@keyframes battle-board-super-quake {
+  0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  8% { transform: translate3d(-16px, -10px, 0) scale(1.036) rotate(-0.95deg); }
+  18% { transform: translate3d(17px, 9px, 0) scale(1.032) rotate(0.85deg); }
+  30% { transform: translate3d(-14px, 10px, 0) scale(1.025) rotate(-0.65deg); }
+  42% { transform: translate3d(13px, -9px, 0) scale(1.02) rotate(0.5deg); }
+  54% { transform: translate3d(-10px, 6px, 0) scale(1.014) rotate(-0.32deg); }
+  68% { transform: translate3d(8px, -5px, 0) scale(1.009) rotate(0.2deg); }
+  82% { transform: translate3d(-4px, 3px, 0) scale(1.004) rotate(-0.1deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+}
+
+@keyframes battle-vfx-texture-burst {
+  0% { transform: scale(0.22) rotate(-18deg); opacity: 0; filter: brightness(1.85) saturate(1.25); }
+  18% { transform: scale(1.08) rotate(2deg); opacity: 1; filter: brightness(1.45) saturate(1.3); }
+  55% { transform: scale(1.32) rotate(14deg); opacity: 0.92; filter: brightness(1.18) saturate(1.15); }
+  100% { transform: scale(1.62) rotate(24deg); opacity: 0; filter: brightness(1); }
+}
+
+@keyframes battle-vfx-tempest-spin {
+  0% { transform: scale(0.25) rotate(-60deg); opacity: 0; filter: brightness(1.9) saturate(1.3); }
+  20% { transform: scale(1.12) rotate(15deg); opacity: 1; filter: brightness(1.45); }
+  62% { transform: scale(1.38) rotate(95deg); opacity: 0.88; filter: brightness(1.15); }
+  100% { transform: scale(1.65) rotate(150deg); opacity: 0; }
+}
+
+@keyframes battle-vfx-lotus-bloom {
+  0% { transform: scale(0.28) rotate(-16deg); opacity: 0; filter: brightness(1.65); }
+  26% { transform: scale(1.06) rotate(12deg); opacity: 0.98; filter: brightness(1.32); }
+  70% { transform: scale(1.28) rotate(32deg); opacity: 0.85; }
+  100% { transform: scale(1.52) rotate(48deg); opacity: 0; }
+}
+
+@keyframes battle-skill-center-blast {
+  0% { transform: translate(-50%, -50%) scale(0.32) rotate(-14deg); opacity: 0; filter: brightness(2.0); }
+  16% { transform: translate(-50%, -50%) scale(1.02) rotate(0deg); opacity: 0.96; filter: brightness(1.45); }
+  58% { transform: translate(-50%, -50%) scale(1.24) rotate(10deg); opacity: 0.84; filter: brightness(1.15); }
+  100% { transform: translate(-50%, -50%) scale(1.52) rotate(18deg); opacity: 0; filter: brightness(1); }
+}
+
+@keyframes battle-impact-flash-white {
+  0% { opacity: 0; }
+  16% { opacity: 0.62; }
+  45% { opacity: 0.24; }
+  100% { opacity: 0; }
+}
+
+@keyframes battle-speedlines-radial {
+  0% { transform: scale(0.86); opacity: 0; }
+  18% { transform: scale(1.02); opacity: 0.72; }
+  72% { transform: scale(1.1); opacity: 0.42; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+
+@keyframes battle-unit-cast-halo {
+  0% { transform: scale(0.35); opacity: 0.95; filter: brightness(1.8); }
+  45% { transform: scale(1.25); opacity: 0.85; filter: brightness(1.3); }
+  100% { transform: scale(1.85); opacity: 0; filter: brightness(1); }
+}
+
+@keyframes battle-shockwave-double {
+  0% { transform: scale(0.18); opacity: 1; }
+  50% { transform: scale(1.55); opacity: 0.78; }
+  100% { transform: scale(2.35); opacity: 0; }
+}
+
+@keyframes battle-combo-badge-pop {
+  0% { transform: translate3d(20px, -8px, 0) scale(0.65); opacity: 0; }
+  20% { transform: translate3d(0, 0, 0) scale(1.16); opacity: 1; }
+  38% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  82% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  100% { transform: translate3d(0, -12px, 0) scale(0.92); opacity: 0; }
+}
+
+@keyframes battle-hitstop-pulse {
+  0% { filter: brightness(1) contrast(1); }
+  30% { filter: brightness(1.22) contrast(1.14) saturate(1.25); }
+  100% { filter: brightness(1) contrast(1); }
+}
+
+.anim-battle-board-skill-burst-shake {
+  animation: battle-board-skill-burst-shake 540ms cubic-bezier(0.28, 0.08, 0.22, 0.96);
+  will-change: transform;
+}
+
+.anim-battle-board-super-quake {
+  animation: battle-board-super-quake 680ms cubic-bezier(0.26, 0.06, 0.2, 0.98);
+  will-change: transform;
+}
+
+.anim-vfx-texture-burst {
+  animation: battle-vfx-texture-burst 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.anim-vfx-tempest-spin {
+  animation: battle-vfx-tempest-spin 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.anim-vfx-lotus-bloom {
+  animation: battle-vfx-lotus-bloom 720ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.anim-battle-skill-center-blast {
+  animation: battle-skill-center-blast 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.anim-battle-impact-flash-white {
+  animation: battle-impact-flash-white 210ms ease-out forwards;
+}
+
+.anim-battle-speedlines-radial {
+  animation: battle-speedlines-radial 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-battle-unit-cast-halo {
+  animation: battle-unit-cast-halo 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-battle-shockwave-double {
+  animation: battle-shockwave-double 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-battle-combo-badge-pop {
+  animation: battle-combo-badge-pop 1450ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.anim-battle-hitstop-pulse {
+  animation: battle-hitstop-pulse 150ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-battle-board-skill-burst-shake,
+  .anim-battle-board-super-quake,
+  .anim-battle-speedlines-radial,
+  .anim-battle-hitstop-pulse,
+  .anim-battle-impact-flash-white {
+    animation: none !important;
+  }
+}
+

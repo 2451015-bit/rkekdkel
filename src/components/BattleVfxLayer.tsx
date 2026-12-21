@@ -1,6 +1,12 @@
 import React from 'react';
-import { TROOP_CLASSES } from '../data/gameData';
+import {
+  TROOP_CLASSES,
+  VFX_SKILL_AZURE_TEMPEST,
+  VFX_SKILL_DRAGON_FLAME,
+  VFX_SKILL_JADE_BLOOM,
+} from '../data/gameData';
 import { BattleUnit, ElementType } from '../types/game';
+import { SmartImg } from './SmartImg';
 
 export type CellVfxKind =
   | 'BURST'
@@ -29,7 +35,11 @@ export type CellVfxKind =
   | 'HALBERD_CLEAVE'
   | 'BAGUA_SEAL'
   | 'SPARK_SHATTER'
-  | 'ARMOR_DEFLECT';
+  | 'ARMOR_DEFLECT'
+  | 'CELESTIAL_FLAME'
+  | 'AZURE_TEMPEST'
+  | 'JADE_BLOOM'
+  | 'CAST_HALO';
 
 export interface CellVfx {
   id: string;
@@ -510,6 +520,82 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
     );
   }
 
+  if (v.kind === 'CAST_HALO') {
+    return (
+      <div className="relative w-20 h-20 flex items-center justify-center">
+        <div
+          className="anim-battle-unit-cast-halo absolute inset-0 rounded-full border-2"
+          style={{
+            borderColor: v.color,
+            boxShadow: `0 0 22px ${v.color}, inset 0 0 14px ${v.color}88`,
+            background: `radial-gradient(circle, ${v.color}44 0%, ${v.color}15 55%, transparent 75%)`,
+          }}
+        />
+        <div
+          className="anim-battle-shockwave-double absolute inset-2 rounded-full border"
+          style={{ borderColor: '#FFFBEB' }}
+        />
+      </div>
+    );
+  }
+
+  if (v.kind === 'CELESTIAL_FLAME') {
+    return (
+      <div className="relative w-24 h-24 flex items-center justify-center">
+        <div
+          className="anim-battle-shockwave-double absolute w-16 h-16 rounded-full border-2 border-[#FDE047]"
+          style={{ boxShadow: '0 0 20px #F97316' }}
+        />
+        <SmartImg
+          src={VFX_SKILL_DRAGON_FLAME}
+          alt=""
+          loading="eager"
+          decoding="async"
+          aria-hidden="true"
+          className="anim-vfx-texture-burst w-24 h-24 object-contain mix-blend-screen pointer-events-none select-none"
+        />
+      </div>
+    );
+  }
+
+  if (v.kind === 'AZURE_TEMPEST') {
+    return (
+      <div className="relative w-24 h-24 flex items-center justify-center">
+        <div
+          className="anim-battle-shockwave-double absolute w-16 h-16 rounded-full border-2 border-[#38BDF8]"
+          style={{ boxShadow: '0 0 22px #38BDF8' }}
+        />
+        <SmartImg
+          src={VFX_SKILL_AZURE_TEMPEST}
+          alt=""
+          loading="eager"
+          decoding="async"
+          aria-hidden="true"
+          className="anim-vfx-tempest-spin w-24 h-24 object-contain mix-blend-screen pointer-events-none select-none"
+        />
+      </div>
+    );
+  }
+
+  if (v.kind === 'JADE_BLOOM') {
+    return (
+      <div className="relative w-22 h-22 flex items-center justify-center">
+        <div
+          className="anim-battle-shockwave absolute w-16 h-16 rounded-full border-2 border-[#6EE7B7]"
+          style={{ boxShadow: '0 0 20px #34D399' }}
+        />
+        <SmartImg
+          src={VFX_SKILL_JADE_BLOOM}
+          alt=""
+          loading="eager"
+          decoding="async"
+          aria-hidden="true"
+          className="anim-vfx-lotus-bloom w-22 h-22 object-contain mix-blend-screen pointer-events-none select-none"
+        />
+      </div>
+    );
+  }
+
   if (
     v.kind === 'FIRE' ||
     v.kind === 'WATER' ||
@@ -517,42 +603,84 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
     v.kind === 'METAL' ||
     v.kind === 'EARTH'
   ) {
+    const texSrc =
+      v.kind === 'FIRE' || v.kind === 'EARTH'
+        ? VFX_SKILL_DRAGON_FLAME
+        : v.kind === 'WATER' || v.kind === 'METAL'
+        ? VFX_SKILL_AZURE_TEMPEST
+        : VFX_SKILL_JADE_BLOOM;
+    const animCls =
+      v.kind === 'WATER' || v.kind === 'METAL'
+        ? 'anim-vfx-tempest-spin'
+        : v.kind === 'WOOD'
+        ? 'anim-vfx-lotus-bloom'
+        : 'anim-vfx-texture-burst';
+    const hueFilter =
+      v.kind === 'EARTH'
+        ? 'sepia(0.55) saturate(1.4) brightness(1.1)'
+        : v.kind === 'METAL'
+        ? 'hue-rotate(170deg) saturate(1.35) brightness(1.25)'
+        : undefined;
     return (
-      <div
-        className="anim-battle-fx-elem w-12 h-12 rounded-full border-2"
-        style={{
-          borderColor: v.color,
-          background: `radial-gradient(circle, ${v.color}77 0%, ${v.color}25 55%, transparent 75%)`,
-          boxShadow: `0 0 16px ${v.color}`,
-        }}
-      />
+      <div className="relative w-20 h-20 flex items-center justify-center">
+        <div
+          className="anim-battle-shockwave-double absolute w-12 h-12 rounded-full border-2"
+          style={{
+            borderColor: v.color,
+            boxShadow: `0 0 20px ${v.color}`,
+          }}
+        />
+        <SmartImg
+          src={texSrc}
+          alt=""
+          loading="eager"
+          decoding="async"
+          aria-hidden="true"
+          className={`${animCls} w-20 h-20 object-contain mix-blend-screen pointer-events-none select-none`}
+          style={hueFilter ? { filter: hueFilter } : undefined}
+        />
+      </div>
     );
   }
 
   if (v.kind === 'SHOCKWAVE') {
     return (
-      <div
-        className="anim-battle-shockwave w-12 h-12 rounded-full border-2"
-        style={{
-          borderColor: v.color,
-          boxShadow: `0 0 18px ${v.color}`,
-        }}
-      />
+      <div className="relative w-16 h-16 flex items-center justify-center">
+        <div
+          className="anim-battle-shockwave absolute inset-0 rounded-full border-2"
+          style={{
+            borderColor: v.color,
+            boxShadow: `0 0 20px ${v.color}`,
+          }}
+        />
+        <div
+          className="anim-battle-shockwave-double absolute inset-2 rounded-full border"
+          style={{
+            borderColor: '#FFFBEB',
+            animationDelay: '75ms',
+          }}
+        />
+      </div>
     );
   }
 
   if (v.kind === 'EXPLOSION') {
     return (
-      <div className="anim-battle-explosion relative flex items-center justify-center w-14 h-14">
+      <div className="relative flex items-center justify-center w-24 h-24">
         <div
-          className="absolute inset-0 rounded-full"
-          style={{
-            background: `radial-gradient(circle, #FFF4C8 0%, ${v.color}CC 45%, rgba(201,59,59,0.2) 75%, transparent 90%)`,
-            boxShadow: `0 0 24px ${v.color}`,
-          }}
+          className="anim-battle-shockwave-double absolute w-16 h-16 rounded-full border-2"
+          style={{ borderColor: '#FEF08A', boxShadow: `0 0 26px ${v.color}` }}
         />
-        <div className="absolute w-12 h-1 rounded-full rotate-45" style={{ backgroundColor: '#FFE8A3' }} />
-        <div className="absolute w-12 h-1 rounded-full -rotate-45" style={{ backgroundColor: '#FFE8A3' }} />
+        <SmartImg
+          src={VFX_SKILL_DRAGON_FLAME}
+          alt=""
+          loading="eager"
+          decoding="async"
+          aria-hidden="true"
+          className="anim-vfx-texture-burst w-24 h-24 object-contain mix-blend-screen pointer-events-none select-none"
+        />
+        <div className="anim-battle-explosion absolute w-14 h-1 rounded-full rotate-45" style={{ backgroundColor: '#FFF7DE' }} />
+        <div className="anim-battle-explosion absolute w-14 h-1 rounded-full -rotate-45" style={{ backgroundColor: '#FFF7DE' }} />
       </div>
     );
   }
@@ -611,9 +739,16 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
 
   if (v.kind === 'HEAL_AURA') {
     return (
-      <div className="anim-battle-heal-aura relative w-14 h-14 flex items-center justify-center">
-        <div className="absolute inset-0 rounded-full border-2 border-[#60A5FA] bg-[#3B82F6]/20 shadow-[0_0_16px_rgba(96,165,250,0.75)]" />
-        <span className="relative text-lg font-black text-[#4ADE80] drop-shadow-[0_0_6px_rgba(74,222,128,0.9)]">
+      <div className="relative w-20 h-20 flex items-center justify-center">
+        <SmartImg
+          src={VFX_SKILL_JADE_BLOOM}
+          alt=""
+          loading="eager"
+          decoding="async"
+          aria-hidden="true"
+          className="anim-vfx-lotus-bloom absolute w-20 h-20 object-contain mix-blend-screen pointer-events-none select-none"
+        />
+        <span className="anim-battle-heal-aura relative text-xl font-black text-[#86EFAC] drop-shadow-[0_0_8px_rgba(74,222,128,0.95)]">
           +
         </span>
       </div>
@@ -764,6 +899,7 @@ export const BoardTrajectoryOverlay: React.FC<{
                 strokeLinecap="round"
                 className="anim-traj-streak"
               />
+              <circle cx={x2} cy={y2} r={t.isCrit ? 22 : 14} fill={t.color} opacity="0.42" />
               <circle cx={x2} cy={y2} r="12" fill="none" stroke={t.isCrit ? "#FACC15" : "#FFFBEB"} strokeWidth="4" className="anim-traj-impact" />
             </g>
           );
@@ -799,8 +935,9 @@ export const BoardTrajectoryOverlay: React.FC<{
               opacity="0.9"
               className="anim-traj-streak"
             />
+            <circle cx={x2} cy={y2} r={t.isCrit ? 28 : 20} fill={t.color} opacity="0.34" />
             <circle cx={x2} cy={y2} r="14" fill="none" stroke={t.color} strokeWidth="4" className="anim-traj-impact" />
-            <circle cx={x2} cy={y2} r="10" fill="#FFFFFF" opacity="0.6" />
+            <circle cx={x2} cy={y2} r="10" fill="#FFFFFF" opacity="0.65" />
           </g>
         );
       })}

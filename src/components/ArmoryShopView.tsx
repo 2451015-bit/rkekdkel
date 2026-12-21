@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { SmartImg } from './SmartImg';
 import {
   ShoppingBag,
   Sparkles,
@@ -1287,11 +1288,9 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
                                             {sec.orbGrade ? (
                                               <OrbArt grade={sec.orbGrade} size="xs" className="w-full h-full border-0" />
                                             ) : sec.img ? (
-                                              <img
+                                              <SmartImg
                                                 src={sec.img}
                                                 alt={sec.label}
-                                                loading="lazy"
-                                                decoding="async"
                                                 className="w-full h-full object-cover"
                                               />
                                             ) : (

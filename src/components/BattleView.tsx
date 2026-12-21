@@ -35,6 +35,9 @@ import {
 import {
   BACKDROP_WAR_MAP,
   ELEMENT_INFO,
+  VFX_SKILL_AZURE_TEMPEST,
+  VFX_SKILL_DRAGON_FLAME,
+  VFX_SKILL_JADE_BLOOM,
   ENEMY_TEMPLATES,
   FORMATIONS,
   GONGSUNZAN_BASE_MASTER_TRAIT,
@@ -366,7 +369,8 @@ interface UndoMoveSnapshot {
 
 type ActingAnimKind = 'LUNGE_R' | 'LUNGE_L' | 'LUNGE_U' | 'LUNGE_D' | 'CAST';
 type HitAnimKind = 'HIT' | 'CRIT';
-type BoardShakeKind = 'NONE' | 'LIGHT' | 'HEAVY' | 'ULTIMATE' | 'QUAKE' | 'SLASH_JOLT';
+type BoardShakeKind = 'NONE' | 'LIGHT' | 'HEAVY' | 'ULTIMATE' | 'QUAKE' | 'SLASH_JOLT' | 'SKILL_BURST' | 'SUPER_QUAKE';
+type SkillVfxIntensity = 'HIGH' | 'NORMAL' | 'LOW';
 type ScreenFlashKind =
   | 'CRIT'
   | 'KILL'
@@ -847,7 +851,7 @@ const BattleLogModal: React.FC<{
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 @xl:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/84 p-2 @xl:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -2552,6 +2556,28 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [cellVfx, setCellVfx] = useState<CellVfx[]>([]);
   const [trajectories, setTrajectories] = useState<BoardTrajectory[]>([]);
   const [boardShake, setBoardShake] = useState<BoardShakeKind>('NONE');
+  const [skillVfxIntensity, setSkillVfxIntensity] = useState<SkillVfxIntensity>(() => {
+    try {
+      const saved = window.localStorage.getItem('gunungjeon_vfx_intensity');
+      if (saved === 'HIGH' || saved === 'NORMAL' || saved === 'LOW') return saved;
+    } catch {
+      // ignore storage access issues
+    }
+    return 'HIGH';
+  });
+  const skillVfxIntensityRef = useRef<SkillVfxIntensity>(skillVfxIntensity);
+  skillVfxIntensityRef.current = skillVfxIntensity;
+  const [skillBurstOverlay, setSkillBurstOverlay] = useState<{
+    id: string;
+    texture: string;
+    color: string;
+    size: 'MD' | 'LG';
+    spin: boolean;
+  } | null>(null);
+  const [speedlineBurst, setSpeedlineBurst] = useState<{ id: string; color: string } | null>(null);
+  const [hitWhiteFlash, setHitWhiteFlash] = useState<{ id: string; tint: string } | null>(null);
+  const [hitStopActive, setHitStopActive] = useState(false);
+  const [comboToast, setComboToast] = useState<{ id: string; title: string; subtitle: string; color: string } | null>(null);
   const [impactBanner, setImpactBanner] = useState<ImpactBannerState | null>(null);
   const [screenFlash, setScreenFlash] = useState<{ id: string; kind: ScreenFlashKind } | null>(null);
   const [phaseCurtain, setPhaseCurtain] = useState<PhaseCurtainState | null>(null);
@@ -2667,6 +2693,21 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const flashTimersRef = useRef<Map<string, number>>(new Map());
   const shakeTimerRef = useRef<number | null>(null);
   const cryTimerRef = useRef<number | null>(null);
+  const skillBurstTimerRef = useRef<number | null>(null);
+  const speedlineTimerRef = useRef<number | null>(null);
+  const hitWhiteFlashTimerRef = useRef<number | null>(null);
+  const hitStopTimerRef = useRef<number | null>(null);
+  const comboToastTimerRef = useRef<number | null>(null);
+
+  // Preload 2026 painted skill VFX textures so the very first skill cast has zero decode stutter
+  useEffect(() => {
+    const urls = [VFX_SKILL_DRAGON_FLAME, VFX_SKILL_AZURE_TEMPEST, VFX_SKILL_JADE_BLOOM];
+    for (const url of urls) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+    }
+  }, []);
   const scheduleTimeout = (fn: () => void, delayMs: number): number => {
     const id = window.setTimeout(() => {
       timersRef.current.delete(id);
@@ -2706,6 +2747,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
       window.clearTimeout(shakeTimerRef.current);
       shakeTimerRef.current = null;
     }
+    if (skillBurstTimerRef.current !== null) {
+      window.clearTimeout(skillBurstTimerRef.current);
+      skillBurstTimerRef.current = null;
+    }
+    if (speedlineTimerRef.current !== null) {
+      window.clearTimeout(speedlineTimerRef.current);
+      speedlineTimerRef.current = null;
+    }
+    if (hitWhiteFlashTimerRef.current !== null) {
+      window.clearTimeout(hitWhiteFlashTimerRef.current);
+      hitWhiteFlashTimerRef.current = null;
+    }
+    if (hitStopTimerRef.current !== null) {
+      window.clearTimeout(hitStopTimerRef.current);
+      hitStopTimerRef.current = null;
+    }
+    if (comboToastTimerRef.current !== null) {
+      window.clearTimeout(comboToastTimerRef.current);
+      comboToastTimerRef.current = null;
+    }
     if (cryTimerRef.current !== null) {
       window.clearTimeout(cryTimerRef.current);
       cryTimerRef.current = null;
@@ -2734,6 +2795,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setHitAnims((prev) => (Object.keys(prev).length === 0 ? prev : {}));
     setFlashingUids((prev) => (Object.keys(prev).length === 0 ? prev : {}));
     setBoardShake('NONE');
+    setSkillBurstOverlay(null);
+    setSpeedlineBurst(null);
+    setHitWhiteFlash(null);
+    setHitStopActive(false);
+    setComboToast(null);
     setScreenFlash(null);
     setImpactBanner(null);
     setActiveActorRibbon(null);
@@ -2752,6 +2818,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (shakeTimerRef.current !== null) {
       cancelTrackedTimeout(shakeTimerRef.current);
       shakeTimerRef.current = null;
+    }
+    if (skillBurstTimerRef.current !== null) {
+      cancelTrackedTimeout(skillBurstTimerRef.current);
+      skillBurstTimerRef.current = null;
+    }
+    if (speedlineTimerRef.current !== null) {
+      cancelTrackedTimeout(speedlineTimerRef.current);
+      speedlineTimerRef.current = null;
+    }
+    if (hitWhiteFlashTimerRef.current !== null) {
+      cancelTrackedTimeout(hitWhiteFlashTimerRef.current);
+      hitWhiteFlashTimerRef.current = null;
+    }
+    if (hitStopTimerRef.current !== null) {
+      cancelTrackedTimeout(hitStopTimerRef.current);
+      hitStopTimerRef.current = null;
+    }
+    if (comboToastTimerRef.current !== null) {
+      cancelTrackedTimeout(comboToastTimerRef.current);
+      comboToastTimerRef.current = null;
     }
   };
   const endedRef = useRef(false);
@@ -2993,10 +3079,20 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
   const triggerBoardShake = (kindOrHeavy: boolean | Exclude<BoardShakeKind, 'NONE'> = false) => {
     if (endedRef.current) return;
-    const shakeKind: Exclude<BoardShakeKind, 'NONE'> =
+    const intensity = skillVfxIntensityRef.current;
+    let shakeKind: Exclude<BoardShakeKind, 'NONE'> =
       typeof kindOrHeavy === 'boolean' ? (kindOrHeavy ? 'HEAVY' : 'LIGHT') : kindOrHeavy;
+    if (intensity === 'LOW') {
+      if (shakeKind === 'SUPER_QUAKE' || shakeKind === 'ULTIMATE' || shakeKind === 'SKILL_BURST') {
+        shakeKind = 'LIGHT';
+      } else if (shakeKind === 'HEAVY' || shakeKind === 'QUAKE' || shakeKind === 'SLASH_JOLT') {
+        return;
+      }
+    }
     const durationMs =
-      shakeKind === 'ULTIMATE' || shakeKind === 'QUAKE'
+      shakeKind === 'SUPER_QUAKE'
+        ? 680
+        : shakeKind === 'ULTIMATE' || shakeKind === 'QUAKE' || shakeKind === 'SKILL_BURST'
         ? 540
         : shakeKind === 'HEAVY'
         ? 440
@@ -3006,11 +3102,93 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (shakeTimerRef.current !== null) {
       cancelTrackedTimeout(shakeTimerRef.current);
     }
-    setBoardShake(shakeKind);
+    // Brief reset allows re-triggering identical consecutive shakes smoothly
+    setBoardShake('NONE');
+    window.requestAnimationFrame(() => {
+      if (!endedRef.current) setBoardShake(shakeKind);
+    });
     shakeTimerRef.current = scheduleTimeout(() => {
       shakeTimerRef.current = null;
       setBoardShake('NONE');
-    }, durationMs);
+    }, durationMs + 30);
+  };
+
+  const triggerSkillSpectacle = (opts: {
+    element: BattleUnit['element'];
+    skillType: SkillDef['type'];
+    color: string;
+    isBig?: boolean;
+  }) => {
+    if (endedRef.current) return;
+    const intensity = skillVfxIntensityRef.current;
+    if (intensity === 'LOW') return;
+    const isHealOrWood = opts.skillType === 'HEAL' || opts.skillType === 'SUPPORT' || opts.element === 'WOOD';
+    const isTempest = opts.element === 'WATER' || opts.element === 'METAL';
+    const texture = isHealOrWood
+      ? VFX_SKILL_JADE_BLOOM
+      : isTempest
+      ? VFX_SKILL_AZURE_TEMPEST
+      : VFX_SKILL_DRAGON_FLAME;
+
+    const id = `sb_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    if (skillBurstTimerRef.current !== null) cancelTrackedTimeout(skillBurstTimerRef.current);
+    setSkillBurstOverlay({
+      id,
+      texture,
+      color: opts.color,
+      size: opts.isBig || intensity === 'HIGH' ? 'LG' : 'MD',
+      spin: isTempest,
+    });
+    skillBurstTimerRef.current = scheduleTimeout(() => {
+      skillBurstTimerRef.current = null;
+      setSkillBurstOverlay((cur) => (cur?.id === id ? null : cur));
+    }, 790);
+
+    if (intensity === 'HIGH') {
+      const slId = `sl_${Date.now()}`;
+      if (speedlineTimerRef.current !== null) cancelTrackedTimeout(speedlineTimerRef.current);
+      setSpeedlineBurst({ id: slId, color: opts.color });
+      speedlineTimerRef.current = scheduleTimeout(() => {
+        speedlineTimerRef.current = null;
+        setSpeedlineBurst((cur) => (cur?.id === slId ? null : cur));
+      }, 550);
+    }
+
+    const wfId = `wf_${Date.now()}`;
+    if (hitWhiteFlashTimerRef.current !== null) cancelTrackedTimeout(hitWhiteFlashTimerRef.current);
+    setHitWhiteFlash({ id: wfId, tint: opts.isBig ? '#FFF7DE' : opts.color });
+    hitWhiteFlashTimerRef.current = scheduleTimeout(() => {
+      hitWhiteFlashTimerRef.current = null;
+      setHitWhiteFlash((cur) => (cur?.id === wfId ? null : cur));
+    }, 220);
+
+    if (opts.isBig || intensity === 'HIGH') {
+      if (hitStopTimerRef.current !== null) cancelTrackedTimeout(hitStopTimerRef.current);
+      setHitStopActive(true);
+      hitStopTimerRef.current = scheduleTimeout(() => {
+        hitStopTimerRef.current = null;
+        setHitStopActive(false);
+      }, 155);
+    }
+
+    if (opts.isBig && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate([18, 20, 28]);
+      } catch {
+        // ignore unsupported vibration errors
+      }
+    }
+  };
+
+  const triggerComboToast = (title: string, subtitle: string, color: string) => {
+    if (endedRef.current) return;
+    const id = `cmb_${Date.now()}`;
+    if (comboToastTimerRef.current !== null) cancelTrackedTimeout(comboToastTimerRef.current);
+    setComboToast({ id, title, subtitle, color });
+    comboToastTimerRef.current = scheduleTimeout(() => {
+      comboToastTimerRef.current = null;
+      setComboToast((cur) => (cur?.id === id ? null : cur));
+    }, 1480);
   };
 
   const triggerTroopStrikeVfx = (
@@ -4866,12 +5044,43 @@ export const BattleView: React.FC<BattleViewProps> = ({
           triggerCellVfx(tx, ty, 'BAGUA_SEAL', skillElemInfo.color);
         }
       }
+      triggerCellVfx(casterRef.x, casterRef.y, 'CAST_HALO', skillElemInfo.color);
       triggerCellVfx(
         tx,
         ty,
-        skill.type === 'HEAL' ? 'HEAL_AURA' : skillVfxKind,
+        skill.type === 'HEAL'
+          ? 'JADE_BLOOM'
+          : skill.type === 'STRATAGEM' && (skill.element === 'WATER' || skill.element === 'METAL')
+          ? 'AZURE_TEMPEST'
+          : skill.type === 'STRATAGEM' && skill.element === 'FIRE'
+          ? 'CELESTIAL_FLAME'
+          : skillVfxKind,
         skillElemInfo.color
       );
+      if (skill.type === 'PHYSICAL' || skill.type === 'STRATAGEM') {
+        const isHeavySkill = Boolean(
+          skill.consumesAllSp ||
+            getEffectiveSkillAoeRadius(casterRef, skill) >= 1 ||
+            skill.powerRatio >= 1.5
+        );
+        triggerBoardShake(isHeavySkill ? 'ULTIMATE' : 'SKILL_BURST');
+        triggerScreenFlash(skill.element ?? 'CRIT');
+        triggerSkillSpectacle({
+          element: skill.element ?? 'FIRE',
+          skillType: skill.type,
+          color: skillElemInfo.color,
+          isBig: isHeavySkill,
+        });
+        playSfx(isHeavySkill ? 'ultimate' : 'skill');
+      } else {
+        triggerBoardShake('LIGHT');
+        triggerSkillSpectacle({
+          element: skill.element ?? 'WOOD',
+          skillType: skill.type,
+          color: skillElemInfo.color,
+          isBig: false,
+        });
+      }
       const preDecisive = isDecisiveSkillCast(casterRef, skill, skillLv);
       let cutInFired = false;
       if (preDecisive) {
@@ -6564,6 +6773,27 @@ export const BattleView: React.FC<BattleViewProps> = ({
       igniteSingleTile(nextTiles, tx, ty, currentWeatherRef.current);
     }
 
+    if (skill.type === 'PHYSICAL' || skill.type === 'STRATAGEM') {
+      if (killedBySkill > 0) {
+        triggerBoardShake('SUPER_QUAKE');
+        triggerScreenFlash('KILL');
+        playSfx('explosion');
+        triggerComboToast(
+          killedBySkill >= 2 ? `${killedBySkill}연속 격파!` : '격파 일격!',
+          `${casterRef.name} · ${skillDisplayName}`,
+          '#FDE047'
+        );
+      } else if (hadSkillCrit || hitUids.size >= 2) {
+        triggerBoardShake(hadSkillCrit ? 'SUPER_QUAKE' : 'ULTIMATE');
+        triggerScreenFlash(hadSkillCrit ? 'ULT' : skill.element ?? 'CRIT');
+        triggerComboToast(
+          hitUids.size >= 2 ? `연쇄 타격 ×${hitUids.size}` : '치명타 작렬!',
+          `${casterRef.name} · ${skillDisplayName}`,
+          hadSkillCrit ? '#FB923C' : '#38BDF8'
+        );
+      }
+    }
+
     recordContributionDiff(snapshotUnits, nextUnits, casterRef);
     setTiles(nextTiles);
     setKillTracker(nextKills);
@@ -6627,10 +6857,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (u.team === 'ALLY' && u.hp > 0) {
           u.sp = Math.min(u.stats.maxSp, u.sp + 20);
           applyStatusSafe(u, 'ATK_UP', 2);
-          triggerCellVfx(u.x, u.y, 'HEAL_AURA', '#E5BC66');
+          triggerCellVfx(u.x, u.y, 'CAST_HALO', '#E5BC66');
           spawnPopup(u.x, u.y, '고취 SP+20', 'INFO');
         }
       });
+      triggerBoardShake('SKILL_BURST');
+      triggerSkillSpectacle({ element: 'FIRE', skillType: 'SUPPORT', color: '#E5BC66', isBig: true });
+      playSfx('ultimate');
       triggerImpactBanner('군주 책략 · 고취 북소리', '생존 전 아군 기력 +20 · 공격력 증가(2턴)', '#E5BC66');
       addLog('[군주 책략] 고취 북소리 발동 — 전 아군 기력 +20 · 공격력 증가(2턴)!', 'SYNERGY');
     } else if (tacticId === 'CMD_IRON_WALL') {
@@ -6644,6 +6877,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           spawnPopup(u.x, u.y, `철벽 ↑${heal}`, 'HEAL');
         }
       });
+      triggerBoardShake('HEAVY');
+      triggerSkillSpectacle({ element: 'WATER', skillType: 'SUPPORT', color: '#6BB5F5' });
       triggerImpactBanner('군주 책략 · 철벽 방진령', '전 아군 보호막·방어 강화(2턴) + 병력 14% 회복', '#6BB5F5');
       addLog('[군주 책략] 철벽 방진령 발동 — 전 아군 보호막·방어 강화(2턴) 및 병력 14% 회복!', 'HEAL');
     } else if (tacticId === 'CMD_SWIFT_MARCH') {
@@ -6657,10 +6892,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
             u.movedDistThisTurn = 0;
             refreshedCount += 1;
           }
-          triggerCellVfx(u.x, u.y, 'HEAL_AURA', '#5ED39B');
+          triggerCellVfx(u.x, u.y, 'JADE_BLOOM', '#5ED39B');
           spawnPopup(u.x, u.y, '질행 SP+15', 'INFO');
         }
       });
+      triggerBoardShake('LIGHT');
+      triggerSkillSpectacle({ element: 'WOOD', skillType: 'SUPPORT', color: '#5ED39B' });
       triggerImpactBanner(
         '군주 책략 · 신속 행군령',
         `전 아군 기력 +15 · 공격(1턴)${refreshedCount > 0 ? ` · ${refreshedCount}부대 이동 재정비` : ''}`,
@@ -6701,6 +6938,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           spawnPopup(u.x, u.y, `감우 ↑${heal}`, 'HEAL');
         }
       });
+      triggerCellVfx(targetX, targetY, 'AZURE_TEMPEST', '#48C4E8');
+      triggerBoardShake('HEAVY');
+      triggerSkillSpectacle({ element: 'WATER', skillType: 'HEAL', color: '#48C4E8', isBig: true });
       triggerImpactBanner(
         '군주 책략 · 감우 기우령',
         `지정 3×3 아군 ${healedAllies}부대 상태이상 정화 · 병력 20% 회복`,
@@ -6716,7 +6956,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       const curTile = nextTiles[targetY]?.[targetX];
       const ignited = igniteSingleTile(nextTiles, targetX, targetY, currentWeatherRef.current);
       if (ignited) {
-        triggerCellVfx(targetX, targetY, 'FIRE', '#E05A47');
+        triggerCellVfx(targetX, targetY, 'CELESTIAL_FLAME', '#F97316');
       }
       let hitCount = 0;
       let killCount = 0;
@@ -6745,7 +6985,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           triggerKillExplosion(targetEnemy.x, targetEnemy.y, targetEnemy.name, 'ALLY', Boolean(targetEnemy.isBoss));
         }
       }
-      triggerBoardShake('HEAVY');
+      triggerBoardShake('SKILL_BURST');
+      triggerSkillSpectacle({ element: 'FIRE', skillType: 'STRATAGEM', color: '#F97316', isBig: true });
+      triggerScreenFlash('FIRE');
+      playSfx('explosion');
+      if (killCount > 0) triggerComboToast('화계 격파!', '화염 기습으로 적 부대 분쇄', '#F97316');
       triggerImpactBanner(
         '군주 책략 · 단일 화계 진지',
         ignited
@@ -6777,6 +7021,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           triggerCellVfx(u.x, u.y, 'BAGUA_SEAL', '#B277E0');
         }
       });
+      triggerCellVfx(targetX, targetY, 'AZURE_TEMPEST', '#B277E0');
+      triggerBoardShake('HEAVY');
+      triggerSkillSpectacle({ element: 'EARTH', skillType: 'STRATAGEM', color: '#B277E0' });
       triggerImpactBanner('군주 책략 · 기습 혼란령', `적 ${affected}부대 사기저하·둔화(2턴)`, '#B277E0');
       addLog(`[군주 책략] 기습 혼란령 — 3×3 지대 적 ${affected}부대 사기저하·둔화${affected > 0 ? ' · 중심 적 혼란!' : ''}`, 'SYNERGY');
     } else if (tacticId === 'CMD_THUNDER_STRIKE' && targetX !== undefined && targetY !== undefined) {
@@ -6820,7 +7067,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
           }
         }
       });
-      triggerBoardShake(true);
+      triggerCellVfx(targetX, targetY, 'AZURE_TEMPEST', '#F3D25B');
+      triggerBoardShake('SUPER_QUAKE');
+      triggerSkillSpectacle({ element: 'METAL', skillType: 'STRATAGEM', color: '#F3D25B', isBig: true });
+      triggerScreenFlash('ULT');
+      playSfx('ultimate');
+      if (killCount > 0 || hitCount >= 2) {
+        triggerComboToast(
+          killCount > 0 ? `낙뢰 ${killCount}격파!` : `뇌전 ×${hitCount} 연쇄!`,
+          `적 ${hitCount}부대 방무 강타`,
+          '#F3D25B'
+        );
+      }
       triggerImpactBanner('군주 책략 · 구천 낙뢰진', `적 ${hitCount}부대 방무 뇌전 타격${killCount > 0 ? ` · ${killCount}격파` : ''}`, '#F3D25B');
       addLog(`[군주 책략] 구천 낙뢰진 — 적 ${hitCount}부대 뇌전 강타 및 중심부 기절!`, 'CRIT');
     } else if (tacticId === 'CMD_MORALE_SHATTER' && targetX !== undefined && targetY !== undefined) {
@@ -6840,6 +7098,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
           spawnPopup(u.x, u.y, '사면초가 SP-25', 'INFO');
         }
       });
+      triggerCellVfx(targetX, targetY, 'CELESTIAL_FLAME', '#E48264');
+      triggerBoardShake('SKILL_BURST');
+      triggerSkillSpectacle({ element: 'FIRE', skillType: 'STRATAGEM', color: '#E48264', isBig: true });
+      playSfx('explosion');
       triggerImpactBanner('군주 책략 · 사면초가 공성계', `적 ${affected}부대 사기붕괴·와해(2턴) · 기력 -25`, '#E48264');
       addLog(`[군주 책략] 사면초가 공성계 — 적 ${affected}부대 와해 및 기력 -25!`, 'SYNERGY');
     }
@@ -9914,6 +10176,34 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
               <button
                 type="button"
+                data-testid="battle-toggle-vfx-intensity"
+                onClick={() => {
+                  const next: SkillVfxIntensity =
+                    skillVfxIntensity === 'HIGH' ? 'NORMAL' : skillVfxIntensity === 'NORMAL' ? 'LOW' : 'HIGH';
+                  setSkillVfxIntensity(next);
+                  try {
+                    window.localStorage.setItem('gunungjeon_vfx_intensity', next);
+                  } catch {
+                    // ignore storage errors
+                  }
+                }}
+                title="전투 스킬 이펙트 및 화면 흔들림 강도 전환"
+                className={`inline-flex items-center gap-1 ${
+                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
+                } rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                  skillVfxIntensity === 'HIGH'
+                    ? 'bg-[#3B2111] border-[#F59E0B] text-[#FDE68A]'
+                    : skillVfxIntensity === 'NORMAL'
+                    ? 'bg-[#1D2B38] border-[#60A5FA] text-[#BFDBFE]'
+                    : 'bg-[#20252E] border-transparent text-[#9CA3AF]'
+                }`}
+              >
+                <Zap className="w-3 h-3" />
+                연출:{skillVfxIntensity === 'HIGH' ? '화려' : skillVfxIntensity === 'NORMAL' ? '기본' : '간소'}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowFieldGuideModal(true)}
                 className={`inline-flex items-center gap-1 ${
                   compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
@@ -10240,14 +10530,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 suppressCellClickRef.current = false;
               }
             }}
-            className="relative flex-1 min-w-0 min-h-0 overflow-hidden touch-none select-none rounded-xl border-2 border-[#8D6B42] border-b-[5px] border-b-[#3C2B18] bg-[#110D08]/72 shadow-[inset_0_2px_18px_rgba(0,0,0,0.78),0_16px_38px_rgba(0,0,0,0.72)]"
+            className={`relative flex-1 min-w-0 min-h-0 overflow-hidden touch-none select-none rounded-xl border-2 border-[#8D6B42] border-b-[5px] border-b-[#3C2B18] bg-[#110D08]/72 shadow-[inset_0_2px_18px_rgba(0,0,0,0.78),0_16px_38px_rgba(0,0,0,0.72)] ${
+              hitStopActive ? 'anim-battle-hitstop-pulse' : ''
+            }`}
           >
+            {/* Dedicated Shake Wrapper: prevents inline camera pan/zoom transform from overriding keyframe shakes */}
             <div
-              data-testid="battle-board-grid"
-              className={`relative grid ${
-                compact || compactLandscape ? 'gap-0.5 p-0.5' : 'gap-1 @2xl:gap-1.5 p-1 sm:p-1.5'
-              } ${
-                boardShake === 'ULTIMATE'
+              className={`w-full h-full ${
+                boardShake === 'SUPER_QUAKE'
+                  ? 'anim-battle-board-super-quake'
+                  : boardShake === 'SKILL_BURST'
+                  ? 'anim-battle-board-skill-burst-shake'
+                  : boardShake === 'ULTIMATE'
                   ? 'anim-battle-board-ultimate-shake'
                   : boardShake === 'QUAKE'
                   ? 'anim-battle-board-quake-shake'
@@ -10258,6 +10552,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   : boardShake === 'LIGHT'
                   ? 'anim-battle-board-shake'
                   : ''
+              }`}
+            >
+            <div
+              data-testid="battle-board-grid"
+              className={`relative grid ${
+                compact || compactLandscape ? 'gap-0.5 p-0.5' : 'gap-1 @2xl:gap-1.5 p-1 sm:p-1.5'
               }`}
               style={
                 boardCameraLayout.ready
@@ -10727,6 +11027,78 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
           )}
             </div>
+            </div>
+
+          {/* 2026 PAINTED SKILL CENTER-STAGE BURST OVERLAY */}
+          {skillBurstOverlay && (
+            <div
+              key={skillBurstOverlay.id}
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-1/2 z-[28] mix-blend-screen anim-battle-skill-center-blast"
+              style={{
+                width: skillBurstOverlay.size === 'LG' ? 'min(480px, 78%)' : 'min(320px, 58%)',
+                aspectRatio: '1 / 1',
+                filter: `drop-shadow(0 0 28px ${skillBurstOverlay.color})`,
+              }}
+            >
+              <SmartImg
+                src={skillBurstOverlay.texture}
+                alt=""
+                loading="eager"
+                decoding="async"
+                className={`w-full h-full object-contain pointer-events-none select-none ${
+                  skillBurstOverlay.spin ? 'anim-vfx-tempest-spin' : ''
+                }`}
+              />
+            </div>
+          )}
+
+          {/* KINETIC RADIAL SPEEDLINES BURST */}
+          {speedlineBurst && (
+            <div
+              key={speedlineBurst.id}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[27] rounded-lg anim-battle-speedlines-radial"
+              style={{
+                background: `repeating-conic-gradient(from 0deg at 50% 50%, transparent 0deg 6deg, ${speedlineBurst.color}2e 6deg 8.5deg, transparent 8.5deg 15deg)`,
+                maskImage: 'radial-gradient(circle at 50% 50%, transparent 36%, black 88%)',
+              }}
+            />
+          )}
+
+          {/* PEAK WHITE/ELEMENTAL IMPACT FLASH (HIT-STOP JUICE) */}
+          {hitWhiteFlash && (
+            <div
+              key={hitWhiteFlash.id}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[29] rounded-lg anim-battle-impact-flash-white"
+              style={{
+                background: `radial-gradient(circle at 50% 50%, ${hitWhiteFlash.tint}99 0%, ${hitWhiteFlash.tint}33 55%, transparent 100%)`,
+                mixBlendMode: 'screen',
+              }}
+            />
+          )}
+
+          {/* MULTI-HIT / KILL COMBO TOAST */}
+          {comboToast && (
+            <div
+              key={comboToast.id}
+              className="pointer-events-none absolute top-14 right-3 z-[38] anim-battle-combo-badge-pop"
+            >
+              <div
+                className="px-3.5 py-1.5 rounded-lg bg-[#140E0A]/92 border-2 text-right shadow-2xl"
+                style={{
+                  borderColor: comboToast.color,
+                  boxShadow: `0 0 18px ${comboToast.color}66`,
+                }}
+              >
+                <div className="font-display text-sm @xl:text-base font-black tracking-wide" style={{ color: comboToast.color }}>
+                  {comboToast.title}
+                </div>
+                <div className="text-[10px] font-bold text-[#F5ECD9]">{comboToast.subtitle}</div>
+              </div>
+            </div>
+          )}
 
           {/* SCREEN-EDGE COMBAT IMPACT VIGNETTE FLASH */}
           {screenFlash && (
@@ -10760,7 +11132,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               data-testid="floating-combat-coop-card"
               className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-[32] w-max max-w-[92%]"
             >
-              <div className="rounded-lg bg-[#120E0B]/95 border border-[#D4A853]/85 px-3 py-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.85)] backdrop-blur-sm space-y-1">
+              <div className="rounded-lg bg-[#120E0B]/95 border border-[#D4A853]/85 px-3 py-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.85)] space-y-1">
                 <div className="flex items-center justify-between gap-3 text-[11px]">
                   <span className="font-bold text-[#FAF0DC] flex items-center gap-1">
                     <TrendingUp className="w-3.5 h-3.5 text-[#F5B041]" />
@@ -10825,7 +11197,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               className="pointer-events-none absolute inset-x-4 top-1/2 z-[35] anim-battle-phase-curtain"
             >
               <div
-                className="mx-auto max-w-md px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#120D0A]/90 via-[#221510]/96 to-[#120D0A]/90 border-y-2 shadow-[0_12px_36px_rgba(0,0,0,0.85)] text-center backdrop-blur-sm"
+                className="mx-auto max-w-md px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#120D0A]/90 via-[#221510]/96 to-[#120D0A]/90 border-y-2 shadow-[0_12px_36px_rgba(0,0,0,0.85)] text-center"
                 style={{ borderColor: phaseCurtain.accent }}
               >
                 <div
@@ -10848,7 +11220,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               className="pointer-events-none absolute top-3 left-1/2 z-[35] anim-battle-banner-pop"
             >
               <div
-                className="px-4 py-1.5 rounded-lg bg-[#14110E]/92 border-2 shadow-2xl text-center backdrop-blur-sm"
+                className="px-4 py-1.5 rounded-lg bg-[#14110E]/92 border-2 shadow-2xl text-center"
                 style={{
                   borderColor: impactBanner.color,
                   boxShadow: `0 0 18px ${impactBanner.color}55`,
@@ -11046,7 +11418,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   style={{ animationDuration: animDur }}
                 >
                   <div
-                    className="relative w-full rounded-xl border-y-2 shadow-[0_18px_52px_rgba(0,0,0,0.92)] backdrop-blur-sm overflow-visible"
+                    className="relative w-full rounded-xl border-y-2 shadow-[0_18px_52px_rgba(0,0,0,0.92)] overflow-visible"
                     style={{
                       borderColor: bandAccent,
                       background: isEnemyCast
@@ -11341,7 +11713,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       {showCommanderTacticsModal && phase === 'ALLY' && !autoRunning && !endedRef.current && (
         <div
           onClick={() => setShowCommanderTacticsModal(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-2 sm:p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-2 sm:p-4"
         >
           <div
             data-testid="commander-tactics-modal"
@@ -11440,7 +11812,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       {infoUnit && (
         <div
           onClick={() => setInfoModalUid(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-1.5 @2xl:p-3"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-1.5 @2xl:p-3"
         >
           <div
             data-testid="hero-info-modal"
@@ -11994,7 +12366,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       {/* Boss Exclusive Special Skills Popup (특수기능) */}
       {showBossSpecialSkillPopup && isBossSupremeSkillActive(mission) && infoUnit && infoUnit.team === 'ENEMY' && infoUnit.isBoss && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/84 p-3">
           <div
             data-testid="boss-special-skill-modal"
             className="w-full max-w-md rounded-xl border-2 border-[#B8904C] bg-gradient-to-b from-[#241610] via-[#1B110C] to-[#130B08] shadow-2xl overflow-hidden"
@@ -12041,7 +12413,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
       {/* Post-Battle RPG Result Summary Modal (승전보 / 철수 보고) */}
       {summary && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 @xl:p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/86 p-2 @xl:p-4">
           <div className={`w-full max-w-2xl max-h-[94%] overflow-y-auto overscroll-contain rounded-xl bg-gradient-to-b from-[#211912] to-[#15100C] border-2 border-[#8D6C3E] ${compact ? 'p-3 space-y-3' : 'p-3.5 @xl:p-6 space-y-3.5 @xl:space-y-5'} shadow-2xl`}>
             <div className="border-b border-[#493725] pb-3 flex flex-wrap items-center justify-between gap-2.5 @sm:gap-3">
               <div className="flex items-center gap-3 flex-1 min-w-[180px]">
@@ -12298,11 +12670,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             }
                             className="text-left flex items-center gap-2.5 p-2 rounded bg-[#1D160F] hover:bg-[#281E14] border border-[#4E3B25] hover:border-[#D4A853] cursor-pointer transition-colors"
                           >
-                            <img
+                            <SmartImg
                               src={def.imageUrl}
                               alt={def.name}
-                              loading="lazy"
-                              decoding="async"
                               className="w-8 h-8 rounded object-cover border border-[#5D472B] shrink-0"
                             />
                             <div className="min-w-0 flex-1">
@@ -12486,7 +12856,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       {showFieldGuideModal && (
         <div
           onClick={() => setShowFieldGuideModal(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-2 @xl:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-2 @xl:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}

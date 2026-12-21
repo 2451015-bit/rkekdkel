@@ -63,14 +63,18 @@ import {
 } from './skillExpansionData';
 import { enrichSkillsRecord } from './skillTaxonomy';
 
-export const BACKDROP_WAR_MAP = '/src/assets/images/battlefield_terrain_realistic_1795613840970.jpg';
-export const BACKDROP_CITADEL = '/src/assets/images/backdrop_citadel_1794960463660.jpg';
+export const BACKDROP_WAR_MAP = '/src/assets/images/battle_arena_2026_hd_1797838946419.jpg';
+export const BACKDROP_CITADEL = '/src/assets/images/battle_citadel_2026_hd_1797838946888.jpg';
 export const BACKDROP_TRAINING_COURTYARD = '/src/assets/images/backdrop_training_courtyard_1797048136225.jpg';
 export const BACKDROP_BANQUET_HALL = '/src/assets/images/backdrop_banquet_hall_1797048137392.jpg';
-export const BACKDROP_DUEL_ARENA = '/src/assets/images/backdrop_duel_arena_1797048136456.jpg';
+export const BACKDROP_DUEL_ARENA = '/src/assets/images/duel_arena_2026_hd_1797838948289.jpg';
 export const BACKDROP_BARRACKS_ARMORY = '/src/assets/images/backdrop_barracks_armory_1797048137063.jpg';
 export const BACKDROP_HERO_HALL = '/src/assets/images/backdrop_hero_hall_1797048137232.jpg';
 export const BACKDROP_IMPERIAL_SCROLL = '/src/assets/images/backdrop_imperial_scroll_1797048137950.jpg';
+
+export const VFX_SKILL_DRAGON_FLAME = '/src/assets/images/vfx_skill_dragon_flame_1797838947710.jpg';
+export const VFX_SKILL_AZURE_TEMPEST = '/src/assets/images/vfx_skill_azure_tempest_1797838948012.jpg';
+export const VFX_SKILL_JADE_BLOOM = '/src/assets/images/vfx_skill_jade_bloom_1797838946917.jpg';
 
 export const FACTION_INFO: Record<Faction, { name: string; color: string }> = {
   SHU: { name: '촉한', color: '#54B974' },
@@ -14396,8 +14400,8 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       terrainFocus: 'RIVER',
       bonusDropHint: '중급 병서 · 제련석',
       desc: '제련석과 병서·장비를 실은 군벌 호송 부대를 여울목에서 차단합니다.',
-      lvOffset: 1,
-      enemyCount: 5,
+      lvOffset: 0,
+      enemyCount: 4,
     },
     {
       category: 'STANDARD',
@@ -14473,8 +14477,8 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       terrainFocus: 'MOUNTAIN',
       bonusDropHint: '공훈인장 · 중급 병서',
       desc: '삼국 정예 무장들의 협공을 뚫고 명장의 공훈을 세우는 시련입니다.',
-      lvOffset: 1,
-      enemyCount: 5,
+      lvOffset: 0,
+      enemyCount: 4,
     },
     {
       category: 'HERO_PATH',
@@ -15165,7 +15169,7 @@ export function scaleMissionToDifficulty(
   if (mission.difficulty === targetDifficulty) return mission;
   const DIFF_LV_ANCHOR: Record<number, number> = {
     1: 0,
-    2: 1,
+    2: 0,
     3: 2,
     4: 4,
     5: 6,
@@ -15211,8 +15215,6 @@ export function scaleMissionToDifficulty(
       ? 7
       : targetDifficulty === 3
       ? 6
-      : targetDifficulty === 2
-      ? 5
       : 4;
 
   let baseEnemies = [...mission.enemies];
@@ -15289,9 +15291,7 @@ export function scaleMissionToDifficulty(
           ? 3
           : 2
         : targetDifficulty === 2
-        ? e.isBoss
-          ? 2
-          : 1
+        ? 1
         : 1;
     const fam = TROOP_CLASSES[e.troopClass].family;
     const nextSkills = [...(e.equippedSkillIds ?? [])];
@@ -15319,8 +15319,8 @@ export function scaleMissionToDifficulty(
       }
     }
 
-    const prevBossBonus = mission.difficulty >= 11 ? 5 : mission.difficulty >= 6 ? 3 : mission.difficulty >= 5 ? 2 : 1;
-    const nextBossBonus = targetDifficulty >= 11 ? 5 : targetDifficulty >= 6 ? 3 : targetDifficulty >= 5 ? 2 : 1;
+    const prevBossBonus = mission.difficulty >= 11 ? 5 : mission.difficulty >= 6 ? 3 : mission.difficulty >= 5 ? 2 : mission.difficulty === 2 ? 2 : 1;
+    const nextBossBonus = targetDifficulty >= 11 ? 5 : targetDifficulty >= 6 ? 3 : targetDifficulty >= 5 ? 2 : targetDifficulty === 2 ? 2 : 1;
     const bossLvDelta = e.isBoss ? nextBossBonus - prevBossBonus : 0;
 
     return {

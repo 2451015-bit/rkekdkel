@@ -13,6 +13,9 @@ import { computeMaxTroopCapacity, normalizeNationalMilitary } from '../military/
 import { advanceHeroDomesticJobsOnDay } from '../rpg/heroProficiencySystem';
 import { advanceItemEconomyOnDay } from '../items/itemEconomySystem';
 import { normalizeExtendedProvinceStates } from '../territory/territorySystem';
+import { advanceCaravanTaxOnDay } from '../domestic/caravanTaxSystem';
+import { advanceStableFeedStorageOnDay } from '../domestic/stableFeedSystem';
+import { advanceChisoIndustryOnDay } from '../domestic/chisoIndustrySystem';
 
 export interface NationalOverviewSummary {
   gold: number;
@@ -246,13 +249,32 @@ export function applyIntegratedGovernanceTurnStep(params: {
   };
 
   const economyTurn = advanceItemEconomyOnDay(nextSaveBeforeEconomy, nextDay);
+  const caravanTurn = advanceCaravanTaxOnDay(
+    economyTurn.nextSave,
+    nextDay,
+    econ.troopGoldUpkeep,
+    econ.troopFoodUpkeep
+  );
+  const stableTurn = advanceStableFeedStorageOnDay(caravanTurn.nextSave, nextDay);
+  const industryTurn = advanceChisoIndustryOnDay(stableTurn.nextSave, nextDay);
+  const extraNotices = [
+    ...economyTurn.notices,
+    ...(caravanTurn.notice ? [caravanTurn.notice] : []),
+    ...(stableTurn.notice ? [stableTurn.notice] : []),
+    ...(industryTurn.notice ? [industryTurn.notice] : []),
+  ];
+  const finalWarnings =
+    industryTurn.nextSave.stableFeedStorage?.shortageAlert
+      ? [...ledger.shortageWarnings, '마구간 사료 부족 경고: 저장소에 말 먹이를 보충하세요!']
+      : ledger.shortageWarnings;
   return {
-    nextSave: economyTurn.nextSave,
+    nextSave: industryTurn.nextSave,
     ledger:
-      economyTurn.notices.length > 0
+      extraNotices.length > 0 || finalWarnings.length !== ledger.shortageWarnings.length
         ? {
             ...ledger,
-            jobGrowthEvents: [...ledger.jobGrowthEvents, ...economyTurn.notices].slice(0, 10),
+            shortageWarnings: finalWarnings,
+            jobGrowthEvents: [...ledger.jobGrowthEvents, ...extraNotices].slice(0, 10),
           }
         : ledger,
   };

@@ -152,7 +152,7 @@ export const CRAFTING_RECIPES: CraftingRecipeDef[] = [
     description: '단정한 평상복을 지어 장수의 통솔과 내정 안정감을 높입니다.',
     outputItemId: 'craft_cloth_linen_tunic',
     outputQuantity: 1,
-    materials: { res_wood: 12, chiso_granary_aged_rice: 1 },
+    materials: { res_wood: 14, res_herbs: 6 },
     goldCost: 50,
     requiredSkillLevel: 1,
     requiredBuildingId: 'merchant_guild',

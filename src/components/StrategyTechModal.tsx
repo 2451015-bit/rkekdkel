@@ -7,6 +7,7 @@ interface StrategyTechModalProps {
   compact?: boolean;
   onResearchTech: (techId: string) => string;
   onAssignTechOfficer?: (slotIndex: 0 | 1, heroId: string | null) => string;
+  onUpgradeGukgiBenefit?: (optionId: import('../types/game').GukgiBenefitOptionId) => string;
   onClose: () => void;
 }
 
@@ -15,6 +16,7 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
   compact = false,
   onResearchTech,
   onAssignTechOfficer,
+  onUpgradeGukgiBenefit,
   onClose,
 }) => (
   <HanmalTechTreeBoard
@@ -39,9 +41,11 @@ export const StrategyTechModal: React.FC<StrategyTechModalProps> = ({
     warArts={save.warArts}
     commandSeals={save.commandSeals}
     masterTreasures={save.masterTreasures}
+    gukgiBenefitLevels={save.gukgiBenefitLevels}
     compact={compact}
     onResearchTech={onResearchTech}
     onAssignTechOfficer={onAssignTechOfficer}
+    onUpgradeGukgiBenefit={onUpgradeGukgiBenefit}
     onClose={onClose}
   />
 );

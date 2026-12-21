@@ -256,7 +256,7 @@ export const PromotionTierBadge: React.FC<PromotionTierBadgeProps> = ({
       <div
         data-testid="portrait-promotion-badge"
         aria-label={`승급 등급 ${meta.label} (${meta.litStars}/${meta.maxStars}성)`}
-        className={`relative overflow-hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border bg-gradient-to-r ${meta.bgGradient} backdrop-blur-md shadow-lg ${
+        className={`relative overflow-hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border bg-gradient-to-r ${meta.bgGradient} shadow-lg ${
           justPromoted ? 'anim-promo-celebrate' : ''
         } ${className}`}
         style={{

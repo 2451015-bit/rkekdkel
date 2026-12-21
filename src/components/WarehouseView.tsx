@@ -548,12 +548,10 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
           compact ? 'px-3 py-1.5' : 'px-5 py-2.5'
         }`}
       >
-        <img
+        <SmartImg
           src={BACKDROP_BARRACKS_ARMORY}
           alt=""
           aria-hidden="true"
-          loading="lazy"
-          decoding="async"
           className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-35"
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A120B]/95 via-[#281B10]/80 to-[#1A120B]/95" />
@@ -1499,11 +1497,9 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                           className="p-3 rounded-xl bg-[#17120D] border border-[#453523] flex flex-col justify-between gap-2"
                         >
                           <div className="flex items-start gap-2.5">
-                            <img
+                            <SmartImg
                               src={entry.def.imageUrl}
                               alt={entry.def.name}
-                              loading="lazy"
-                              decoding="async"
                               className="w-11 h-11 rounded-lg object-cover border border-[#5B452A] shrink-0"
                             />
                             <div className="min-w-0 flex-1">
@@ -1569,7 +1565,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       {/* === General Inspector & Promotion Modal === */}
       {inspectedHero && inspectedTemplate && inspectedDerived && (
         <div
-          className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 @sm:p-4"
+          className="fixed inset-0 z-[110] bg-black/84 flex items-center justify-center p-2 @sm:p-4"
           onClick={() => setInspectHeroId(null)}
         >
           <div
@@ -1773,7 +1769,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       {/* === Military Book Target Hero Modal === */}
       {bookTargetModal && (
         <div
-          className="fixed inset-0 z-[115] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3"
+          className="fixed inset-0 z-[115] bg-black/84 flex items-center justify-center p-3"
           onClick={() => setBookTargetModal(null)}
         >
           <div
@@ -1850,7 +1846,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       {/* === Skill Book Target Hero Modal === */}
       {skillBookTargetModal && (
         <div
-          className="fixed inset-0 z-[115] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3"
+          className="fixed inset-0 z-[115] bg-black/84 flex items-center justify-center p-3"
           onClick={() => setSkillBookTargetModal(null)}
         >
           <div
@@ -1941,7 +1937,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
       {/* === Treasure Equip Hero Picker Modal === */}
       {equipModalItem && (
         <div
-          className="fixed inset-0 z-[115] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3"
+          className="fixed inset-0 z-[115] bg-black/84 flex items-center justify-center p-3"
           onClick={() => setEquipModalItem(null)}
         >
           <div

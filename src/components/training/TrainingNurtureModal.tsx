@@ -192,7 +192,7 @@ export const TrainingNurtureModal: React.FC<TrainingNurtureModalProps> = ({
   return (
     <div
       data-testid="training-nurture-modal"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/86 flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -959,7 +959,7 @@ export const TrainingNurtureModal: React.FC<TrainingNurtureModalProps> = ({
 
         {/* Save / Load Plan Popover */}
         {planDrawerMode && (
-          <div className="fixed inset-0 z-[65] bg-black/70 flex items-center justify-center p-3" onClick={() => setPlanDrawerMode(null)}>
+          <div className="fixed inset-0 z-[65] bg-black/86 flex items-center justify-center p-3" onClick={() => setPlanDrawerMode(null)}>
             <div
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-md rounded-xl border-2 border-[#B38B4D] bg-[#241A12] p-4 space-y-3 shadow-2xl"

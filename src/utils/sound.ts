@@ -41,6 +41,7 @@ export function playSfx(
     | 'horn'
     | 'clash'
     | 'explosion'
+    | 'ultimate'
 ) {
   const ctx = getContext();
   if (!ctx) return;
@@ -115,14 +116,25 @@ export function playSfx(
       noiseBurst(0.11, 0.08, 2200, 0);
       break;
     case 'crit':
-      tone(340, 90, 0.22, 'sawtooth', 0.11);
-      tone(720, 220, 0.18, 'triangle', 0.09, 0.025);
-      noiseBurst(0.14, 0.09, 1700, 0.01);
+      tone(150, 42, 0.28, 'sine', 0.16, 0);
+      tone(380, 95, 0.24, 'sawtooth', 0.12, 0);
+      tone(920, 260, 0.2, 'triangle', 0.1, 0.02);
+      noiseBurst(0.18, 0.12, 1850, 0);
+      noiseBurst(0.12, 0.08, 620, 0.02);
       break;
     case 'explosion':
-      tone(125, 34, 0.36, 'sawtooth', 0.13, 0);
-      tone(88, 28, 0.42, 'sine', 0.14, 0.02);
-      noiseBurst(0.32, 0.12, 420, 0);
+      tone(135, 28, 0.44, 'sawtooth', 0.15, 0);
+      tone(92, 24, 0.48, 'sine', 0.18, 0.015);
+      noiseBurst(0.38, 0.14, 380, 0);
+      noiseBurst(0.24, 0.09, 1200, 0.02);
+      break;
+    case 'ultimate':
+      tone(96, 30, 0.56, 'sine', 0.2, 0);
+      tone(192, 54, 0.42, 'sawtooth', 0.12, 0.02);
+      tone(587.33, 1174.66, 0.34, 'triangle', 0.11, 0.04);
+      tone(880, 440, 0.38, 'sine', 0.08, 0.12);
+      noiseBurst(0.32, 0.14, 520, 0.02);
+      noiseBurst(0.22, 0.11, 2400, 0.05);
       break;
     case 'war_drum':
       tone(108, 46, 0.24, 'sine', 0.13, 0);
@@ -137,8 +149,10 @@ export function playSfx(
       tone(98, 98, 0.52, 'triangle', 0.07, 0);
       break;
     case 'skill':
-      tone(320, 580, 0.2, 'sine', 0.08);
-      tone(480, 720, 0.22, 'triangle', 0.06, 0.05);
+      tone(140, 48, 0.24, 'sine', 0.12, 0);
+      tone(340, 680, 0.22, 'triangle', 0.1, 0);
+      tone(520, 880, 0.26, 'sine', 0.08, 0.045);
+      noiseBurst(0.16, 0.08, 1600, 0.02);
       break;
     case 'combo':
       tone(293.66, 440, 0.18, 'triangle', 0.09, 0);

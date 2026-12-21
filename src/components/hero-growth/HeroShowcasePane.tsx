@@ -147,12 +147,10 @@ export const HeroShowcasePane: React.FC<HeroShowcasePaneProps> = React.memo(
         }`}
       >
         {/* Subtle Warm Backdrop */}
-        <img
+        <SmartImg
           src={BACKDROP_HERO_HALL}
           alt=""
           aria-hidden="true"
-          loading="lazy"
-          decoding="async"
           className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-22"
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#2A1F18]/55 via-transparent to-[#1B130E]/75" />

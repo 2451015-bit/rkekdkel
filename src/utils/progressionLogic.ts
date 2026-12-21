@@ -343,6 +343,7 @@ export function calculateHeroCombatPower(
       strategyTechLevels: save.strategyTechLevels,
       conqueredProvinceIds: save.conqueredProvinceIds,
       threeExcellencies: save.threeExcellencies,
+      gukgiBenefitLevels: save.gukgiBenefitLevels,
     },
   });
   return scoreUnitPower(res.derived);
@@ -425,6 +426,7 @@ export function evaluateExpeditionMatchup(
         strategyTechLevels: save.strategyTechLevels,
         conqueredProvinceIds: save.conqueredProvinceIds,
         threeExcellencies: save.threeExcellencies,
+        gukgiBenefitLevels: save.gukgiBenefitLevels,
       },
     });
     allyPower += scoreUnitPower(res.derived);
@@ -1132,7 +1134,21 @@ export function validateImportedSaveJson(
     ) {
       return { ok: false, error: '군웅전 세이브 필수 필드(day, roster, bonds)가 누락되었습니다.' };
     }
-    return { ok: true, data: parsed as Partial<GameSaveState> };
+    const sanitized = { ...(parsed as Partial<GameSaveState>) };
+    const isPlainObj = (v: unknown) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+    if (sanitized.chisoIndustry !== undefined && !isPlainObj(sanitized.chisoIndustry)) {
+      delete sanitized.chisoIndustry;
+    }
+    if (sanitized.caravanGuild !== undefined && !isPlainObj(sanitized.caravanGuild)) {
+      delete sanitized.caravanGuild;
+    }
+    if (sanitized.stableFeedStorage !== undefined && !isPlainObj(sanitized.stableFeedStorage)) {
+      delete sanitized.stableFeedStorage;
+    }
+    if (sanitized.gukgiBenefitLevels !== undefined && !isPlainObj(sanitized.gukgiBenefitLevels)) {
+      delete sanitized.gukgiBenefitLevels;
+    }
+    return { ok: true, data: sanitized };
   } catch {
     return { ok: false, error: 'JSON 파싱에 실패했습니다. 세이브 텍스트가 손상되지 않았는지 확인하세요.' };
   }

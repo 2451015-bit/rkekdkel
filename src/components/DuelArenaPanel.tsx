@@ -25,8 +25,7 @@ import {
 import { BACKDROP_DUEL_ARENA, ELEMENT_INFO, TROOP_CLASSES } from '../data/gameData';
 import { formatRewardBundleLabel } from '../data/progressionData';
 import { DuelRewardPayload, DuelStanceId, GameSaveState } from '../types/game';
-import { getElementMultiplier } from '../utils/combatMath';
-import { resolveHeroPortraitUrl } from '../utils/combatMath';
+import { getElementMultiplier, resolveHeroPortraitUrl } from '../utils/combatMath';
 import { useDetailInspect } from '../context/DetailInspectContext';
 import { HeroPortrait } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
@@ -275,7 +274,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
           <SmartImg
             src={BACKDROP_DUEL_ARENA}
             alt="천하 일기토 결투장"
-            className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+            className="absolute inset-0 w-full h-full object-cover opacity-50 saturate-[1.08] pointer-events-none"
           />
           <div className="relative z-10 flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg border border-[#C882F5] bg-[#281838] flex items-center justify-center shrink-0 shadow">
@@ -509,7 +508,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
               <SmartImg
                 src={BACKDROP_DUEL_ARENA}
                 alt="일기토 격전장"
-                className="absolute inset-0 w-full h-full object-cover opacity-40 pointer-events-none"
+                className="absolute inset-0 w-full h-full object-cover opacity-55 saturate-[1.08] pointer-events-none"
               />
               <div
                 aria-hidden="true"
@@ -638,7 +637,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
               <SmartImg
                 src={BACKDROP_DUEL_ARENA}
                 alt="일기토 실전"
-                className="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none"
+                className="absolute inset-0 w-full h-full object-cover opacity-50 saturate-[1.08] pointer-events-none"
               />
               <div className="relative z-10 grid grid-cols-2 gap-2.5">
                 {/* Player Bar */}

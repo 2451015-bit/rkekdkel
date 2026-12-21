@@ -534,7 +534,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             {isMaster ? '명장' : owned ? borderMeta.label : '미보유'}
           </span>
           {mats > 0 && (
-            <span className="absolute bottom-1 right-1 px-1.5 rounded bg-black/80 text-[10.5px] font-mono-num font-bold text-[#F5D689]">
+            <span className="absolute bottom-1 right-1 px-1.5 rounded bg-black/86 text-[10.5px] font-mono-num font-bold text-[#F5D689]">
               조각 {mats}
             </span>
           )}
@@ -686,7 +686,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   type="button"
                   data-testid={`gacha-banner-${bid}`}
                   onClick={() => setActiveBanner(bid)}
-                  className={`relative flex items-center justify-between text-left transition-all cursor-pointer backdrop-blur-xs border-2 ${
+                  className={`relative flex items-center justify-between text-left transition-all cursor-pointer border-2 ${
                     compact ? 'p-1.5 gap-1.5 rounded-md' : 'p-2 @md:p-2.5 gap-1.5 @md:gap-2 rounded-lg'
                   } ${
                     isSelected
@@ -971,7 +971,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
         {pullResults.length > 0 && (
           <div
             data-testid="gacha-pull-results-overlay"
-            className={`fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center ${
+            className={`fixed inset-0 z-[70] bg-black/85 flex items-center justify-center ${
               compact ? 'p-1.5' : 'p-3'
             }`}
             onClick={() => setPullResults([])}
@@ -1124,7 +1124,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
         {dockOverlay === 'POOL' && (
           <div
             data-testid="gacha-pool-modal"
-            className={`fixed inset-0 z-[65] bg-black/75 backdrop-blur-xs flex items-center justify-center ${
+            className={`fixed inset-0 z-[65] bg-black/84 flex items-center justify-center ${
               compact ? 'p-1.5' : 'p-2 @sm:p-4'
             }`}
             onClick={() => setDockOverlay(null)}
@@ -1304,7 +1304,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
         {dockOverlay === 'MASTER_HALL' && (
           <div
             data-testid="gacha-master-hall-modal"
-            className={`fixed inset-0 z-[65] bg-black/75 backdrop-blur-xs flex items-center justify-center ${
+            className={`fixed inset-0 z-[65] bg-black/84 flex items-center justify-center ${
               compact ? 'p-1.5' : 'p-2 @sm:p-4'
             }`}
             onClick={() => setDockOverlay(null)}
@@ -1434,7 +1434,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                   {factionMeta.short}
                                 </span>
                                 {gRank > 0 && (
-                                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 rounded bg-black/80 text-[10.5px] font-bold text-[#F7D27A] whitespace-nowrap">
+                                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 px-1.5 rounded bg-black/86 text-[10.5px] font-bold text-[#F7D27A] whitespace-nowrap">
                                     ★{gRank}
                                   </span>
                                 )}
@@ -1740,7 +1740,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
         {dockOverlay === 'HISTORY' && (
           <div
             data-testid="gacha-history-modal"
-            className={`fixed inset-0 z-[65] bg-black/75 backdrop-blur-xs flex items-center justify-center ${
+            className={`fixed inset-0 z-[65] bg-black/84 flex items-center justify-center ${
               compact ? 'p-1.5' : 'p-2 @sm:p-4'
             }`}
             onClick={() => setDockOverlay(null)}
@@ -1833,7 +1833,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
         {dockOverlay === 'PROMOTE_PACK' && (
           <div
             data-testid="gacha-promote-pack-modal"
-            className={`fixed inset-0 z-[65] bg-black/75 backdrop-blur-xs flex items-center justify-center ${
+            className={`fixed inset-0 z-[65] bg-black/84 flex items-center justify-center ${
               compact ? 'p-1.5' : 'p-2 @sm:p-4'
             }`}
             onClick={() => setDockOverlay(null)}
@@ -2036,7 +2036,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
         {/* === Featured Hero Detail / Help Modal === */}
         {(dockOverlay === 'DETAIL' || dockOverlay === 'HELP') && (
           <div
-            className={`fixed inset-0 z-[65] bg-black/75 backdrop-blur-xs flex items-center justify-center ${
+            className={`fixed inset-0 z-[65] bg-black/84 flex items-center justify-center ${
               compact ? 'p-1.5' : 'p-3'
             }`}
             onClick={() => setDockOverlay(null)}

@@ -805,7 +805,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                               setSelectedHeroId(h.id);
                               setHeroInfoModal({ heroId: h.id, tab: 'ABILITY' });
                             }}
-                            className="rounded-xl bg-[#1A130D]/90 hover:bg-[#271D14]/95 border border-[#8D6E45] hover:border-[#F5C469] p-2 flex flex-col gap-1.5 cursor-pointer transition-all shadow-lg backdrop-blur-[1px]"
+                            className="rounded-xl bg-[#1A130D]/90 hover:bg-[#271D14]/95 border border-[#8D6E45] hover:border-[#F5C469] p-2 flex flex-col gap-1.5 cursor-pointer transition-all shadow-lg"
                           >
                             <div className="flex items-center gap-2">
                               <HeroPortrait
@@ -1449,7 +1449,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       {/* 군비 편대 편성 모달 */}
       {showSquadPickerModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3"
+          className="fixed inset-0 z-50 bg-black/84 flex items-center justify-center p-3"
           onClick={() => setShowSquadPickerModal(false)}
         >
           <div
@@ -1515,7 +1515,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       {/* 연무장 통합 도움말 모달 */}
       {showTrainingHelpModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3"
+          className="fixed inset-0 z-50 bg-black/84 flex items-center justify-center p-3"
           onClick={() => setShowTrainingHelpModal(false)}
         >
           <div

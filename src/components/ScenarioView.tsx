@@ -18,6 +18,7 @@ import {
   getTrainingBattlefieldMastery,
 } from '../data/trainingOverhaulData';
 import {
+  DuelRewardPayload,
   GameSaveState,
   HeroInstance,
   MissionDef,
@@ -30,7 +31,6 @@ import { getPortraitImgStyle } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 import { WorldBossPanel } from './WorldBossPanel';
 import { DuelArenaPanel } from './DuelArenaPanel';
-import { DuelRewardPayload } from '../types/game';
 
 export type ScenarioSubTab = 'SPECIAL_BATTLEFIELD' | 'WORLD_BOSS' | 'DUEL';
 

@@ -2411,8 +2411,112 @@ export interface GameSaveState {
   jinhaeNamMokCount?: number;
   jinhaeChangryongUpgraded?: boolean;
   rouletteSpinCount?: number;
+  // 국기(國器) 군정 혜택 옵션 · 상단 세금 정산소 · 마구간 저장소 사료 시스템
+  gukgiBenefitLevels?: Partial<Record<GukgiBenefitOptionId, number>>;
+  caravanGuild?: CaravanGuildState;
+  stableFeedStorage?: StableFeedStorageState;
+  // 치소 체계화 생산·채집(농업/축산/어류/광산/벌목)·요리·보석세공·가구 배치 시스템
+  chisoIndustry?: ChisoIndustryState;
   soundMuted: boolean;
   missionsSeed: number;
+}
+
+export type ChisoPrimaryFieldId =
+  | 'AGRICULTURE'
+  | 'LIVESTOCK'
+  | 'FISHING'
+  | 'MINING'
+  | 'FORESTRY';
+
+export type ChisoWorkshopId = 'COOKING' | 'JEWELRY' | 'FURNITURE';
+
+export type ChisoMaterialRarity = 'COMMON' | 'FINE' | 'RARE';
+
+export interface ChisoIndustryState {
+  /** 체계화된 기초 재료 및 가공품 보유량 */
+  materials: Record<string, number>;
+  /** 5대 채집 분야 숙련 레벨 (1~10) */
+  fieldLevels: Record<ChisoPrimaryFieldId, number>;
+  /** 5대 채집 분야 숙련 경험치 */
+  fieldExp: Record<ChisoPrimaryFieldId, number>;
+  /** 5대 채집 분야 일일 작업 실행 횟수 */
+  dailyGatherUsed: Record<ChisoPrimaryFieldId, number>;
+  /** 5대 채집 분야 배치 담당 장수 ID */
+  assignedOfficers: Partial<Record<ChisoPrimaryFieldId, string | null>>;
+  /** 3대 가공 공방(요리/보석세공/가구제작) 숙련 레벨 (1~10) */
+  workshopLevels: Record<ChisoWorkshopId, number>;
+  /** 3대 가공 공방 숙련 경험치 */
+  workshopExp: Record<ChisoWorkshopId, number>;
+  /** 치소 관저에 실제 배치되어 버프를 주는 가구·보석 장식 ID 목록 */
+  placedFurnitureIds: string[];
+  /** 최근 일일 작업 초기화 날짜 */
+  lastResetDay: number;
+  /** 누적 채집/제작 횟수 */
+  totalGatherCount: number;
+  totalCraftCount: number;
+  /** 최근 작업 로그 */
+  recentLogs: string[];
+}
+
+export type GukgiBenefitPillar = 'UPKEEP' | 'CULINARY' | 'HORSE';
+
+export type GukgiBenefitOptionId =
+  | 'gb_tax_relief'
+  | 'gb_ration_save'
+  | 'gb_horse_feed_save'
+  | 'gb_culinary_yield'
+  | 'gb_culinary_morale'
+  | 'gb_culinary_reserve'
+  | 'gb_horse_nutrition'
+  | 'gb_horse_auto_bonus'
+  | 'gb_horse_cavalry_might';
+
+export interface TaxSettlementRecord {
+  id: string;
+  day: number;
+  activeTroops: number;
+  taxRateTier: NationalTaxRateTier;
+  cycleDays: number;
+  goldTaxDue: number;
+  goldTaxPaid: number;
+  foodRationDue: number;
+  foodRationPaid: number;
+  mode: 'AUTO' | 'FULL' | 'PREPAY' | 'DEFER' | 'PARTIAL';
+  note: string;
+}
+
+export interface CaravanGuildState {
+  isOpen: boolean;
+  guildName: string;
+  /** 현재 상단 주인 (초기값 null = 공석, 추후 임명 가능) */
+  ownerHeroId: string | null;
+  pendingGoldTax: number;
+  pendingFoodTax: number;
+  prepaidGoldCredit: number;
+  prepaidFoodCredit: number;
+  settlementCycleDays: 1 | 3 | 7;
+  lastSettlementDay: number;
+  totalGoldSettled: number;
+  totalFoodSettled: number;
+  autoSettleOnDay: boolean;
+  settlementHistory: TaxSettlementRecord[];
+}
+
+export type StableFeedType = 'HAY' | 'OAT' | 'PREMIUM';
+
+export type StableFeedPriority = 'HAY_FIRST' | 'OAT_FIRST' | 'PREMIUM_FIRST';
+
+export interface StableFeedStorageState {
+  hayStock: number;
+  oatStock: number;
+  premiumFodderStock: number;
+  autoFeedEnabled: boolean;
+  autoFeedIntervalDays: 1 | 2 | 3;
+  feedPriority: StableFeedPriority;
+  lastAutoFeedDay: number;
+  totalFeedsSupplied: number;
+  shortageAlert: boolean;
+  lastFeedLog: string;
 }
 
 export type PetId = 'jade_rabbit' | 'xuanwu_tortoise' | 'zhuque_phoenix' | 'qinglong_dragon';

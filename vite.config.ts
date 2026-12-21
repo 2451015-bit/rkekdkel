@@ -23,7 +23,25 @@ export default defineConfig(() => {
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            fs.cpSync(srcAssets, distAssets, {
+              recursive: true,
+              force: true,
+              filter: (srcPath) => {
+                if (/\.(jpe?g|png)$/i.test(srcPath)) {
+                  const webpSibling = srcPath.replace(/\.(jpe?g|png)$/i, '.webp');
+                  if (fs.existsSync(webpSibling)) {
+                    return false;
+                  }
+                }
+                return true;
+              },
+            });
+          }
+          // Also exclude duplicate JPEG in dist/assets/aistudio if its WebP sibling exists
+          const distAistudioJpeg = path.resolve(distDir, 'assets/aistudio/IMG_8594_444c7da1.jpeg');
+          const distAistudioWebp = path.resolve(distDir, 'assets/aistudio/IMG_8594_444c7da1.webp');
+          if (fs.existsSync(distAistudioJpeg) && fs.existsSync(distAistudioWebp)) {
+            fs.rmSync(distAistudioJpeg, {force: true});
           }
         },
       },

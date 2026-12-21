@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { SmartImg } from './SmartImg';
 import {
   Coins,
   Gavel,
@@ -351,11 +352,9 @@ export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.mem
                         title={`${item.def.name} 경로 · 효과 보기`}
                         className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
                       >
-                        <img
+                        <SmartImg
                           src={item.def.imageUrl}
                           alt={item.def.name}
-                          loading="lazy"
-                          decoding="async"
                           className="w-12 h-12 rounded-lg object-cover border border-[#5C462A] shrink-0"
                         />
                       </button>
@@ -477,11 +476,9 @@ export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.mem
                         title={`${outDef.name} 획득 경로 · 효과 보기`}
                         className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
                       >
-                        <img
+                        <SmartImg
                           src={outDef.imageUrl}
                           alt={outDef.name}
-                          loading="lazy"
-                          decoding="async"
                           className="w-12 h-12 rounded-lg object-cover border border-[#5C462A] shrink-0"
                         />
                       </button>
@@ -666,11 +663,9 @@ export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.mem
                         title={`${def.name} 산지 · 유통 정보`}
                         className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
                       >
-                        <img
+                        <SmartImg
                           src={def.imageUrl}
                           alt={def.name}
-                          loading="lazy"
-                          decoding="async"
                           className="w-11 h-11 rounded-lg object-cover border border-[#5C462A] shrink-0"
                         />
                       </button>
@@ -841,11 +836,9 @@ export const CitadelEconomyPanel: React.FC<CitadelEconomyPanelProps> = React.mem
                         title={`${def.name} 정보 보기`}
                         className="shrink-0 cursor-pointer hover:scale-105 transition-transform"
                       >
-                        <img
+                        <SmartImg
                           src={def.imageUrl}
                           alt={def.name}
-                          loading="lazy"
-                          decoding="async"
                           className="w-11 h-11 rounded-lg object-cover border border-[#5C462A] shrink-0"
                         />
                       </button>

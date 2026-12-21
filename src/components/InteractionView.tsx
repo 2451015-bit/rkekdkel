@@ -73,6 +73,7 @@ import {
   GameSaveState,
   HeroInstance,
   TreatyType,
+  UnifiedCollectionState,
   UnionGridZoneId,
   UnionSectorId,
 } from '../types/game';
@@ -89,7 +90,6 @@ import { ItemArt } from './ItemArt';
 import { SmartImg } from './SmartImg';
 import { HistoricalBondUnionHub } from './HistoricalBondUnionHub';
 import { useDetailInspect } from '../context/DetailInspectContext';
-import type { UnifiedCollectionState } from '../types/game';
 
 interface InteractionViewProps {
   roster: Record<string, HeroInstance>;

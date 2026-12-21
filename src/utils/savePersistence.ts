@@ -128,6 +128,49 @@ export function shouldFlushSaveImmediately(
   if (Boolean(prev.jinhaeChangryongUpgraded) !== Boolean(next.jinhaeChangryongUpgraded)) {
     return true;
   }
+  if (prev.gukgiBenefitLevels !== next.gukgiBenefitLevels) {
+    return true;
+  }
+  if (prev.caravanGuild !== next.caravanGuild) {
+    const pg = prev.caravanGuild;
+    const ng = next.caravanGuild;
+    if (
+      (pg?.settlementHistory?.length ?? 0) !== (ng?.settlementHistory?.length ?? 0) ||
+      (pg?.lastSettlementDay ?? 0) !== (ng?.lastSettlementDay ?? 0) ||
+      pg?.autoSettleOnDay !== ng?.autoSettleOnDay ||
+      pg?.settlementCycleDays !== ng?.settlementCycleDays ||
+      (pg?.prepaidGoldCredit ?? 0) !== (ng?.prepaidGoldCredit ?? 0) ||
+      (pg?.prepaidFoodCredit ?? 0) !== (ng?.prepaidFoodCredit ?? 0)
+    ) {
+      return true;
+    }
+  }
+  if (prev.stableFeedStorage !== next.stableFeedStorage) {
+    const ps = prev.stableFeedStorage;
+    const ns = next.stableFeedStorage;
+    if (
+      (ps?.lastAutoFeedDay ?? 0) !== (ns?.lastAutoFeedDay ?? 0) ||
+      ps?.autoFeedEnabled !== ns?.autoFeedEnabled ||
+      Boolean(ps?.shortageAlert) !== Boolean(ns?.shortageAlert)
+    ) {
+      return true;
+    }
+  }
+  if (prev.chisoIndustry !== next.chisoIndustry) {
+    const pi = prev.chisoIndustry;
+    const ni = next.chisoIndustry;
+    const prevLevelsSum = Object.values(pi?.fieldLevels ?? {}).reduce((a, b) => a + (b || 0), 0) +
+      Object.values(pi?.workshopLevels ?? {}).reduce((a, b) => a + (b || 0), 0);
+    const nextLevelsSum = Object.values(ni?.fieldLevels ?? {}).reduce((a, b) => a + (b || 0), 0) +
+      Object.values(ni?.workshopLevels ?? {}).reduce((a, b) => a + (b || 0), 0);
+    if (
+      prevLevelsSum !== nextLevelsSum ||
+      (pi?.placedFurnitureIds?.length ?? 0) !== (ni?.placedFurnitureIds?.length ?? 0) ||
+      (pi?.lastResetDay ?? 0) !== (ni?.lastResetDay ?? 0)
+    ) {
+      return true;
+    }
+  }
   return false;
 }
 

@@ -24,7 +24,7 @@ export const SmartImg: React.FC<SmartImgProps> = ({
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
-    setUseFallback(false);
+    setUseFallback((prev) => (prev ? false : prev));
   }, [src]);
 
   useEffect(() => {

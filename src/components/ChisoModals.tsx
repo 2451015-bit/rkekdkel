@@ -479,7 +479,7 @@ export const ChisoMarketModal: React.FC<ChisoMarketModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-1.5 sm:p-3 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/84 p-1.5 sm:p-3"
     >
       <div
         data-testid="chiso-market-modal"
@@ -849,9 +849,12 @@ interface ChisoNationalRelicModalProps {
   warArts?: Record<string, WarArtState>;
   commandSeals?: Record<string, CommandSealState>;
   masterTreasures?: MasterTreasureInstance[];
+  gukgiBenefitLevels?: Partial<Record<import('../types/game').GukgiBenefitOptionId, number>>;
+  initialTab?: import('./HanmalTechTreeBoard').HanmalRelicTabId;
   compact?: boolean;
   onResearchTech?: (techId: string) => string;
   onAssignTechOfficer?: (slotIndex: 0 | 1, heroId: string | null) => string;
+  onUpgradeGukgiBenefit?: (optionId: import('../types/game').GukgiBenefitOptionId) => string;
   onUpgradeBuilding: (id: BuildingId) => void;
   onOpenTechModal?: () => void;
   onOpenTroopHall?: () => void;
@@ -877,9 +880,12 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
   warArts,
   commandSeals,
   masterTreasures = [],
+  gukgiBenefitLevels,
+  initialTab = 'GUKGI1',
   compact = false,
   onResearchTech,
   onAssignTechOfficer,
+  onUpgradeGukgiBenefit,
   onUpgradeBuilding,
   onOpenTroopHall,
   onClose,
@@ -887,7 +893,7 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
   <HanmalTechTreeBoard
     testId="chiso-gukgi-modal"
     headerTitle="국기 (國器) · 치소 기술 전수"
-    initialTab="GUKGI1"
+    initialTab={initialTab}
     gold={gold}
     fame={fame}
     wood={wood}
@@ -906,10 +912,12 @@ export const ChisoNationalRelicModal: React.FC<ChisoNationalRelicModalProps> = (
     warArts={warArts}
     commandSeals={commandSeals}
     masterTreasures={masterTreasures}
+    gukgiBenefitLevels={gukgiBenefitLevels}
     compact={compact}
     onResearchTech={onResearchTech}
     onUpgradeBuilding={onUpgradeBuilding}
     onAssignTechOfficer={onAssignTechOfficer}
+    onUpgradeGukgiBenefit={onUpgradeGukgiBenefit}
     onOpenTroopHall={onOpenTroopHall}
     onClose={onClose}
   />
@@ -1195,7 +1203,7 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-1.5 sm:p-3 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/84 p-1.5 sm:p-3"
     >
       <div
         data-testid="chiso-warehouse-modal"
@@ -2020,7 +2028,7 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-1.5 sm:p-3 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/86 p-1.5 sm:p-3"
     >
       <div
         data-testid="chiso-gijingak-modal"
@@ -2625,7 +2633,7 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-1.5 sm:p-3 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/84 p-1.5 sm:p-3"
     >
       <div
         data-testid="chiso-seono-modal"

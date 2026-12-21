@@ -539,7 +539,7 @@ export const TrainingMilitaryMarketModal: React.FC<TrainingMilitaryMarketModalPr
     <div
       data-testid="training-military-market-backdrop"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-1.5 sm:p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-1.5 sm:p-4"
     >
       <div
         data-testid="training-military-market-modal"

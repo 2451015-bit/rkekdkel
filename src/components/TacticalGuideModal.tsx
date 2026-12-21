@@ -129,7 +129,7 @@ export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm ${
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/84 ${
         compact ? 'p-1.5' : 'p-2 sm:p-4'
       }`}
       onClick={(e) => {

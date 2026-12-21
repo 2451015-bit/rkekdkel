@@ -219,7 +219,7 @@ export const TrainingHeroInfoModal: React.FC<TrainingHeroInfoModalProps> = ({
   return (
     <div
       data-testid="training-hero-info-modal"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/86 flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -866,7 +866,7 @@ export const TrainingHeroInfoModal: React.FC<TrainingHeroInfoModalProps> = ({
       {showMilitaryBreakdown && (
         <div
           data-testid="military-command-breakdown-modal"
-          className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-3"
+          className="fixed inset-0 z-[60] bg-black/84 flex items-center justify-center p-3"
           onClick={() => setShowMilitaryBreakdown(false)}
         >
           <div
@@ -919,7 +919,7 @@ export const TrainingHeroInfoModal: React.FC<TrainingHeroInfoModalProps> = ({
       {/* 전기 Bio Modal */}
       {showBioModal && (
         <div
-          className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-3"
+          className="fixed inset-0 z-[60] bg-black/84 flex items-center justify-center p-3"
           onClick={() => setShowBioModal(false)}
         >
           <div

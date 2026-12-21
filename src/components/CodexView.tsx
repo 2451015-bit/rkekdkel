@@ -1431,11 +1431,9 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     }`}
                   >
                     <div className="flex items-start gap-2.5 w-full">
-                      <img
+                      <SmartImg
                         src={item.imageUrl}
                         alt={item.name}
-                        loading="lazy"
-                        decoding="async"
                         className="w-11 h-11 rounded-lg object-cover border border-[#5B452A] shrink-0"
                       />
                       <div className="min-w-0 flex-1">
@@ -1551,11 +1549,9 @@ export const CodexView: React.FC<CodexViewProps> = ({
                     className="text-left p-3 rounded-xl bg-[#16100B] hover:bg-[#1E160F] border border-[#4D3B24] hover:border-[#D4A853] flex flex-col justify-between gap-2 cursor-pointer transition-colors"
                   >
                     <div className="flex items-start gap-2.5 w-full">
-                      <img
+                      <SmartImg
                         src={outDef.imageUrl}
                         alt={outDef.name}
-                        loading="lazy"
-                        decoding="async"
                         className="w-11 h-11 rounded-lg object-cover border border-[#5B452A] shrink-0"
                       />
                       <div className="min-w-0 flex-1">

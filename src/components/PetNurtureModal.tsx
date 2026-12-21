@@ -139,7 +139,7 @@ export const PetNurtureModal: React.FC<PetNurtureModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[125] bg-black/80 backdrop-blur-xs flex items-center justify-center p-2 @sm:p-4"
+      className="fixed inset-0 z-[125] bg-black/86 flex items-center justify-center p-2 @sm:p-4"
       onClick={onClose}
     >
       <div

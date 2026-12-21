@@ -392,7 +392,7 @@ export const GlobalDetailModal: React.FC = () => {
   return (
     <div
       data-testid="global-detail-modal"
-      className="fixed inset-0 z-[130] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-[130] bg-black/84 flex items-center justify-center p-2.5 sm:p-4"
       onClick={closeInspect}
     >
       <div

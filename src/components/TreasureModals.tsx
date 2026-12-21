@@ -120,7 +120,7 @@ export const TreasureSkillModal: React.FC<TreasureSkillModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[130] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 @sm:p-4"
+      className="fixed inset-0 z-[130] bg-black/84 flex items-center justify-center p-2 @sm:p-4"
       onClick={onClose}
     >
       <div
@@ -320,7 +320,7 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[120] bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 @sm:p-4"
+      className="fixed inset-0 z-[120] bg-black/86 flex items-center justify-center p-2 @sm:p-4"
       onClick={onClose}
     >
       <div
@@ -386,7 +386,7 @@ export const TreasureDetailModal: React.FC<TreasureDetailModalProps> = ({
                 <User className="w-2.5 h-2.5 text-[#FFF2CE]" />
               </span>
               {ownedCount > 0 && (
-                <span className="absolute bottom-0.5 right-1 px-1 rounded bg-black/80 text-[10px] font-mono-num font-black text-[#FFF2CC]">
+                <span className="absolute bottom-0.5 right-1 px-1 rounded bg-black/86 text-[10px] font-mono-num font-black text-[#FFF2CC]">
                   {ownedCount}
                 </span>
               )}

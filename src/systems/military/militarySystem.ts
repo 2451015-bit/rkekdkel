@@ -2,6 +2,8 @@ import { GameSaveState, NationalMilitaryState } from '../../types/game';
 import { getActiveNationalPolicy } from '../governance/policySystem';
 import { evaluateNationalOfficers } from '../governance/officerSystem';
 import { computeRegionalOutputSummary } from '../territory/territorySystem';
+import { evaluateGukgiBenefits } from '../domestic/gukgiBenefitSystem';
+import { getTaxGoldMultiplier } from '../domestic/taxationSystem';
 
 export function computeMaxTroopCapacity(save: Pick<GameSaveState, 'buildings' | 'conqueredProvinceIds' | 'nationalPolicyId'>): number {
   const b = save.buildings ?? ({} as GameSaveState['buildings']);
@@ -62,13 +64,26 @@ export function computeTroopDailyUpkeep(save: GameSaveState): {
   const mil = normalizeNationalMilitary(save);
   const officers = evaluateNationalOfficers(save);
   const policy = getActiveNationalPolicy(save.nationalPolicyId);
+  const gukgi = evaluateGukgiBenefits(save);
   const logisticsDiscountPct = Math.min(28, Math.round(officers.jobTotals.LOGISTICS.totalEfficiency * 9));
   const policyUpkeepMult = Math.max(0.65, 1 + policy.modifiers.troopUpkeepPct / 100);
-  const baseFood = Math.round((mil.activeTroops / 95) * policyUpkeepMult * (1 - logisticsDiscountPct / 100));
-  const baseGold = Math.round((mil.activeTroops / 140) * policyUpkeepMult * (1 - logisticsDiscountPct / 200));
+  const taxGoldMult = getTaxGoldMultiplier(save.taxRateTier ?? 'NORMAL');
+  const baseFood = Math.round(
+    (mil.activeTroops / 95) *
+      policyUpkeepMult *
+      (1 - logisticsDiscountPct / 100) *
+      (1 - gukgi.foodUpkeepReducePct / 100)
+  );
+  const baseGold = Math.round(
+    (mil.activeTroops / 140) *
+      policyUpkeepMult *
+      taxGoldMult *
+      (1 - logisticsDiscountPct / 200) *
+      (1 - gukgi.taxGoldReducePct / 100)
+  );
   return {
-    foodUpkeep: Math.max(8, baseFood),
-    goldUpkeep: Math.max(6, baseGold),
+    foodUpkeep: Math.max(4, baseFood),
+    goldUpkeep: Math.max(3, baseGold),
     logisticsDiscountPct,
   };
 }

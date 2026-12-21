@@ -3870,6 +3870,7 @@ export interface CitadelGovernanceOptions {
   conqueredProvinceIds?: string[];
   readinessStanceId?: CitadelReadinessStanceId;
   threeExcellencies?: ThreeExcellenciesState;
+  gukgiBenefitLevels?: Partial<Record<string, number>>;
 }
 
 export function getCitadelSeason(day: number) {
@@ -4380,7 +4381,11 @@ export function getCastleGlobalBuffs(
       (3 + Math.round(apothecaryLv * 4 * (1 + apothecaryEff * 0.5)) + techHerbsLv * 3) *
         (1 + techIrrigationLv * 0.15)
     ),
-    horsePowerPct: horsePowerPct + Math.round(stableLv * 3 * stableEff) + techPosthorseLv * 4,
+    horsePowerPct:
+      horsePowerPct +
+      Math.round(stableLv * 3 * stableEff) +
+      techPosthorseLv * 4 +
+      (options.gukgiBenefitLevels?.gb_horse_cavalry_might ?? 0) * 3,
     shopDiscountPct: Math.min(35, shopDiscountPct + techImperialTaxLv * 2),
     armorPiercePct: Number(
       (

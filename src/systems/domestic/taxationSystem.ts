@@ -51,6 +51,20 @@ export const TAX_RATE_DEFS: Record<NationalTaxRateTier, TaxRateDef> = {
 
 export const TAX_RATE_ORDER: NationalTaxRateTier[] = ['LOW', 'NORMAL', 'HIGH', 'HEAVY'];
 
+export function getTaxGoldMultiplier(tier: NationalTaxRateTier = 'NORMAL'): number {
+  switch (tier) {
+    case 'LOW':
+      return 0.85;
+    case 'NORMAL':
+      return 1.0;
+    case 'HIGH':
+      return 1.15;
+    case 'HEAVY':
+    default:
+      return 1.3;
+  }
+}
+
 export function computeDailyTaxRevenue(params: {
   population: number;
   commerceTotalScore: number;
