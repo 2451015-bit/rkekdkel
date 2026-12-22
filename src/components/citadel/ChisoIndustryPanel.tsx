@@ -190,11 +190,7 @@ export const ChisoIndustryPanel: React.FC<ChisoIndustryPanelProps> = ({
   const legacyFurnCount = save?.itemEconomy?.residenceFurnishingIds?.length ?? 0;
 
   if (!save || !ind) {
-    return (
-      <div className="rounded-xl bg-[#1A130D] border border-[#6B5030] p-4 text-xs text-[#CBB594]">
-        치소 생산 데이터를 불러오는 중입니다.
-      </div>
-    );
+    return null;
   }
 
   const runGather = (fieldId: ChisoPrimaryFieldId) => {

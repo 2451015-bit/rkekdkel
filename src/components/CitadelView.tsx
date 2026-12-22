@@ -49,7 +49,6 @@ import {
   Zap,
   HeartPulse,
 } from 'lucide-react';
-import { WorldTravelPreviewPanel } from './citadel/WorldTravelPreviewPanel';
 import { CaravanRivalryPreviewPanel } from './citadel/CaravanRivalryPreviewPanel';
 import { StableFeedStoragePanel } from './citadel/StableFeedStoragePanel';
 import { ChisoIndustryPanel, type ChisoMaterialActionType } from './citadel/ChisoIndustryPanel';
@@ -571,7 +570,6 @@ export type CitadelTab =
   | 'STRATEGY'
   | 'CRAFT'
   | 'STABLE'
-  | 'WORLD_TRAVEL'
   | 'CARAVAN';
 export type CitadelCraftSubTab = 'WORKSHOP' | 'SPECIAL_FORMATIONS' | 'GEUKSAL' | 'RPG_TRAITS';
 type BuildingCategoryFilter = 'ALL' | 'CIV' | 'MILITARY' | 'SUPPLY';
@@ -2550,11 +2548,6 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
               icon: <Sparkles className="w-3.5 h-3.5" />,
             },
             {
-              id: 'WORLD_TRAVEL',
-              label: '세계여행 (구현중)',
-              icon: <Compass className="w-3.5 h-3.5" />,
-            },
-            {
               id: 'CARAVAN',
               label: '상단 · 세금정산',
               icon: <Scale className="w-3.5 h-3.5" />,
@@ -4318,7 +4311,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           )}
 
           {craftSubTab === 'WORKSHOP' && (
-            <Suspense fallback={<div className="py-10 text-center text-xs font-bold text-[#D4A853]">공방을 불러오는 중…</div>}>
+            <Suspense fallback={null}>
             <CitadelCraftPanel
               gold={gold}
               wood={wood}
@@ -5253,8 +5246,6 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
       {/* ===================================================================== */}
       {/* DISTRICT 4: 성채 마구간                                               */}
       {/* ===================================================================== */}
-      {activeTab === 'WORLD_TRAVEL' && <WorldTravelPreviewPanel />}
-
       {activeTab === 'INDUSTRY' && (
         <ChisoIndustryPanel
           save={fullSave}

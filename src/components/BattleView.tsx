@@ -295,6 +295,8 @@ import {
   CellVfx,
   CellVfxKind,
   CellVfxRenderer,
+  CritParticleBurst,
+  CritSkillParticleOverlay,
   getTroopAttackVfxProfile,
 } from './BattleVfxLayer';
 import { SmartImg } from './SmartImg';
@@ -376,7 +378,16 @@ interface UndoMoveSnapshot {
 
 type ActingAnimKind = 'LUNGE_R' | 'LUNGE_L' | 'LUNGE_U' | 'LUNGE_D' | 'CAST';
 type HitAnimKind = 'HIT' | 'CRIT';
-type BoardShakeKind = 'NONE' | 'LIGHT' | 'HEAVY' | 'ULTIMATE' | 'QUAKE' | 'SLASH_JOLT' | 'SKILL_BURST' | 'SUPER_QUAKE';
+type BoardShakeKind =
+  | 'NONE'
+  | 'LIGHT'
+  | 'HEAVY'
+  | 'ULTIMATE'
+  | 'QUAKE'
+  | 'SLASH_JOLT'
+  | 'SKILL_BURST'
+  | 'SUPER_QUAKE'
+  | 'CRIT_CATACLYSM';
 type SkillVfxIntensity = 'HIGH' | 'NORMAL' | 'LOW';
 type ScreenFlashKind =
   | 'CRIT'
@@ -711,10 +722,10 @@ const FACTION_BADGE: Record<Faction | 'ENEMY', { label: string; bg: string; bord
   ENEMY: { label: '적', bg: '#5C1B1B', border: '#E05A47', text: '#FFE4E0' },
 };
 
-const AMBIENT_EMBER_INDICES = [0, 1, 2, 3];
-const AMBIENT_RAIN_INDICES = [0, 1, 2, 3, 4, 5];
-const AMBIENT_SNOW_INDICES = [0, 1, 2, 3, 4, 5, 6];
-const AMBIENT_WIND_INDICES = [0, 1, 2, 3];
+const AMBIENT_EMBER_INDICES = [0, 1, 2];
+const AMBIENT_RAIN_INDICES = [0, 1, 2, 3];
+const AMBIENT_SNOW_INDICES = [0, 1, 2, 3, 4];
+const AMBIENT_WIND_INDICES = [0, 1, 2];
 
 const BattleAmbientOverlay: React.FC<{ weather: WeatherType }> = React.memo(({ weather }) => (
   <div className="pointer-events-none absolute inset-0 z-[15] overflow-hidden rounded-lg">
@@ -1565,15 +1576,33 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
               hitKind === 'CRIT' ? 'w-12 h-12 border-[#FDE047] bg-[#F59E0B]/25' : 'w-9 h-9 border-[#FFFFFF]/90 bg-[#F87171]/18'
             }`}
           />
-          {['18px,-18px', '-19px,-15px', '20px,14px', '-16px,17px'].map((vec, sIdx) => {
+          {(hitKind === 'CRIT'
+            ? [
+                '28px,-24px',
+                '-28px,-22px',
+                '30px,20px',
+                '-26px,22px',
+                '0px,-34px',
+                '34px,0px',
+                '0px,30px',
+                '-34px,0px',
+              ]
+            : ['18px,-18px', '-19px,-15px', '20px,14px', '-16px,17px']
+          ).map((vec, sIdx) => {
             const [sx, sy] = vec.split(',');
             return (
               <span
                 key={sIdx}
-                className="anim-battle-spark absolute w-1.5 h-1.5 rounded-full"
+                className={`anim-battle-spark absolute rounded-full ${
+                  hitKind === 'CRIT' ? 'w-2 h-2' : 'w-1.5 h-1.5'
+                }`}
                 style={{
-                  backgroundColor: hitKind === 'CRIT' ? '#FEF08A' : '#FDBA74',
-                  boxShadow: hitKind === 'CRIT' ? '0 0 8px #FACC15' : '0 0 5px #FB923C',
+                  backgroundColor:
+                    hitKind === 'CRIT'
+                      ? sIdx % 2 === 0
+                        ? '#FFFBEB'
+                        : '#FDE047'
+                      : '#FDBA74',
                   ['--spark-x' as string]: sx,
                   ['--spark-y' as string]: sy,
                 }}
@@ -2595,6 +2624,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [hitAnims, setHitAnims] = useState<Record<string, HitAnimKind>>({});
   const [cellVfx, setCellVfx] = useState<CellVfx[]>([]);
   const [trajectories, setTrajectories] = useState<BoardTrajectory[]>([]);
+  const [critParticleBursts, setCritParticleBursts] = useState<CritParticleBurst[]>([]);
   const [boardShake, setBoardShake] = useState<BoardShakeKind>('NONE');
   const [skillVfxIntensity, setSkillVfxIntensity] = useState<SkillVfxIntensity>(() => {
     try {
@@ -2728,6 +2758,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const popupTimersRef = useRef<Map<string, number>>(new Map());
   const cellVfxTimersRef = useRef<Map<string, number>>(new Map());
   const trajTimersRef = useRef<Map<string, number>>(new Map());
+  const critParticleTimersRef = useRef<Map<string, number>>(new Map());
   const actingAnimTimersRef = useRef<Map<string, number>>(new Map());
   const hitAnimTimersRef = useRef<Map<string, number>>(new Map());
   const flashTimersRef = useRef<Map<string, number>>(new Map());
@@ -2740,14 +2771,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const hitStopTimerRef = useRef<number | null>(null);
   const comboToastTimerRef = useRef<number | null>(null);
 
-  // Preload 2026 painted skill VFX textures so the very first skill cast has zero decode stutter
+  // Preload 2026 painted skill VFX textures so the first skill cast has zero decode stutter; release on unmount
   useEffect(() => {
     const urls = [VFX_SKILL_DRAGON_FLAME, VFX_SKILL_AZURE_TEMPEST, VFX_SKILL_JADE_BLOOM];
+    const imgs: HTMLImageElement[] = [];
     for (const url of urls) {
       const img = new Image();
       img.decoding = 'async';
       img.src = url;
+      imgs.push(img);
     }
+    return () => {
+      for (const img of imgs) {
+        img.src = '';
+      }
+      imgs.length = 0;
+    };
   }, []);
   const scheduleTimeout = (fn: () => void, delayMs: number): number => {
     const id = window.setTimeout(() => {
@@ -2781,6 +2820,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     popupTimersRef.current.clear();
     cellVfxTimersRef.current.clear();
     trajTimersRef.current.clear();
+    critParticleTimersRef.current.clear();
     actingAnimTimersRef.current.clear();
     hitAnimTimersRef.current.clear();
     flashTimersRef.current.clear();
@@ -2836,6 +2876,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setFloatingPopups((prev) => (prev.length === 0 ? prev : []));
     setCellVfx((prev) => (prev.length === 0 ? prev : []));
     setTrajectories((prev) => (prev.length === 0 ? prev : []));
+    setCritParticleBursts((prev) => (prev.length === 0 ? prev : []));
     setActingAnims((prev) => (Object.keys(prev).length === 0 ? prev : {}));
     setHitAnims((prev) => (Object.keys(prev).length === 0 ? prev : {}));
     setFlashingUids((prev) => (Object.keys(prev).length === 0 ? prev : {}));
@@ -2854,6 +2895,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     cellVfxTimersRef.current.clear();
     trajTimersRef.current.forEach((t) => cancelTrackedTimeout(t));
     trajTimersRef.current.clear();
+    critParticleTimersRef.current.forEach((t) => cancelTrackedTimeout(t));
+    critParticleTimersRef.current.clear();
     actingAnimTimersRef.current.forEach((t) => cancelTrackedTimeout(t));
     actingAnimTimersRef.current.clear();
     hitAnimTimersRef.current.forEach((t) => cancelTrackedTimeout(t));
@@ -3102,7 +3145,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (endedRef.current) return;
     const id = `vfx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setCellVfx((prev) => {
-      const next = [...prev.slice(-19), { id, x, y, kind, color }];
+      const next = [...prev.slice(-11), { id, x, y, kind, color }];
       const evictedCount = prev.length + 1 - next.length;
       if (evictedCount > 0) {
         for (let i = 0; i < evictedCount; i++) {
@@ -3122,6 +3165,30 @@ export const BattleView: React.FC<BattleViewProps> = ({
     cellVfxTimersRef.current.set(id, tId);
   };
 
+  const triggerCritSkillBurst = (x: number, y: number, color: string, isKill = false) => {
+    if (endedRef.current || skillVfxIntensityRef.current === 'LOW') return;
+    const id = `cpb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setCritParticleBursts((prev) => {
+      const next = [...prev.slice(-2), { id, x, y, color, isKill }];
+      const evictedCount = prev.length + 1 - next.length;
+      if (evictedCount > 0) {
+        for (let i = 0; i < evictedCount; i++) {
+          const evictedId = prev[i]?.id;
+          if (evictedId) {
+            cancelTrackedTimeout(critParticleTimersRef.current.get(evictedId));
+            critParticleTimersRef.current.delete(evictedId);
+          }
+        }
+      }
+      return next;
+    });
+    const tId = scheduleTimeout(() => {
+      critParticleTimersRef.current.delete(id);
+      setCritParticleBursts((prev) => prev.filter((b) => b.id !== id));
+    }, 760);
+    critParticleTimersRef.current.set(id, tId);
+  };
+
   const triggerBoardTrajectory = (
     fromX: number,
     fromY: number,
@@ -3134,7 +3201,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (endedRef.current || (fromX === toX && fromY === toY)) return;
     const id = `traj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setTrajectories((prev) => {
-      const next = [...prev.slice(-10), { id, fromX, fromY, toX, toY, kind, color, isCrit }];
+      const next = [...prev.slice(-6), { id, fromX, fromY, toX, toY, kind, color, isCrit }];
       const evictedCount = prev.length + 1 - next.length;
       if (evictedCount > 0) {
         for (let i = 0; i < evictedCount; i++) {
@@ -3160,14 +3227,21 @@ export const BattleView: React.FC<BattleViewProps> = ({
     let shakeKind: Exclude<BoardShakeKind, 'NONE'> =
       typeof kindOrHeavy === 'boolean' ? (kindOrHeavy ? 'HEAVY' : 'LIGHT') : kindOrHeavy;
     if (intensity === 'LOW') {
-      if (shakeKind === 'SUPER_QUAKE' || shakeKind === 'ULTIMATE' || shakeKind === 'SKILL_BURST') {
+      if (
+        shakeKind === 'CRIT_CATACLYSM' ||
+        shakeKind === 'SUPER_QUAKE' ||
+        shakeKind === 'ULTIMATE' ||
+        shakeKind === 'SKILL_BURST'
+      ) {
         shakeKind = 'LIGHT';
       } else if (shakeKind === 'HEAVY' || shakeKind === 'QUAKE' || shakeKind === 'SLASH_JOLT') {
         return;
       }
     }
     const durationMs =
-      shakeKind === 'SUPER_QUAKE'
+      shakeKind === 'CRIT_CATACLYSM'
+        ? 740
+        : shakeKind === 'SUPER_QUAKE'
         ? 680
         : shakeKind === 'ULTIMATE' || shakeKind === 'QUAKE' || shakeKind === 'SKILL_BURST'
         ? 540
@@ -4450,9 +4524,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const troopVfxProfile = triggerTroopStrikeVfx(attRef, defRef, isCrit);
 
     if (isCrit) {
-      triggerBoardShake(true);
+      triggerBoardShake('SUPER_QUAKE');
       triggerScreenFlash('CRIT');
       triggerCellVfx(defRef.x, defRef.y, 'GOLDEN_CROSS_SLASH', '#F5B041');
+      triggerCritSkillBurst(defRef.x, defRef.y, troopVfxProfile.accentColor, false);
       triggerImpactBanner(
         simgongRes ? `심공 ${simgongRes.hits.length}연격 치명!` : troopVfxProfile.calloutText ?? '치명 일격!',
         `${attRef.name} → ${defRef.name} (${dmg} 피해)`,
@@ -6571,9 +6646,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }
 
     if (hadSkillCrit || effectiveSkillAoe > 0) {
-      triggerBoardShake(true);
-      triggerScreenFlash('CRIT');
-      triggerCellVfx(tx, ty, 'SHOCKWAVE', (ELEMENT_INFO[skill.element] ?? ELEMENT_INFO.FIRE).color);
+      const skillImpactColor = (ELEMENT_INFO[skill.element] ?? ELEMENT_INFO.FIRE).color;
+      triggerCellVfx(tx, ty, hadSkillCrit ? 'CRIT_SLASH' : 'SHOCKWAVE', skillImpactColor);
       if (effectiveSkillAoe > 0) {
         playSfx('explosion');
       }
@@ -6868,9 +6942,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }
 
     if (skill.type === 'PHYSICAL' || skill.type === 'STRATAGEM') {
+      const skillImpactColor = (ELEMENT_INFO[skill.element] ?? ELEMENT_INFO.FIRE).color;
       if (killedBySkill > 0) {
-        triggerBoardShake('SUPER_QUAKE');
+        triggerBoardShake(hadSkillCrit ? 'CRIT_CATACLYSM' : 'SUPER_QUAKE');
         triggerScreenFlash('KILL');
+        triggerCritSkillBurst(tx, ty, skillImpactColor, true);
         playSfx('explosion');
         triggerComboToast(
           killedBySkill >= 2 ? `${killedBySkill}연속 격파!` : '격파 일격!',
@@ -6878,8 +6954,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
           '#FDE047'
         );
       } else if (hadSkillCrit || hitUids.size >= 2) {
-        triggerBoardShake(hadSkillCrit ? 'SUPER_QUAKE' : 'ULTIMATE');
+        triggerBoardShake(hadSkillCrit ? 'CRIT_CATACLYSM' : 'ULTIMATE');
         triggerScreenFlash(hadSkillCrit ? 'ULT' : skill.element ?? 'CRIT');
+        if (hadSkillCrit) {
+          triggerCritSkillBurst(tx, ty, skillImpactColor, false);
+        }
         triggerComboToast(
           hitUids.size >= 2 ? `연쇄 타격 ×${hitUids.size}` : '치명타 작렬!',
           `${casterRef.name} · ${skillDisplayName}`,
@@ -10668,7 +10747,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
             {/* Dedicated Shake Wrapper: prevents inline camera pan/zoom transform from overriding keyframe shakes */}
             <div
               className={`w-full h-full ${
-                boardShake === 'SUPER_QUAKE'
+                boardShake === 'CRIT_CATACLYSM'
+                  ? 'anim-battle-board-crit-cataclysm'
+                  : boardShake === 'SUPER_QUAKE'
                   ? 'anim-battle-board-super-quake'
                   : boardShake === 'SKILL_BURST'
                   ? 'anim-battle-board-skill-burst-shake'
@@ -10846,6 +10927,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           {/* BOARD-WIDE ATTACK TRAJECTORIES (ARROW VOLLEYS, CAVALRY WAKES, SPEAR LANCES, BLADE WAVES, ARCANE BEAMS) */}
           <BoardTrajectoryOverlay trajectories={trajectories} cols={cols} rows={rows} />
+          <CritSkillParticleOverlay bursts={critParticleBursts} cols={cols} rows={rows} />
 
           {/* Subtle Mid-Board Battle Frontline Atmosphere Divider (West Ally vs East Enemy) */}
           <div
@@ -11169,7 +11251,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
               style={{
                 width: skillBurstOverlay.size === 'LG' ? 'min(480px, 78%)' : 'min(320px, 58%)',
                 aspectRatio: '1 / 1',
-                filter: `drop-shadow(0 0 28px ${skillBurstOverlay.color})`,
               }}
             >
               <SmartImg

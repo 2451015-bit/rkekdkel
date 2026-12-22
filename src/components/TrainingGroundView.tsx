@@ -1219,7 +1219,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
       {/* TAB: INTERACTIVE WOODEN DUMMY & SQUAD SIMULATOR */}
       {subTab === 'SPARRING' && (
         <div data-testid="training-sparring-panel">
-          <Suspense fallback={<div className="py-10 text-center text-xs font-bold text-[#D4A853]">대련장을 불러오는 중…</div>}>
+          <Suspense fallback={null}>
           <TrainingSparringArena
             roster={roster}
             activeHero={activeHero}

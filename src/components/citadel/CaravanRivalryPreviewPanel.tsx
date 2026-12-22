@@ -135,7 +135,7 @@ export const CaravanRivalryPreviewPanel: React.FC<CaravanRivalryPreviewPanelProp
               </span>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#8B7355] bg-[#241C14] text-[10px] font-bold text-[#E5D3B3]">
                 <UserX className="w-3 h-3 text-[#FBBF24]" />
-                상단주: 공석 (추후 임명)
+                상단주: 공석
               </span>
             </div>
             <p className="text-[11px] text-[#CBB594] mt-0.5">

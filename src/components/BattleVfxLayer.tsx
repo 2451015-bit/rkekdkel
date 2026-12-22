@@ -214,7 +214,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
           }}
         />
         {/* Heavy iron-bronze war shield slamming with impact shock cones & sparks */}
-        <svg viewBox="0 0 64 64" className="anim-vfx-shield-clash relative w-14 h-14" style={{ filter: `drop-shadow(0 0 8px ${v.color})` }}>
+        <svg viewBox="0 0 64 64" className="anim-vfx-shield-clash relative w-14 h-14">
           <defs>
             <linearGradient id={`shd_${uid}`} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#E2E8F0" />
@@ -251,7 +251,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
   if (v.kind === 'SPEAR_THRUST') {
     return (
       <div className="relative w-16 h-16 flex items-center justify-center">
-        <svg viewBox="0 0 64 64" className="anim-vfx-spear-thrust w-full h-full" style={{ filter: `drop-shadow(0 0 8px ${v.color})` }}>
+        <svg viewBox="0 0 64 64" className="anim-vfx-spear-thrust w-full h-full">
           <defs>
             <linearGradient id={`spr_${uid}`} x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="rgba(255,255,255,0)" />
@@ -293,7 +293,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
             background: `radial-gradient(ellipse, #FEF3C7AA 0%, ${v.color}66 45%, transparent 75%)`,
           }}
         />
-        <svg viewBox="0 0 64 64" className="w-full h-full overflow-visible" style={{ filter: `drop-shadow(0 0 6px ${v.color})` }}>
+        <svg viewBox="0 0 64 64" className="w-full h-full overflow-visible">
           {arrows.map((a, idx) => (
             <g
               key={idx}
@@ -320,7 +320,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
   if (v.kind === 'CROSSBOW_SNIPE') {
     return (
       <div className="relative w-16 h-16 flex items-center justify-center">
-        <svg viewBox="0 0 64 64" className="anim-battle-pierce-beam w-full h-full" style={{ filter: `drop-shadow(0 0 9px ${v.color})` }}>
+        <svg viewBox="0 0 64 64" className="anim-battle-pierce-beam w-full h-full">
           {/* Dual Mach shock rings */}
           <ellipse cx="32" cy="32" rx="6" ry="15" transform="rotate(-45 32 32)" fill="none" stroke="#E0F2FE" strokeWidth="2" />
           <ellipse cx="42" cy="22" rx="4" ry="10" transform="rotate(-45 42 22)" fill="none" stroke={v.color} strokeWidth="1.8" />
@@ -339,7 +339,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
   if (v.kind === 'CAVALRY_TRAMPLE') {
     return (
       <div className="relative w-16 h-16 flex items-center justify-center">
-        <svg viewBox="0 0 64 64" className="anim-vfx-cav-trample w-full h-full" style={{ filter: `drop-shadow(0 0 8px ${v.color})` }}>
+        <svg viewBox="0 0 64 64" className="anim-vfx-cav-trample w-full h-full">
           {/* Ground hoof-crush fissure cracks */}
           <path d="M8 48 L22 42 L32 50 L48 40 L58 46" fill="none" stroke="#FDE047" strokeWidth="2.2" strokeLinecap="round" />
           <path d="M16 54 L30 46 L42 56" fill="none" stroke="#D97706" strokeWidth="2" strokeLinecap="round" />
@@ -368,7 +368,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
             background: `radial-gradient(circle, #FFFFFF 0%, ${v.color}99 45%, transparent 72%)`,
           }}
         />
-        <svg viewBox="0 0 64 64" className="anim-vfx-halberd-cleave w-full h-full" style={{ filter: `drop-shadow(0 0 10px ${v.color})` }}>
+        <svg viewBox="0 0 64 64" className="anim-vfx-halberd-cleave w-full h-full">
           <defs>
             <linearGradient id={`hlb_${uid}`} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#FFFFFF" />
@@ -397,7 +397,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
   if (v.kind === 'BAGUA_SEAL') {
     return (
       <div className="relative w-16 h-16 flex items-center justify-center">
-        <svg viewBox="0 0 64 64" className="anim-vfx-bagua-seal w-full h-full" style={{ filter: `drop-shadow(0 0 9px ${v.color})` }}>
+        <svg viewBox="0 0 64 64" className="anim-vfx-bagua-seal w-full h-full">
           {/* Octagonal Bagua outer ring */}
           <polygon
             points="32,4 52,12 60,32 52,52 32,60 12,52 4,32 12,12"
@@ -427,7 +427,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
             background: `radial-gradient(circle, #FFFFFF 0%, ${v.color} 55%, transparent 80%)`,
           }}
         />
-        <svg viewBox="0 0 64 64" className="anim-vfx-spark-shatter w-full h-full" style={{ filter: `drop-shadow(0 0 6px ${v.color})` }}>
+        <svg viewBox="0 0 64 64" className="anim-vfx-spark-shatter w-full h-full">
           <line x1="32" y1="32" x2="10" y2="10" stroke="#FFFBEB" strokeWidth="2.4" strokeLinecap="round" />
           <line x1="32" y1="32" x2="54" y2="12" stroke={v.color} strokeWidth="2.4" strokeLinecap="round" />
           <line x1="32" y1="32" x2="58" y2="36" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
@@ -446,7 +446,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
   if (v.kind === 'ARMOR_DEFLECT') {
     return (
       <div className="relative w-16 h-16 flex items-center justify-center">
-        <svg viewBox="0 0 64 64" className="anim-vfx-armor-deflect w-full h-full" style={{ filter: `drop-shadow(0 0 8px ${v.color})` }}>
+        <svg viewBox="0 0 64 64" className="anim-vfx-armor-deflect w-full h-full">
           {/* Hexagonal barrier crest */}
           <polygon
             points="32,8 52,19 52,45 32,56 12,45 12,19"
@@ -469,10 +469,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
 
   if (v.kind === 'ARROW') {
     return (
-      <div
-        className="anim-battle-arrow flex items-center"
-        style={{ filter: `drop-shadow(0 0 6px ${v.color})` }}
-      >
+      <div className="anim-battle-arrow flex items-center">
         <div className="w-8 h-0.5 rounded-full" style={{ backgroundColor: v.color }} />
         <div
           className="w-0 h-0 border-y-[4px] border-y-transparent border-l-[7px]"
@@ -484,30 +481,34 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
 
   if (v.kind === 'CRIT_SLASH') {
     return (
-      <div className="relative flex items-center justify-center w-14 h-14">
+      <div className="relative flex items-center justify-center w-20 h-20">
         <div
-          className="anim-battle-crit-ring absolute inset-0 rounded-full border-2"
+          className="anim-battle-crit-ring absolute inset-1 rounded-full border-2"
           style={{
             borderColor: '#FFE08A',
-            boxShadow: '0 0 18px rgba(245,176,65,0.85)',
             background:
-              'radial-gradient(circle, rgba(255,224,138,0.45) 0%, rgba(224,90,71,0.22) 55%, transparent 72%)',
+              'radial-gradient(circle, rgba(255,246,214,0.65) 0%, rgba(245,176,65,0.28) 45%, rgba(224,90,71,0.14) 68%, transparent 78%)',
           }}
         />
         <div
-          className="anim-battle-crit-slash absolute w-12 h-1 rounded-full"
+          className="anim-battle-crit-slash absolute w-16 h-1.5 rounded-full"
           style={{
-            background: 'linear-gradient(90deg, transparent, #FFF6D6, #F5B041, transparent)',
-            boxShadow: '0 0 10px #F5B041',
+            background: 'linear-gradient(90deg, transparent, #FFFBEB, #F5B041, transparent)',
           }}
         />
         <div
-          className="anim-battle-crit-slash absolute w-12 h-1 rounded-full rotate-90"
+          className="anim-battle-crit-slash absolute w-16 h-1.5 rounded-full rotate-90"
           style={{
-            background: 'linear-gradient(90deg, transparent, #FFF6D6, #E05A47, transparent)',
-            boxShadow: '0 0 10px #E05A47',
+            background: 'linear-gradient(90deg, transparent, #FFFBEB, #EF4444, transparent)',
           }}
         />
+        <div
+          className="anim-battle-crit-slash absolute w-14 h-1 rounded-full rotate-45"
+          style={{
+            background: 'linear-gradient(90deg, transparent, #FFFFFF, #FDE047, transparent)',
+          }}
+        />
+        <div className="anim-vfx-hit-core absolute w-5 h-5 rounded-full bg-[#FFFBEB]" />
       </div>
     );
   }
@@ -607,7 +608,6 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
         <svg
           viewBox="0 0 80 80"
           className="anim-vfx-ink-slash w-full h-full"
-          style={{ filter: `drop-shadow(0 0 10px ${v.color})` }}
           aria-hidden="true"
         >
           <path
@@ -643,7 +643,6 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
         <svg
           viewBox="0 0 80 80"
           className="anim-vfx-dragon-roar relative w-20 h-20"
-          style={{ filter: `drop-shadow(0 0 12px ${v.color || '#F59E0B'})` }}
           aria-hidden="true"
         >
           <circle cx="40" cy="40" r="24" fill="none" stroke="#FFFBEB" strokeWidth="2" strokeDasharray="10 6" />
@@ -691,7 +690,6 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
         <svg
           viewBox="0 0 64 80"
           className="anim-vfx-thunder-strike relative w-full h-full"
-          style={{ filter: 'drop-shadow(0 0 10px #38BDF8)' }}
           aria-hidden="true"
         >
           <polyline
@@ -808,7 +806,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
   if (v.kind === 'BLUE_SLASH') {
     return (
       <div className="anim-battle-blue-slash relative w-16 h-16 flex items-center justify-center">
-        <svg viewBox="0 0 64 64" className="w-full h-full" style={{ filter: 'drop-shadow(0 0 8px #38BDF8)' }}>
+        <svg viewBox="0 0 64 64" className="w-full h-full">
           <path
             d="M18 10 C8 28, 14 48, 36 54 C24 44, 22 26, 30 12 Z"
             fill="#E0F7FF"
@@ -824,7 +822,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
   if (v.kind === 'GOLDEN_RING_SLASH') {
     return (
       <div className="anim-battle-golden-ring relative w-16 h-16 flex items-center justify-center">
-        <svg viewBox="0 0 64 64" className="w-full h-full" style={{ filter: 'drop-shadow(0 0 10px #F59E0B)' }}>
+        <svg viewBox="0 0 64 64" className="w-full h-full">
           <circle cx="32" cy="32" r="24" fill="none" stroke="#FDE047" strokeWidth="3.5" strokeDasharray="72 28" />
           <circle cx="32" cy="32" r="18" fill="none" stroke="#FB923C" strokeWidth="2" strokeDasharray="48 24" />
           <path d="M12 20 L52 44 M20 52 L44 12" stroke="#FFFBEB" strokeWidth="2.4" strokeLinecap="round" />
@@ -836,7 +834,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
   if (v.kind === 'GOLDEN_CROSS_SLASH') {
     return (
       <div className="anim-battle-golden-cross relative w-16 h-16 flex items-center justify-center">
-        <svg viewBox="0 0 64 64" className="w-full h-full" style={{ filter: 'drop-shadow(0 0 10px #FACC15)' }}>
+        <svg viewBox="0 0 64 64" className="w-full h-full">
           <path d="M10 14 Q32 28 54 50 Q30 34 10 14 Z" fill="#FEF08A" stroke="#F59E0B" strokeWidth="1.5" />
           <path d="M54 14 Q32 28 10 50 Q34 34 54 14 Z" fill="#FFFBEB" stroke="#FB923C" strokeWidth="1.5" />
           <circle cx="32" cy="32" r="6" fill="#FFFFFF" opacity="0.9" />
@@ -848,7 +846,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
   if (v.kind === 'PIERCE_BEAM') {
     return (
       <div className="anim-battle-pierce-beam relative w-16 h-16 flex items-center justify-center">
-        <svg viewBox="0 0 64 64" className="w-full h-full" style={{ filter: 'drop-shadow(0 0 8px #FDE047)' }}>
+        <svg viewBox="0 0 64 64" className="w-full h-full">
           <line x1="8" y1="54" x2="54" y2="10" stroke="#FEF08A" strokeWidth="5" strokeLinecap="round" />
           <line x1="12" y1="50" x2="52" y2="12" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
           <polygon points="58,6 44,11 53,20" fill="#E0F2FE" />
@@ -868,7 +866,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
           aria-hidden="true"
           className="anim-vfx-lotus-bloom absolute w-20 h-20 object-contain mix-blend-screen pointer-events-none select-none"
         />
-        <span className="anim-battle-heal-aura relative text-xl font-black text-[#86EFAC] drop-shadow-[0_0_8px_rgba(74,222,128,0.95)]">
+        <span className="anim-battle-heal-aura relative text-xl font-black text-[#86EFAC]">
           +
         </span>
       </div>
@@ -1063,5 +1061,144 @@ export const BoardTrajectoryOverlay: React.FC<{
         );
       })}
     </svg>
+  );
+});
+
+export interface CritParticleBurst {
+  id: string;
+  x: number;
+  y: number;
+  color: string;
+  isKill?: boolean;
+}
+
+const CRIT_SHARD_VECTORS: readonly { ang: number; dist: number; w: number; h: number; delay: number; white?: boolean }[] = [
+  { ang: 0, dist: 76, w: 20, h: 3, delay: 0, white: true },
+  { ang: 28, dist: 62, w: 16, h: 2.5, delay: 18 },
+  { ang: 55, dist: 84, w: 22, h: 3.2, delay: 10, white: true },
+  { ang: 86, dist: 58, w: 14, h: 2.5, delay: 24 },
+  { ang: 118, dist: 78, w: 20, h: 3, delay: 8 },
+  { ang: 146, dist: 66, w: 17, h: 2.5, delay: 20, white: true },
+  { ang: 176, dist: 82, w: 22, h: 3.2, delay: 12 },
+  { ang: 208, dist: 60, w: 15, h: 2.5, delay: 28 },
+  { ang: 236, dist: 74, w: 19, h: 3, delay: 6, white: true },
+  { ang: 268, dist: 68, w: 18, h: 2.8, delay: 16 },
+  { ang: 298, dist: 80, w: 21, h: 3, delay: 14, white: true },
+  { ang: 328, dist: 64, w: 16, h: 2.5, delay: 22 },
+];
+
+const CRIT_EMBER_VECTORS: readonly { dx: number; dy: number; size: number; delay: number }[] = [
+  { dx: -28, dy: -66, size: 5, delay: 20 },
+  { dx: -10, dy: -82, size: 4, delay: 50 },
+  { dx: 12, dy: -74, size: 6, delay: 10 },
+  { dx: 34, dy: -58, size: 4.5, delay: 35 },
+  { dx: -40, dy: -46, size: 4, delay: 65 },
+  { dx: 24, dy: -88, size: 3.5, delay: 80 },
+];
+
+export const CritSkillParticleOverlay: React.FC<{
+  bursts: CritParticleBurst[];
+  cols?: number;
+  rows?: number;
+}> = React.memo(({ bursts, cols = 8, rows = 5 }) => {
+  if (bursts.length === 0) return null;
+
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 z-[27] overflow-hidden"
+      aria-hidden="true"
+    >
+      {bursts.map((b) => {
+        const leftPct = ((b.x + 0.5) / cols) * 100;
+        const topPct = ((b.y + 0.5) / rows) * 100;
+        const primary = b.isKill ? '#FACC15' : b.color;
+        const secondary = b.isKill ? '#EF4444' : '#FEF08A';
+        return (
+          <div
+            key={b.id}
+            className="absolute"
+            style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+          >
+            {/* Expanding dual shockwave rings (GPU transform + opacity only) */}
+            <div
+              className="anim-crit-ring absolute w-14 h-14 rounded-full border-[3px]"
+              style={{ borderColor: primary }}
+            />
+            <div
+              className="anim-crit-ring absolute w-10 h-10 rounded-full border-2"
+              style={{ borderColor: '#FFFBEB', animationDelay: '55ms' }}
+            />
+
+            {/* Hot starburst core */}
+            <div
+              className="anim-crit-core absolute w-16 h-16 rounded-full"
+              style={{
+                background: `radial-gradient(circle, #FFFFFF 0%, ${secondary}CC 32%, ${primary}66 60%, transparent 78%)`,
+              }}
+            />
+
+            {/* Diagonal critical cross-slash beams */}
+            <div
+              className="anim-crit-cross absolute w-36 h-[4px] rounded-full"
+              style={{
+                background: `linear-gradient(90deg, transparent, ${primary}, #FFFFFF, ${primary}, transparent)`,
+                ['--slash-rot' as string]: '-28deg',
+              }}
+            />
+            <div
+              className="anim-crit-cross absolute w-32 h-[3px] rounded-full"
+              style={{
+                background: `linear-gradient(90deg, transparent, ${secondary}, #FFFFFF, ${secondary}, transparent)`,
+                ['--slash-rot' as string]: '34deg',
+                animationDelay: '35ms',
+              }}
+            />
+
+            {/* High-velocity directional spark shards */}
+            {CRIT_SHARD_VECTORS.map((s, idx) => {
+              const rad = (s.ang * Math.PI) / 180;
+              const distScale = b.isKill ? 1.2 : 1;
+              const dx = Math.round(Math.cos(rad) * s.dist * distScale);
+              const dy = Math.round(Math.sin(rad) * s.dist * distScale);
+              return (
+                <span
+                  key={idx}
+                  className="anim-crit-shard absolute rounded-full"
+                  style={{
+                    width: `${s.w}px`,
+                    height: `${s.h}px`,
+                    left: `${-s.w / 2}px`,
+                    top: `${-s.h / 2}px`,
+                    backgroundColor: s.white ? '#FFFBEB' : idx % 2 === 0 ? primary : secondary,
+                    animationDelay: `${s.delay}ms`,
+                    ['--crit-ang' as string]: `${s.ang}deg`,
+                    ['--crit-dx' as string]: `${dx}px`,
+                    ['--crit-dy' as string]: `${dy}px`,
+                  }}
+                />
+              );
+            })}
+
+            {/* Rising glowing ember sparks */}
+            {CRIT_EMBER_VECTORS.map((e, idx) => (
+              <span
+                key={`e_${idx}`}
+                className="anim-crit-ember absolute rounded-full"
+                style={{
+                  width: `${e.size}px`,
+                  height: `${e.size}px`,
+                  left: `${-e.size / 2}px`,
+                  top: `${-e.size / 2}px`,
+                  backgroundColor: idx % 2 === 0 ? '#FEF08A' : primary,
+                  animationDelay: `${e.delay}ms`,
+                  ['--ember-dx' as string]: `${e.dx}px`,
+                  ['--ember-dy' as string]: `${e.dy}px`,
+                }}
+              />
+            ))}
+          </div>
+        );
+      })}
+    </div>
   );
 });

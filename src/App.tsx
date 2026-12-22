@@ -594,7 +594,6 @@ import {
   readLastReadPatchWaveId,
   writeLastReadPatchWaveId,
 } from './data/patchNotesData';
-import { getProverbForDay } from './utils/rpgMajorWave2';
 import type { CitadelCraftSubTab, CitadelTab } from './components/CitadelView';
 import type { TrainingSubTab } from './components/TrainingGroundView';
 import type { ScenarioSubTab } from './components/ScenarioView';
@@ -618,23 +617,6 @@ const WarLedgerModal = React.lazy(() => import('./components/WarLedgerModal').th
 const StrategyTechModal = React.lazy(() => import('./components/StrategyTechModal').then((m) => ({ default: m.StrategyTechModal })));
 const ImperialEventModal = React.lazy(() => import('./components/ImperialEventModal').then((m) => ({ default: m.ImperialEventModal })));
 const PetNurtureModal = React.lazy(() => import('./components/PetNurtureModal').then((m) => ({ default: m.PetNurtureModal })));
-
-const LazyViewFallback: React.FC<{ day?: number }> = ({ day = 1 }) => {
-  const proverb = getProverbForDay(day);
-  return (
-    <div className="w-full min-h-[260px] flex flex-col items-center justify-center gap-3 px-6 text-center bg-[#111317]/60 text-[#D4A853] anim-rpg-fade">
-      <div className="w-10 h-10 rounded-lg border-2 border-[#E5BC66]/80 bg-gradient-to-b from-[#7E2119] to-[#46110D] flex items-center justify-center font-display text-lg font-black text-[#FFF2CE] shadow-lg anim-rpg-aura">
-        漢
-      </div>
-      <span className="text-xs font-semibold tracking-wider text-[#DEC89F]">
-        군부 서고를 펼치는 중…
-      </span>
-      <p className="max-w-md text-[11px] text-[#A89880] italic">
-        “{proverb.quote}” — {proverb.author}
-      </p>
-    </div>
-  );
-};
 import {
   PET_DAILY_NURTURE_LIMIT,
   PET_DEFS,
@@ -12591,7 +12573,7 @@ export default function App() {
                 }`
           }
         >
-          <Suspense fallback={<LazyViewFallback day={save.day} />}>
+          <Suspense fallback={null}>
           {!save.started ? (
             <StarterCampModal onSelectStarter={handleSelectStarter} compact={isPhoneViewport} />
           ) : activeBattle ? (
