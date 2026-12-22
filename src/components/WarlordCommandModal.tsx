@@ -21,6 +21,14 @@ import {
   WarlordRankProgress,
 } from '../utils/rpgPolish2026';
 import { ELEMENT_INFO } from '../data/gameData';
+import {
+  AURA_SYSTEM_STORAGE_KEY,
+  BATTLE_AURA_DEFS,
+  BATTLE_AURA_ORDER,
+  MINIMAP_STORAGE_KEY,
+  readBattleBooleanSetting,
+  writeBattleBooleanSetting,
+} from '../utils/battleAuraSystem';
 
 type HubTab = 'STATUS' | 'PATCHES' | 'SETTINGS';
 
@@ -80,6 +88,27 @@ export const WarlordCommandModal: React.FC<WarlordCommandModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<HubTab>('STATUS');
   const [patchCategory, setPatchCategory] = useState<'전체' | PatchCategory>('전체');
+  const [auraEnabled, setAuraEnabled] = useState<boolean>(() =>
+    readBattleBooleanSetting(AURA_SYSTEM_STORAGE_KEY, true)
+  );
+  const [minimapEnabled, setMinimapEnabled] = useState<boolean>(() =>
+    readBattleBooleanSetting(MINIMAP_STORAGE_KEY, true)
+  );
+
+  const toggleAuraSetting = () => {
+    setAuraEnabled((prev) => {
+      const next = !prev;
+      writeBattleBooleanSetting(AURA_SYSTEM_STORAGE_KEY, next);
+      return next;
+    });
+  };
+  const toggleMinimapSetting = () => {
+    setMinimapEnabled((prev) => {
+      const next = !prev;
+      writeBattleBooleanSetting(MINIMAP_STORAGE_KEY, next);
+      return next;
+    });
+  };
 
   const filteredPatches = useMemo(() => {
     if (patchCategory === '전체') return PATCH_NOTES_2026;
@@ -442,6 +471,51 @@ export const WarlordCommandModal: React.FC<WarlordCommandModalProps> = ({
                       {bgmEnabled ? '끄기' : '켜기'}
                     </button>
                   </div>
+                </div>
+              </section>
+
+              {/* Battlefield Visual Settings (Aura System ON/OFF & Circular Minimap) */}
+              <section className="rounded-lg border border-[#3E3022] bg-[#1A1510] p-4 space-y-3">
+                <div className="text-sm font-bold text-[#F5E6C8]">전장 시각 표시 설정</div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold text-[#EAE2D2]">전장 오라 시스템 (ON / OFF)</div>
+                    <div className="text-[11px] text-[#A89880]">
+                      우선순위: {BATTLE_AURA_ORDER.map((id) => BATTLE_AURA_DEFS[id].shortLabel).join(' → ')} · 화면 안 부대만 발현
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="settings-aura-toggle-btn"
+                    onClick={toggleAuraSetting}
+                    className={`rpg-btn-press px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap ${
+                      auraEnabled
+                        ? 'bg-[#3B2B14] text-[#FEF08A] border border-[#FACC15]/80'
+                        : 'bg-[#251E18] text-[#C8B99F] border border-[#4E3E2C]'
+                    }`}
+                  >
+                    {auraEnabled ? '오라 ON' : '오라 OFF'}
+                  </button>
+                </div>
+                <div className="pt-2.5 border-t border-[#2E241A] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold text-[#EAE2D2]">원형 전술 미니맵</div>
+                    <div className="text-[11px] text-[#A89880]">
+                      전투 중 우측 하단 원형 지형·부대·카메라 시야 미니맵 표시
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="settings-minimap-toggle-btn"
+                    onClick={toggleMinimapSetting}
+                    className={`rpg-btn-press px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap ${
+                      minimapEnabled
+                        ? 'bg-[#1A2F42] text-[#93C5FD] border border-[#3B82F6]/60'
+                        : 'bg-[#251E18] text-[#C8B99F] border border-[#4E3E2C]'
+                    }`}
+                  >
+                    {minimapEnabled ? '미니맵 ON' : '미니맵 OFF'}
+                  </button>
                 </div>
               </section>
 

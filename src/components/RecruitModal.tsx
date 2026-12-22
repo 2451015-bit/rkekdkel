@@ -54,6 +54,7 @@ import {
   resolveHeroPortraitUrl,
 } from '../utils/combatMath';
 import { useDetailInspect } from '../context/DetailInspectContext';
+import { getConfiguredMasterHeroIds, getMasterPackageCatalog } from '../utils/masterPackages';
 import { HeroPortrait, getPortraitImgStyle } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 
@@ -277,6 +278,7 @@ interface RecruitModalProps {
   onResetGongsunMaster: (heroId?: string) => string;
   onDismantleMasterShards?: (heroId: string, count: number) => string;
   onBuyRecruitTicket?: (count: 1 | 5) => string;
+  onBuyMasterPackage?: (packageId: string) => string;
   onClose: () => void;
 }
 
@@ -338,6 +340,15 @@ const BANNER_META: Record<
     thumbUrl: '/src/assets/images/hero_suyeonhwa_1797068786731.jpg',
     featuredHeroId: 'suyeonhwa',
   },
+  PICKUP_LYUJUN: {
+    title: '와룡화극',
+    subtitle: '남은 시간: 상시 픽업 · 여준',
+    verticalChars: ['여', '준', '백', '봉'],
+    splashUrl: '/src/assets/images/hero_lyujun_1796747145905.jpg',
+    fallbackUrl: '/src/assets/images/hero_lyujun_1796747145905.jpg',
+    thumbUrl: '/src/assets/images/hero_lyujun_1796747145905.jpg',
+    featuredHeroId: 'lyujun',
+  },
   STANDARD: {
     title: '상시 모집',
     subtitle: '전 진영 장수 및 조각 모집',
@@ -368,6 +379,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
   onResetGongsunMaster,
   onDismantleMasterShards,
   onBuyRecruitTicket,
+  onBuyMasterPackage,
   onClose,
 }) => {
   const { inspectHero, save } = useDetailInspect();
@@ -394,12 +406,16 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
       ? 'guojia'
       : roster.suyeonhwa
       ? 'suyeonhwa'
+      : roster.lyujun
+      ? 'lyujun'
       : null
   );
   const [masterFeedback, setMasterFeedback] = useState<string | null>(null);
   const [showMasterRankPreview, setShowMasterRankPreview] = useState(false);
-  const [packSubTab, setPackSubTab] = useState<'PROMOTE' | 'TICKETS'>('PROMOTE');
+  const [packSubTab, setPackSubTab] = useState<'MASTER_PACK' | 'PROMOTE' | 'TICKETS'>('MASTER_PACK');
   const [packFeedback, setPackFeedback] = useState<string | null>(null);
+  const configuredMasterIds = useMemo(() => getConfiguredMasterHeroIds(), []);
+  const masterPackages = useMemo(() => getMasterPackageCatalog(), []);
 
   const allHeroes = useMemo(() => Object.values(HERO_TEMPLATES), []);
   const masterPoolHeroes = useMemo(
@@ -673,11 +689,11 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
           <div
             className={`shrink-0 ${
               compact
-                ? 'w-[144px] flex flex-col justify-start gap-1 pt-1'
-                : 'grid grid-cols-2 @sm:grid-cols-4 @md:flex @md:flex-col w-full @md:w-52 gap-1.5 @md:gap-2 @md:pt-2'
+                ? 'w-[144px] flex flex-col justify-start gap-1 pt-1 overflow-y-auto max-h-full pr-0.5'
+                : 'grid grid-cols-2 @sm:grid-cols-3 @md:flex @md:flex-col w-full @md:w-52 gap-1.5 @md:gap-1.5 @md:pt-1 overflow-y-auto max-h-full pr-0.5'
             }`}
           >
-            {(['PICKUP_GONGSUNZAN', 'PICKUP_ZHANGLIANG', 'PICKUP_GUOJIA', 'PICKUP_SUYEONHWA', 'STANDARD'] as GachaBannerId[]).map((bid) => {
+            {(['PICKUP_GONGSUNZAN', 'PICKUP_ZHANGLIANG', 'PICKUP_GUOJIA', 'PICKUP_SUYEONHWA', 'PICKUP_LYUJUN', 'STANDARD'] as GachaBannerId[]).map((bid) => {
               const info = BANNER_META[bid];
               const isSelected = activeBanner === bid;
               return (
@@ -687,7 +703,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   data-testid={`gacha-banner-${bid}`}
                   onClick={() => setActiveBanner(bid)}
                   className={`relative flex items-center justify-between text-left transition-all cursor-pointer border-2 ${
-                    compact ? 'p-1.5 gap-1.5 rounded-md' : 'p-2 @md:p-2.5 gap-1.5 @md:gap-2 rounded-lg'
+                    compact ? 'p-1.5 gap-1.5 rounded-md' : 'p-2 @md:p-2 gap-1.5 @md:gap-2 rounded-lg'
                   } ${
                     isSelected
                       ? 'bg-[#2C1F12]/90 border-[#E5BC66] shadow-[0_0_14px_rgba(229,188,102,0.35)]'
@@ -715,12 +731,15 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         ? '픽업 · 곽가'
                         : bid === 'PICKUP_SUYEONHWA'
                         ? '픽업 · 소연화'
+                        : bid === 'PICKUP_LYUJUN'
+                        ? '픽업 · 여준'
                         : '상시 · 일반/명장'}
                     </div>
                   </div>
                   <SmartImg
                     src={info.thumbUrl}
                     alt={info.title}
+                    decoding="async"
                     style={getPortraitImgStyle(info.thumbUrl, 'square')}
                     className={`${
                       compact ? 'w-9 h-9' : 'w-8 h-8 @md:w-11 @md:h-11'
@@ -1384,7 +1403,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         <Crown className="w-7 h-7 text-[#8A704E] opacity-70" />
                         <div className="font-bold text-[#DFCEB3]">보유 중인 명장이 없습니다</div>
                         <div className="text-[11px] text-[#A8967E]">
-                          명장각은 명장 전용 공간입니다. 명장 모집에서 공손찬·장량·곽가·소연화를 영입하면 금색 테두리 초상화로 표시됩니다.
+                          명장각은 명장 전용 공간입니다. 명장 모집이나 명장 전용 패키지에서 공손찬·장량·곽가·소연화·여준을 영입하면 금색 테두리 초상화로 표시됩니다.
                         </div>
                       </div>
                     ) : (
@@ -1808,6 +1827,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                 ? '천기봉효'
                                 : entry.bannerId === 'PICKUP_SUYEONHWA'
                                 ? '청련만화'
+                                : entry.bannerId === 'PICKUP_LYUJUN'
+                                ? '와룡화극'
                                 : '상시 모집'}{' '}
                               · {entry.day}일차
                             </div>
@@ -1843,9 +1864,22 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#6C543D] bg-[#3E2F24]">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
+                    data-testid="pack-tab-master"
+                    onClick={() => setPackSubTab('MASTER_PACK')}
+                    className={`px-3 py-1 rounded text-xs font-extrabold cursor-pointer ${
+                      packSubTab === 'MASTER_PACK'
+                        ? 'bg-[#E5BC66] text-[#17110A]'
+                        : 'bg-[#251C14] text-[#DFCEB3]'
+                    }`}
+                  >
+                    명장 전용 패키지 ({configuredMasterIds.length}인)
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="pack-tab-promote"
                     onClick={() => setPackSubTab('PROMOTE')}
                     className={`px-3 py-1 rounded text-xs font-extrabold cursor-pointer ${
                       packSubTab === 'PROMOTE'
@@ -1857,6 +1891,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-testid="pack-tab-tickets"
                     onClick={() => setPackSubTab('TICKETS')}
                     className={`px-3 py-1 rounded text-xs font-extrabold cursor-pointer ${
                       packSubTab === 'TICKETS'
@@ -1864,7 +1899,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         : 'bg-[#251C14] text-[#DFCEB3]'
                     }`}
                   >
-                    모집 패키지 (등용패)
+                    등용패 교환
                   </button>
                 </div>
                 <button
@@ -1883,7 +1918,202 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   </div>
                 )}
 
-                {packSubTab === 'PROMOTE' ? (
+                {packSubTab === 'MASTER_PACK' ? (
+                  <div data-testid="master-only-packages-panel" className="space-y-3">
+                    <div className="px-3 py-2 rounded-lg bg-[#1A120C] border border-[#E5BC66]/60 text-[11px] text-[#E9D5AB] flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        설정된 명장 전용 라인업:{' '}
+                        <strong className="text-[#FFE4A0]">
+                          {configuredMasterIds.map((id) => HERO_TEMPLATES[id]?.name ?? id).join(' · ')}
+                        </strong>
+                      </span>
+                      <span className="font-mono-num text-[#F5D689]">
+                        보유 은화 {gold.toLocaleString()}
+                      </span>
+                    </div>
+
+                    {/* Featured All-Star + Growth Packages */}
+                    <div className={`grid ${compact ? 'grid-cols-1 gap-2.5' : 'grid-cols-1 @sm:grid-cols-2 gap-3'}`}>
+                      {masterPackages
+                        .filter((pkg) => pkg.kind !== 'HERO_EXCLUSIVE')
+                        .map((pkg) => {
+                          const canBuy = gold >= pkg.goldCost && Boolean(onBuyMasterPackage);
+                          return (
+                            <div
+                              key={pkg.id}
+                              data-testid={`master-package-${pkg.id}`}
+                              className="p-3.5 rounded-lg bg-gradient-to-b from-[#2A1D12] to-[#19120D] border-2 border-[#E5BC66]/85 flex flex-col justify-between gap-2.5 shadow-[0_8px_20px_rgba(0,0,0,0.45)]"
+                            >
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-sm font-black text-[#FFE6A3]">{pkg.title}</span>
+                                  <span className="text-[10px] font-bold text-[#1A120A] bg-[#E5BC66] px-1.5 py-0.5 rounded-sm shrink-0">
+                                    {pkg.badge}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-[#CEBA98]">{pkg.subtitle}</p>
+                                {pkg.kind === 'ALLSTAR_5' && (
+                                  <div className="flex items-center gap-1.5 pt-1">
+                                    {configuredMasterIds.map((hid) => {
+                                      const tpl = HERO_TEMPLATES[hid];
+                                      if (!tpl) return null;
+                                      return (
+                                        <div
+                                          key={hid}
+                                          className="flex flex-col items-center gap-0.5 cursor-pointer"
+                                          onClick={() => inspectHero(hid)}
+                                          title={`${tpl.name} 상세보기`}
+                                        >
+                                          <HeroPortrait
+                                            src={tpl.portraitUrl}
+                                            name={tpl.name}
+                                            element={tpl.element}
+                                            isMaster
+                                            size="xs"
+                                          />
+                                          <span className="text-[9.5px] font-bold text-[#F5D689]">
+                                            {tpl.name}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap gap-x-2.5 gap-y-1 pt-1 text-[11px] font-mono-num text-[#F3E5C8]">
+                                  {pkg.shardsPerHero > 0 && (
+                                    <span className="text-[#FFE08A]">명장 5인 조각 각 +{pkg.shardsPerHero}</span>
+                                  )}
+                                  {pkg.recruitTickets > 0 && (
+                                    <span className="text-[#7BE0A0]">등용패 +{pkg.recruitTickets}</span>
+                                  )}
+                                  {pkg.masterBooks > 0 && (
+                                    <span className="text-[#93C5FD]">비전서 +{pkg.masterBooks}</span>
+                                  )}
+                                  {pkg.promotionSeals > 0 && (
+                                    <span>인장 +{pkg.promotionSeals}</span>
+                                  )}
+                                  {pkg.warlordFactionTokens > 0 && (
+                                    <span className="text-[#F5B041]">군 증표 +{pkg.warlordFactionTokens}</span>
+                                  )}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={!canBuy}
+                                onClick={() =>
+                                  onBuyMasterPackage && setPackFeedback(onBuyMasterPackage(pkg.id))
+                                }
+                                className={`w-full py-2 rounded text-xs font-extrabold ${
+                                  canBuy
+                                    ? 'bg-[#E5BC66] hover:brightness-110 text-[#17110A] cursor-pointer'
+                                    : 'bg-[#2A221B] text-[#6E6052] cursor-not-allowed'
+                                }`}
+                              >
+                                은화 {pkg.goldCost.toLocaleString()} 구매
+                              </button>
+                            </div>
+                          );
+                        })}
+                    </div>
+
+                    {/* Individual Configured Master Hero Exclusive Packages */}
+                    <div className="pt-1">
+                      <div className="text-xs font-extrabold text-[#F5D689] mb-2">
+                        개별 명장 확정 영입 · 각성 패키지
+                      </div>
+                      <div className={`grid ${compact ? 'grid-cols-1 gap-2' : 'grid-cols-1 @sm:grid-cols-2 @md:grid-cols-3 gap-2.5'}`}>
+                        {masterPackages
+                          .filter((pkg) => pkg.kind === 'HERO_EXCLUSIVE' && pkg.targetHeroId)
+                          .map((pkg) => {
+                            const heroId = pkg.targetHeroId!;
+                            const tpl = HERO_TEMPLATES[heroId];
+                            if (!tpl) return null;
+                            const owned = Boolean(roster[heroId]);
+                            const ownedShards = heroMaterials[heroId] ?? 0;
+                            const canBuy = gold >= pkg.goldCost && Boolean(onBuyMasterPackage);
+                            const elem = ELEMENT_INFO[tpl.element];
+                            const ownedShardGain = pkg.shardsPerHero + (pkg.extraShardsIfOwned ?? 0);
+                            return (
+                              <div
+                                key={pkg.id}
+                                data-testid={`master-package-${pkg.id}`}
+                                className="p-3 rounded-lg bg-[#1F1711] border border-[#E5BC66]/75 flex flex-col justify-between gap-2.5"
+                              >
+                                <div className="space-y-2">
+                                  <div
+                                    className="flex items-center gap-2.5 cursor-pointer hover:bg-white/[0.03] rounded p-0.5 transition-colors"
+                                    onClick={() => inspectHero(heroId)}
+                                    title={`${tpl.name} 상세정보 보기`}
+                                  >
+                                    <HeroPortrait
+                                      src={
+                                        roster[heroId]
+                                          ? resolveHeroPortraitUrl(roster[heroId], {
+                                              inventory: save?.inventory,
+                                              specialRegiments: save?.specialRegiments,
+                                              fallbackUrl: tpl.portraitUrl,
+                                            })
+                                          : tpl.portraitUrl
+                                      }
+                                      name={tpl.name}
+                                      element={tpl.element}
+                                      isMaster
+                                      size="sm"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="text-xs font-black text-[#FFE6A3] truncate">
+                                          {tpl.name}
+                                        </span>
+                                        <span
+                                          className="text-[10px] font-bold px-1 py-0.2 rounded-sm shrink-0"
+                                          style={{
+                                            color: owned ? '#5FD397' : '#FDE047',
+                                            backgroundColor: owned ? 'rgba(95,211,151,0.12)' : 'rgba(253,224,71,0.12)',
+                                          }}
+                                        >
+                                          {owned ? '보유중' : '미보유'}
+                                        </span>
+                                      </div>
+                                      <div className="text-[10.5px] text-[#C6B397] truncate">
+                                        {tpl.courtesyName} · <span style={{ color: elem.color }}>{elem.name}</span>
+                                      </div>
+                                      <div className="text-[10.5px] font-mono-num text-[#B7A68E]">
+                                        보유 조각 <strong className="text-[#F5D689]">{ownedShards}</strong>
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="p-2 rounded bg-[#140F0B] border border-[#4A3826] text-[10.5px] text-[#E6D5B8] space-y-0.5 font-mono-num">
+                                    {owned ? (
+                                      <div className="text-[#FFE08A]">· {tpl.name} 전용 조각 +{ownedShardGain}</div>
+                                    ) : (
+                                      <div className="text-[#5FD397]">· {tpl.name} 확정 합류 + 조각 +{pkg.shardsPerHero}</div>
+                                    )}
+                                    <div className="text-[#93C5FD]">· 명장 비전서 +{pkg.masterBooks}권</div>
+                                    <div>· 공훈 인장 +{pkg.promotionSeals}개</div>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={!canBuy}
+                                  onClick={() =>
+                                    onBuyMasterPackage && setPackFeedback(onBuyMasterPackage(pkg.id))
+                                  }
+                                  className={`w-full py-1.5 rounded text-xs font-extrabold ${
+                                    canBuy
+                                      ? 'bg-[#D4A853] hover:bg-[#E4BB6B] text-[#17110A] cursor-pointer'
+                                      : 'bg-[#2A221B] text-[#6E6052] cursor-not-allowed'
+                                  }`}
+                                >
+                                  은화 {pkg.goldCost.toLocaleString()} {owned ? '각성 구매' : '확정 영입'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  </div>
+                ) : packSubTab === 'PROMOTE' ? (
                   <div
                     className={`grid ${
                       compact ? 'grid-cols-2 gap-2' : 'grid-cols-1 @sm:grid-cols-2 gap-2.5'
@@ -2064,10 +2294,11 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   <>
                     <div className="p-3 rounded bg-[#1E1610] border border-[#544130] space-y-1.5">
                       <div className="font-extrabold text-[#F5D689]">등급 및 뽑기 확률</div>
-                      <div>· 명장 (공손찬·장량·곽가·소연화, 각 픽업 배너 70% 집중): 2.50% (명장 픽업) / 1.50% (상시)</div>
+                      <div>· 명장 (공손찬·장량·곽가·소연화·여준, 각 픽업 배너 70% 집중): 2.50% (명장 픽업) / 1.50% (상시)</div>
                       <div>· 천명(EX) 영웅 (EX 풀): 3.50% (픽업) / 4.00% (상시)</div>
                       <div>· 일반 정예 장수 (S/A 풀): 30.32% (픽업) / 30.50% (상시) · 편장 (B 풀): 63.68%</div>
                       <div>· 5회 모집마다 최소 정예 장수 1명 보장, 60회 모집 시 명장 확정!</div>
+                      <div>· 패키지 탭의 [명장 전용 패키지]에서는 설정된 5인 명장만 확정 영입·조각 각성할 수 있습니다.</div>
                     </div>
                     <div className="p-3 rounded bg-[#1E1610] border border-[#544130] space-y-1.5">
                       <div className="font-extrabold text-[#5FD397]">D → C → B → A → S → 천명(EX) 승급 규칙</div>

@@ -114,7 +114,7 @@ export type SkillGrade =
  */
 export type HeroPromotionTier = 0 | 1 | 2 | 3 | 4 | 5;
 
-export type GachaBannerId = 'PICKUP_GONGSUNZAN' | 'PICKUP_ZHANGLIANG' | 'PICKUP_GUOJIA' | 'PICKUP_SUYEONHWA' | 'STANDARD';
+export type GachaBannerId = 'PICKUP_GONGSUNZAN' | 'PICKUP_ZHANGLIANG' | 'PICKUP_GUOJIA' | 'PICKUP_SUYEONHWA' | 'PICKUP_LYUJUN' | 'STANDARD';
 
 export interface GachaHistoryEntry {
   id: string;

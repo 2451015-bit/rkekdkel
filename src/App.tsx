@@ -70,6 +70,7 @@ import {
   PALADIN_SANCTUARY_MAX_LEVEL,
   PALADIN_SANCTUARY_VOWS,
 } from './data/gameData';
+import { resolveMasterPackageById } from './utils/masterPackages';
 import {
   MASTER_EMBLEM_MAP,
   MAX_MASTER_EMBLEMS_PER_HERO,
@@ -2493,7 +2494,8 @@ export default function App() {
       bannerId === 'PICKUP_GONGSUNZAN' ||
       bannerId === 'PICKUP_ZHANGLIANG' ||
       bannerId === 'PICKUP_GUOJIA' ||
-      bannerId === 'PICKUP_SUYEONHWA';
+      bannerId === 'PICKUP_SUYEONHWA' ||
+      bannerId === 'PICKUP_LYUJUN';
     const masterRate = isPickupBanner ? 2.5 : 1.5;
     const exRate = isPickupBanner ? 3.5 : 4.0;
     const eliteRate = isPickupBanner ? 30.32 : 30.5;
@@ -2524,8 +2526,8 @@ export default function App() {
         highPityCount = 0;
       }
 
-      let picked = standardPool[0] ?? allHeroes[0];
-      if (pickedMaster) {
+      let picked = standardPool[0] ?? elitePool[0] ?? exPool[0] ?? allHeroes[0];
+      if (pickedMaster && masterPool.length > 0) {
         const featuredId =
           bannerId === 'PICKUP_GONGSUNZAN'
             ? 'gongsunzan'
@@ -2535,15 +2537,17 @@ export default function App() {
             ? 'guojia'
             : bannerId === 'PICKUP_SUYEONHWA'
             ? 'suyeonhwa'
+            : bannerId === 'PICKUP_LYUJUN'
+            ? 'lyujun'
             : null;
         const featuredHero = featuredId ? masterPool.find((m) => m.id === featuredId) : null;
         if (featuredHero && Math.random() < 0.7) {
           picked = featuredHero;
         } else {
-          picked = masterPool[Math.floor(Math.random() * masterPool.length)];
+          picked = masterPool[Math.floor(Math.random() * masterPool.length)] ?? picked;
         }
       } else if (pickedEx && exPool.length > 0) {
-        picked = exPool[Math.floor(Math.random() * exPool.length)];
+        picked = exPool[Math.floor(Math.random() * exPool.length)] ?? picked;
       } else {
         const candidatePool = pickedElite
           ? elitePool.length > 0
@@ -2552,7 +2556,9 @@ export default function App() {
           : standardPool.length > 0
           ? standardPool
           : elitePool;
-        picked = candidatePool[Math.floor(Math.random() * candidatePool.length)];
+        if (candidatePool.length > 0) {
+          picked = candidatePool[Math.floor(Math.random() * candidatePool.length)] ?? picked;
+        }
       }
       const alreadyOwned = Boolean(nextRoster[picked.id]);
       const isMaster = isMasterEligibleHero(picked.id);
@@ -2601,6 +2607,9 @@ export default function App() {
     playSfx(results.some((r) => r.isMaster || r.baseGrade === 'EX' || r.isNew) ? 'levelup' : 'skill');
 
     setSave((prev) => {
+      if (currency === 'TICKET' && prev.recruitTickets < ticketCost) return prev;
+      if (currency === 'GOLD' && prev.gold < goldCost) return prev;
+
       let nextChronicle: WarChronicleEntry[] = prev.warChronicle ?? [];
       for (const r of results) {
         if (r.isNew && (r.isMaster || r.baseGrade === 'EX' || r.baseGrade === 'S')) {
@@ -2625,8 +2634,8 @@ export default function App() {
       }
       const nextSave: GameSaveState = {
         ...prev,
-        gold: currency === 'GOLD' ? prev.gold - goldCost : prev.gold,
-        recruitTickets: currency === 'TICKET' ? prev.recruitTickets - ticketCost : prev.recruitTickets,
+        gold: currency === 'GOLD' ? Math.max(0, prev.gold - goldCost) : prev.gold,
+        recruitTickets: currency === 'TICKET' ? Math.max(0, prev.recruitTickets - ticketCost) : prev.recruitTickets,
         promotionSeals: prev.promotionSeals + bonusSeals,
         gachaPityCount: pityCount,
         gachaHighPityCount: highPityCount,
@@ -2651,6 +2660,94 @@ export default function App() {
     });
 
     return results;
+  };
+
+  const handleBuyMasterPackage = (packageId: string): string => {
+    const pkg = resolveMasterPackageById(packageId);
+    if (!pkg) return '설정된 명장 전용 패키지만 구매할 수 있습니다.';
+    if (save.gold < pkg.goldCost) {
+      return `은화가 부족합니다. (필요 ${pkg.goldCost.toLocaleString()})`;
+    }
+
+    const wasOwnedTarget = pkg.targetHeroId ? Boolean(save.roster[pkg.targetHeroId]) : false;
+    playSfx('levelup');
+
+    setSave((prev) => {
+      if (prev.gold < pkg.goldCost) return prev;
+      const nextRoster = { ...prev.roster };
+      const nextMaterials = { ...prev.heroMaterials };
+      let nextSlots = [...prev.formationSlots];
+      let nextChronicle: WarChronicleEntry[] = prev.warChronicle ?? [];
+      let cs = normalizeUnifiedCollectionState(prev.collectionState, prev.roster, prev.bonds);
+
+      if (pkg.kind === 'HERO_EXCLUSIVE' && pkg.targetHeroId && isMasterEligibleHero(pkg.targetHeroId)) {
+        const heroId = pkg.targetHeroId;
+        const tpl = HERO_TEMPLATES[heroId];
+        const alreadyOwned = Boolean(nextRoster[heroId]);
+        if (!alreadyOwned) {
+          nextRoster[heroId] = createHeroInstance(heroId);
+          cs = recordHeroFirstAcquisition(cs, heroId);
+          if (nextSlots.length < MAX_DEPLOY_UNITS) {
+            nextSlots = buildAutoFormationSlots(nextRoster, [
+              ...nextSlots.map((s) => s.heroId),
+              heroId,
+            ]);
+          }
+          nextChronicle = appendWarChronicleEntry(
+            nextChronicle,
+            createWarChronicleEntry({
+              day: prev.day,
+              category: 'RECRUIT',
+              title: `${tpl?.name ?? heroId} 전용 패키지 등용`,
+              detail: `천하 명장 ${tpl?.name ?? heroId} 장수가 전용 패키지로 막하에 합류했습니다.`,
+              eraBadge: '명장 패키지',
+              milestoneKey: `recruit_${heroId}`,
+            })
+          );
+          nextMaterials[heroId] = (nextMaterials[heroId] ?? 0) + pkg.shardsPerHero;
+        } else {
+          const totalGain = pkg.shardsPerHero + (pkg.extraShardsIfOwned ?? 0);
+          nextMaterials[heroId] = (nextMaterials[heroId] ?? 0) + totalGain;
+        }
+      } else {
+        for (const heroId of pkg.heroIds) {
+          if (!isMasterEligibleHero(heroId)) continue;
+          if (pkg.shardsPerHero > 0) {
+            nextMaterials[heroId] = (nextMaterials[heroId] ?? 0) + pkg.shardsPerHero;
+          }
+        }
+      }
+
+      const nextSave: GameSaveState = {
+        ...prev,
+        gold: Math.max(0, prev.gold - pkg.goldCost),
+        recruitTickets: prev.recruitTickets + pkg.recruitTickets,
+        masterBooks: (prev.masterBooks ?? 0) + pkg.masterBooks,
+        promotionSeals: prev.promotionSeals + pkg.promotionSeals,
+        warlordFactionTokens: (prev.warlordFactionTokens ?? 0) + pkg.warlordFactionTokens,
+        roster: nextRoster,
+        heroMaterials: nextMaterials,
+        collectionState: cs,
+        formationSlots: nextSlots,
+        deployedIds: nextSlots.map((s) => s.heroId),
+        warChronicle: nextChronicle,
+      };
+      return {
+        ...nextSave,
+        warChronicle: syncWarChronicleMilestones(nextSave),
+      };
+    });
+
+    if (pkg.kind === 'HERO_EXCLUSIVE' && pkg.targetHeroId) {
+      const heroName = HERO_TEMPLATES[pkg.targetHeroId]?.name ?? pkg.targetHeroId;
+      return wasOwnedTarget
+        ? `${heroName} 전용 패키지 구매 완료! (전용 조각 +${pkg.shardsPerHero + (pkg.extraShardsIfOwned ?? 0)} · 비전서 +${pkg.masterBooks} · 인장 +${pkg.promotionSeals})`
+        : `${heroName} 명장 확정 합류! (전용 조각 +${pkg.shardsPerHero} · 비전서 +${pkg.masterBooks} · 인장 +${pkg.promotionSeals})`;
+    }
+    if (pkg.kind === 'ALLSTAR_5') {
+      return `${pkg.title} 구매 완료! (명장 5인 조각 각 +${pkg.shardsPerHero} · 등용패 +${pkg.recruitTickets} · 비전서 +${pkg.masterBooks})`;
+    }
+    return `${pkg.title} 구매 완료! (비전서 +${pkg.masterBooks} · 인장 +${pkg.promotionSeals} · 군 증표 +${pkg.warlordFactionTokens})`;
   };
 
   const handleDismantleMasterShards = (heroId: string, count = 1): string => {
@@ -12173,7 +12270,7 @@ export default function App() {
                 onClick={() => {
                   if (!activeBattle) setActiveTab('CITADEL');
                 }}
-                className={`inline-flex items-center ${
+                className={`group inline-flex items-center ${
                   isCompactLandscape
                     ? 'gap-1 text-sm'
                     : isPhoneViewport
@@ -12183,7 +12280,7 @@ export default function App() {
               >
                 <span
                   aria-hidden="true"
-                  className={`inline-flex items-center justify-center rounded border-2 border-[#E7B764]/90 bg-gradient-to-b from-[#B22D25] to-[#6E1713] font-display font-black text-[#FFF1D0] shadow-[0_2px_8px_rgba(0,0,0,0.65)] ${
+                  className={`imperial-seal-emblem inline-flex items-center justify-center rounded border-2 border-[#E7B764]/90 bg-gradient-to-b from-[#B22D25] to-[#6E1713] font-display font-black text-[#FFF1D0] shadow-[0_2px_8px_rgba(0,0,0,0.65)] ${
                     isPhoneViewport ? 'w-5 h-5 text-[10px]' : 'w-7 h-7 text-xs'
                   }`}
                 >
@@ -13426,6 +13523,7 @@ export default function App() {
           onResetGongsunMaster={handleResetGongsunMaster}
           onDismantleMasterShards={handleDismantleMasterShards}
           onBuyRecruitTicket={handleBuyRecruitTicket}
+          onBuyMasterPackage={handleBuyMasterPackage}
           onClose={() => setShowRecruit(false)}
         />
       )}
