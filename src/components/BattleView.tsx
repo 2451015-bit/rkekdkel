@@ -89,6 +89,7 @@ import {
   computeBattleBoardLayout,
   transformPointerDeltaToBoardLocal,
 } from '../utils/battleBoardCamera';
+import { resolveOptimizedAssetUrl } from '../utils/assetUrl';
 import {
   AutoBattleDoctrine,
   BattleResultSummary,
@@ -580,7 +581,7 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
         }}
       >
         <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full opacity-55">
-          <g className="anim-tile-water">
+          <g>
             <path d="M-4 17 Q20 13, 40 17 T84 17" fill="none" stroke="#DCECEB" strokeWidth="0.9" opacity="0.5" />
             <path d="M-4 32 Q22 27, 42 32 T84 31" fill="none" stroke="#B7D1D2" strokeWidth="1.15" opacity="0.52" />
             <path d="M-2 47 Q24 43, 46 47 T84 46" fill="none" stroke="#DCECEB" strokeWidth="0.85" opacity="0.45" />
@@ -615,9 +616,9 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
           <polygon points="63,31 68,26 73,31" fill="#8C6726" stroke="#2E220D" strokeWidth="0.65" />
           {/* Fluttering fortress corner war flags (Photos 3 & 7!) */}
           <line x1="12" y1="26" x2="12" y2="12" stroke="#2B2118" strokeWidth="1.0" />
-          <path className="anim-banner-flutter" d="M12.4 12.5 L21 14 L19 19 L12.4 19.5 Z" fill="#B91C1C" stroke="#FDE68A" strokeWidth="0.4" />
+          <path d="M12.4 12.5 L21 14 L19 19 L12.4 19.5 Z" fill="#B91C1C" stroke="#FDE68A" strokeWidth="0.4" />
           <line x1="68" y1="26" x2="68" y2="13" stroke="#2B2118" strokeWidth="1.0" />
-          <path className="anim-banner-flutter" d="M68.4 13.5 L76 15 L74 19.5 L68.4 20 Z" fill="#B91C1C" stroke="#FDE68A" strokeWidth="0.4" />
+          <path d="M68.4 13.5 L76 15 L74 19.5 L68.4 20 Z" fill="#B91C1C" stroke="#FDE68A" strokeWidth="0.4" />
         </svg>
       </div>
     );
@@ -632,7 +633,7 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
     >
       <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full opacity-92">
         {/* Authentic billowing orange-gold battlefield flames (Photo 5) */}
-        <g className="anim-tile-fire aura-curtain-blend">
+        <g>
           <path d="M12 54 Q14 30 25 36 Q18 16 32 10 Q38 28 36 50 Z" fill="rgba(249, 115, 22, 0.62)" />
           <path d="M40 56 Q46 28 56 35 Q56 14 67 14 Q74 30 68 54 Z" fill="rgba(234, 88, 12, 0.58)" />
           <path d="M22 54 Q26 36 33 40 Q32 24 39 20 Q43 34 41 52 Z" fill="rgba(253, 224, 71, 0.66)" />
@@ -1256,7 +1257,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
       {/* Terrain Atmospheric Feature Overlay */}
       <TerrainTileArt terrain={terrain} />
 
-      {/* Screenshot 1/4/6/7: Authentic Translucent Vertical Rising Aura Flame Curtains (Viewport-culled) */}
+      {/* Translucent Vertical Rising Aura Flame Curtains (Viewport-culled & GPU-throttled on dense boards) */}
       {unit && auraDef && showAuraInViewport && (
         <span
           aria-hidden="true"
@@ -1264,39 +1265,46 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
           data-aura-tier={auraDef.id}
           className="pointer-events-none absolute inset-0 z-[1] overflow-visible aura-curtain-blend"
         >
-          {/* Isometric glowing ground/water reflection square (Photo 4 & Photo 7) */}
+          {/* Isometric glowing ground/water reflection square */}
           <span
             className="aura-floor-diamond absolute left-1/2 bottom-[8%] -ml-[30%] w-[60%] h-[58%]"
             style={{
-              background: `radial-gradient(circle, ${auraDef.primaryHex}66 0%, ${auraDef.primaryHex}28 60%, transparent 100%)`,
-              boxShadow: `0 0 12px ${auraDef.glowHex}`,
+              background: `radial-gradient(circle, ${auraDef.primaryHex}6E 0%, ${auraDef.primaryHex}28 60%, transparent 100%)`,
+              boxShadow: isDenseBoard ? undefined : `0 0 10px ${auraDef.glowHex}`,
             }}
           />
-          {/* Translucent vertical curtain rising off the tile base */}
+          {/* Compositor-friendly translucent vertical flame curtain (no animated clip-path) */}
           <span
-            className="anim-aura-flame absolute inset-x-[4%] -top-[18%] bottom-[4%]"
+            className="anim-aura-flame absolute inset-x-[6%] -top-[16%] bottom-[4%] rounded-t-[45%]"
             style={{
-              background: `linear-gradient(0deg, ${auraDef.glowHex} 0%, ${auraDef.primaryHex}55 42%, ${auraDef.streakHex}18 78%, transparent 100%)`,
-              clipPath: 'polygon(6% 100%, 0% 24%, 14% 0%, 28% 22%, 44% 0%, 58% 20%, 76% 0%, 92% 24%, 100% 6%, 94% 100%)',
+              background: `linear-gradient(0deg, ${auraDef.glowHex} 0%, ${auraDef.primaryHex}58 38%, ${auraDef.streakHex}1E 74%, transparent 100%)`,
             }}
           />
-          {/* Crisp luminous rising flame streaks */}
-          <span
-            className="anim-aura-streak absolute bottom-[6%] left-[10%] w-[3px] h-[92%] rounded-full"
-            style={{ background: `linear-gradient(0deg, ${auraDef.primaryHex}, ${auraDef.streakHex}, transparent)`, animationDelay: '0ms' }}
-          />
-          <span
-            className="anim-aura-streak absolute bottom-[6%] left-[26%] w-[2.5px] h-[106%] rounded-full"
-            style={{ background: `linear-gradient(0deg, ${auraDef.primaryHex}, ${auraDef.streakHex}, transparent)`, animationDelay: '380ms' }}
-          />
-          <span
-            className="anim-aura-streak absolute bottom-[6%] right-[26%] w-[2.5px] h-[102%] rounded-full"
-            style={{ background: `linear-gradient(0deg, ${auraDef.primaryHex}, ${auraDef.streakHex}, transparent)`, animationDelay: '720ms' }}
-          />
-          <span
-            className="anim-aura-streak absolute bottom-[6%] right-[10%] w-[3px] h-[88%] rounded-full"
-            style={{ background: `linear-gradient(0deg, ${auraDef.primaryHex}, ${auraDef.streakHex}, transparent)`, animationDelay: '1080ms' }}
-          />
+          {/* Crisp luminous rising flame streaks (throttled on dense/very-dense boards) */}
+          {!isVeryDenseBoard && (
+            <>
+              <span
+                className="anim-aura-streak absolute bottom-[6%] left-[12%] w-[3px] h-[92%] rounded-full"
+                style={{ background: `linear-gradient(0deg, ${auraDef.primaryHex}, ${auraDef.streakHex}, transparent)`, animationDelay: '0ms' }}
+              />
+              <span
+                className="anim-aura-streak absolute bottom-[6%] right-[12%] w-[3px] h-[88%] rounded-full"
+                style={{ background: `linear-gradient(0deg, ${auraDef.primaryHex}, ${auraDef.streakHex}, transparent)`, animationDelay: '680ms' }}
+              />
+              {!isDenseBoard && (
+                <>
+                  <span
+                    className="anim-aura-streak absolute bottom-[6%] left-[28%] w-[2.5px] h-[104%] rounded-full"
+                    style={{ background: `linear-gradient(0deg, ${auraDef.primaryHex}, ${auraDef.streakHex}, transparent)`, animationDelay: '380ms' }}
+                  />
+                  <span
+                    className="anim-aura-streak absolute bottom-[6%] right-[28%] w-[2.5px] h-[100%] rounded-full"
+                    style={{ background: `linear-gradient(0deg, ${auraDef.primaryHex}, ${auraDef.streakHex}, transparent)`, animationDelay: '1080ms' }}
+                  />
+                </>
+              )}
+            </>
+          )}
         </span>
       )}
 
@@ -1484,9 +1492,16 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                 <div className="flex items-stretch gap-[3px] p-[2px]">
                   {unit.portraitUrl ? (
                     <img
-                      src={unit.portraitUrl}
+                      src={resolveOptimizedAssetUrl(unit.portraitUrl)}
                       alt=""
                       decoding="async"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (unit.portraitUrl && img.getAttribute('data-failed-src') !== unit.portraitUrl) {
+                          img.setAttribute('data-failed-src', unit.portraitUrl);
+                          img.src = unit.portraitUrl;
+                        }
+                      }}
                       className={`battle-portrait-crisp shrink-0 rounded-[2px] object-cover object-[50%_18%] border border-[#E5D3A8]/90 ${
                         compact || compactLandscape || isVeryDenseBoard
                           ? 'w-[20px] h-[20px]'
@@ -1539,11 +1554,11 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
               )}
 
               {/* Dual Thin Bottom Bars: HP (green/amber/crimson) + Crisp White Morale/SP Bar (Photos 3, 4, 6, 7) */}
-              <div className="w-full h-[2.5px] bg-[#0B0D11]">
+              <div className="w-full h-[2.5px] bg-[#0B0D11] overflow-hidden">
                 <div
-                  className="h-full transition-all duration-200"
+                  className="w-full h-full origin-left transition-transform duration-150"
                   style={{
-                    width: `${Math.max(3, Math.round((unit.hp / Math.max(1, unit.stats.maxHp)) * 100))}%`,
+                    transform: `scaleX(${Math.max(0.03, Math.min(1, unit.hp / Math.max(1, unit.stats.maxHp)))})`,
                     background:
                       factionTheme?.hpBarGradient ??
                       (unit.team === 'ALLY'
@@ -3206,6 +3221,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   continuousAutoRef.current = continuousAuto;
   const battleSpeedRef = useRef(battleSpeed);
   battleSpeedRef.current = battleSpeed;
+  const summaryOpenRef = useRef(false);
+  summaryOpenRef.current = Boolean(summary);
 
   // 2026 Battle keyboard shortcuts: Space (end turn), A (auto toggle), F (speed toggle)
   useEffect(() => {
@@ -3215,7 +3232,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey || endedRef.current) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || endedRef.current || summaryOpenRef.current) return;
       const lower = e.key.toLowerCase();
       if (lower === 'f') {
         playSfx('select');
@@ -4600,7 +4617,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             u.hp < u.stats.maxHp &&
             manhattanDist(u.x, u.y, attacker.x, attacker.y) <= 3
         )
-        .sort((a, b) => a.hp / a.stats.maxHp - b.hp / b.stats.maxHp)[0];
+        .sort((a, b) => a.hp / Math.max(1, a.stats.maxHp) - b.hp / Math.max(1, b.stats.maxHp))[0];
       if (injured) {
         injured.hp = Math.min(injured.stats.maxHp, injured.hp + healAmt);
         triggerCellVfx(injured.x, injured.y, 'HEAL_AURA', '#4CA97E');
@@ -8073,7 +8090,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             const healPct = (ally.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.14 : 0.1;
             const triageAllies = workingUnits
               .filter((u) => u.team === 'ALLY' && u.hp > 0)
-              .sort((a, b) => a.hp / a.stats.maxHp - b.hp / b.stats.maxHp)
+              .sort((a, b) => a.hp / Math.max(1, a.stats.maxHp) - b.hp / Math.max(1, b.stats.maxHp))
               .slice(0, 2);
             triageAllies.forEach((tAlly) => {
               const healAmt = Math.max(8, Math.round(tAlly.stats.maxHp * healPct));
@@ -8275,15 +8292,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (turn % 5 === 0) {
           const beforeRoutUnits = workingUnits.map((u) => ({ ...u }));
           const bossInt = enemy.int ?? 85;
-          const nearbyAllies = workingUnits
-            .filter(
-              (a) =>
-                a.team === 'ALLY' &&
-                a.hp > 0 &&
-                manhattanDist(enemy.x, enemy.y, a.x, a.y) <= 5
-            )
-            .sort(() => Math.random() - 0.5)
-            .slice(0, 3);
+          const nearbyCandidates = workingUnits.filter(
+            (a) =>
+              a.team === 'ALLY' &&
+              a.hp > 0 &&
+              manhattanDist(enemy.x, enemy.y, a.x, a.y) <= 5
+          );
+          for (let si = nearbyCandidates.length - 1; si > 0; si--) {
+            const sj = Math.floor(Math.random() * (si + 1));
+            const tmp = nearbyCandidates[si];
+            nearbyCandidates[si] = nearbyCandidates[sj];
+            nearbyCandidates[sj] = tmp;
+          }
+          const nearbyAllies = nearbyCandidates.slice(0, 3);
           if (nearbyAllies.length > 0) {
             playSfx('horn');
             triggerBoardShake('ULTIMATE');
@@ -10156,68 +10177,21 @@ export const BattleView: React.FC<BattleViewProps> = ({
           );
           const gradePatch = resolveHeroGradePatchMeta(unit);
           const gradeBonus = computeHeroGradeBonusStats(unit, gradePatch);
-          const cardHitKind = hitAnims[unit.uid];
           const quiltStyle = {
             '--quilt-a': gradePatch.fabricSwatchA,
-            '--quilt-b': gradePatch.fabricSwatchB,
-            '--quilt-c': gradePatch.fabricSwatchC,
             '--quilt-border': gradePatch.borderColor,
-            '--quilt-stitch': gradePatch.stitchColor,
-            '--quilt-glow': gradePatch.glowColor,
           } as React.CSSProperties;
           return (
           <div
             data-testid="battle-unit-dossier-card"
-            className={`quilt-patch-card rounded-lg p-2.5 space-y-1.5 ${
-              gradePatch.isHighTierShimmer ? 'quilt-patch-card-shimmer' : ''
-            } ${
-              cardHitKind === 'CRIT'
-                ? 'quilt-card-impact-crit'
-                : cardHitKind === 'HIT'
-                ? 'quilt-card-impact-hit'
-                : ''
-            }`}
+            className="quilt-patch-card rounded-lg p-2.5 space-y-1.5"
             style={quiltStyle}
           >
-            {/* Gliding Silk Fabric Sheen Sweep */}
-            <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[6px] overflow-hidden z-0">
-              <span className="quilt-fabric-sheen absolute inset-y-0 left-0 w-1/2" />
-            </span>
-
-            {/* Animated Marching Running-Stitch Embroidery Border */}
-            <svg
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-[3px] w-[calc(100%-6px)] h-[calc(100%-6px)] z-[1] overflow-visible"
-              preserveAspectRatio="none"
-            >
-              <rect
-                x="0"
-                y="0"
-                width="100%"
-                height="100%"
-                rx="5"
-                fill="none"
-                stroke={gradePatch.stitchColor}
-                strokeWidth="1.5"
-                strokeDasharray="7 5"
-                strokeOpacity="0.88"
-                className="quilt-stitch-svg-rect"
-              />
-            </svg>
-
-            {/* Stitched Corner Tack Knots (Pulsing) */}
-            <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute top-1 left-1 w-2 h-2 z-[2] border border-[#1a120a]" style={{ backgroundColor: gradePatch.stitchColor, animationDelay: '0ms' }} />
-            <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute top-1 right-1 w-2 h-2 z-[2] border border-[#1a120a]" style={{ backgroundColor: gradePatch.stitchColor, animationDelay: '520ms' }} />
-            <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute bottom-1 left-1 w-2 h-2 z-[2] border border-[#1a120a]" style={{ backgroundColor: gradePatch.stitchColor, animationDelay: '1040ms' }} />
-            <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute bottom-1 right-1 w-2 h-2 z-[2] border border-[#1a120a]" style={{ backgroundColor: gradePatch.stitchColor, animationDelay: '1560ms' }} />
-
             {/* Grade Quilt Patch Ribbon & Stat Bonus Summary */}
             <div className="relative z-[2] flex items-center justify-between gap-1.5">
               <span
                 data-testid="hero-grade-patch-badge"
-                className={`quilt-patch-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[10.5px] font-black tracking-wide whitespace-nowrap ${
-                  gradePatch.isHighTierShimmer ? 'quilt-patch-badge-alive' : ''
-                }`}
+                className="quilt-patch-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[10.5px] font-black tracking-wide whitespace-nowrap"
                 style={{
                   background: gradePatch.badgeBg,
                   color: gradePatch.badgeText,
@@ -10979,12 +10953,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   </span>
                   <div className="relative flex-1 h-2 rounded-full bg-[#1C120E] border border-[#8D6B42]/80 overflow-hidden shadow-inner min-w-[68px]">
                     <div
-                      className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#1D4E89] via-[#2563EB] to-[#34D399] transition-all duration-300"
-                      style={{ width: `${allySharePct}%` }}
+                      className="absolute inset-y-0 left-0 w-full origin-left bg-gradient-to-r from-[#1D4E89] via-[#2563EB] to-[#34D399] transition-transform duration-300"
+                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, allySharePct / 100))})` }}
                     />
                     <div
-                      className="absolute inset-y-0 right-0 bg-gradient-to-l from-[#7F1D1D] via-[#DC2626] to-[#F97316] transition-all duration-300"
-                      style={{ width: `${100 - allySharePct}%` }}
+                      className="absolute inset-y-0 right-0 w-full origin-right bg-gradient-to-l from-[#7F1D1D] via-[#DC2626] to-[#F97316] transition-transform duration-300"
+                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, (100 - allySharePct) / 100))})` }}
                     />
                     <span
                       aria-hidden="true"
@@ -11830,7 +11804,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             <div
               key={skillBurstOverlay.id}
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-1/2 z-[28] mix-blend-screen anim-battle-skill-center-blast"
+              className="pointer-events-none absolute top-1/2 left-1/2 z-[28] opacity-90 anim-battle-skill-center-blast"
               style={{
                 width: skillBurstOverlay.size === 'LG' ? 'min(480px, 78%)' : 'min(320px, 58%)',
                 aspectRatio: '1 / 1',

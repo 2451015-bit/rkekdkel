@@ -46,6 +46,9 @@ export const BattleCircularMinimap: React.FC<BattleCircularMinimapProps> = React
   onToggleCollapse,
   auraEnabled,
 }) => {
+  const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const clipId = `mm_clip_${uid}`;
+  const seaGradId = `mm_sea_${uid}`;
   const mapSvgSize = 100;
   const pad = 11;
   const inner = mapSvgSize - pad * 2;
@@ -67,6 +70,7 @@ export const BattleCircularMinimap: React.FC<BattleCircularMinimapProps> = React
   const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
     if (!onJumpToNormalized) return;
     const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const relX = ((e.clientX - rect.left) / rect.width) * mapSvgSize;
     const relY = ((e.clientY - rect.top) / rect.height) * mapSvgSize;
     const normX = Math.max(0, Math.min(1, (relX - pad) / inner));
@@ -91,10 +95,10 @@ export const BattleCircularMinimap: React.FC<BattleCircularMinimapProps> = React
         className="w-full h-full rounded-full cursor-pointer border border-[#2C3135] bg-[#556E78]"
       >
         <defs>
-          <clipPath id="gunwoong-minimap-clip">
+          <clipPath id={clipId}>
             <circle cx="50" cy="50" r="46" />
           </clipPath>
-          <radialGradient id="gunwoong-minimap-sea" cx="46%" cy="44%" r="58%">
+          <radialGradient id={seaGradId} cx="46%" cy="44%" r="58%">
             <stop offset="0%" stopColor={isNavalMap ? '#7FA2A8' : '#7A9BA6'} />
             <stop offset="72%" stopColor={isNavalMap ? '#567880' : '#4C6B77'} />
             <stop offset="100%" stopColor="#2A404A" />
@@ -102,9 +106,9 @@ export const BattleCircularMinimap: React.FC<BattleCircularMinimapProps> = React
         </defs>
 
         {/* Outer ocean/coastal background */}
-        <circle cx="50" cy="50" r="47" fill="url(#gunwoong-minimap-sea)" />
+        <circle cx="50" cy="50" r="47" fill={`url(#${seaGradId})`} />
 
-        <g clipPath="url(#gunwoong-minimap-clip)">
+        <g clipPath={`url(#${clipId})`}>
           {/* Soft painterly continent backdrop behind the board tiles */}
           {!isNavalMap && (
             <ellipse

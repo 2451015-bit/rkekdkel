@@ -558,7 +558,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
           loading="eager"
           decoding="async"
           aria-hidden="true"
-          className="anim-vfx-texture-burst w-24 h-24 object-contain mix-blend-screen pointer-events-none select-none"
+          className="anim-vfx-texture-burst w-24 h-24 object-contain opacity-90 pointer-events-none select-none"
         />
       </div>
     );
@@ -577,7 +577,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
           loading="eager"
           decoding="async"
           aria-hidden="true"
-          className="anim-vfx-tempest-spin w-24 h-24 object-contain mix-blend-screen pointer-events-none select-none"
+          className="anim-vfx-tempest-spin w-24 h-24 object-contain opacity-90 pointer-events-none select-none"
         />
       </div>
     );
@@ -596,7 +596,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
           loading="eager"
           decoding="async"
           aria-hidden="true"
-          className="anim-vfx-lotus-bloom w-22 h-22 object-contain mix-blend-screen pointer-events-none select-none"
+          className="anim-vfx-lotus-bloom w-22 h-22 object-contain opacity-90 pointer-events-none select-none"
         />
       </div>
     );
@@ -733,12 +733,6 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
         : v.kind === 'WOOD'
         ? 'anim-vfx-lotus-bloom'
         : 'anim-vfx-texture-burst';
-    const hueFilter =
-      v.kind === 'EARTH'
-        ? 'sepia(0.55) saturate(1.4) brightness(1.1)'
-        : v.kind === 'METAL'
-        ? 'hue-rotate(170deg) saturate(1.35) brightness(1.25)'
-        : undefined;
     return (
       <div className="relative w-20 h-20 flex items-center justify-center">
         <div
@@ -754,8 +748,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
           loading="eager"
           decoding="async"
           aria-hidden="true"
-          className={`${animCls} w-20 h-20 object-contain mix-blend-screen pointer-events-none select-none`}
-          style={hueFilter ? { filter: hueFilter } : undefined}
+          className={`${animCls} w-20 h-20 object-contain opacity-90 pointer-events-none select-none`}
         />
       </div>
     );
@@ -795,7 +788,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
           loading="eager"
           decoding="async"
           aria-hidden="true"
-          className="anim-vfx-texture-burst w-24 h-24 object-contain mix-blend-screen pointer-events-none select-none"
+          className="anim-vfx-texture-burst w-24 h-24 object-contain opacity-90 pointer-events-none select-none"
         />
         <div className="anim-battle-explosion absolute w-14 h-1 rounded-full rotate-45" style={{ backgroundColor: '#FFF7DE' }} />
         <div className="anim-battle-explosion absolute w-14 h-1 rounded-full -rotate-45" style={{ backgroundColor: '#FFF7DE' }} />
@@ -864,7 +857,7 @@ export const CellVfxRenderer: React.FC<{ v: CellVfx }> = React.memo(({ v }) => {
           loading="eager"
           decoding="async"
           aria-hidden="true"
-          className="anim-vfx-lotus-bloom absolute w-20 h-20 object-contain mix-blend-screen pointer-events-none select-none"
+          className="anim-vfx-lotus-bloom absolute w-20 h-20 object-contain opacity-90 pointer-events-none select-none"
         />
         <span className="anim-battle-heal-aura relative text-xl font-black text-[#86EFAC]">
           +

@@ -8,6 +8,7 @@ import {
   computeUnitRankOrb,
   resolveUnitBattleAura,
 } from '../utils/battleAuraSystem';
+import { resolveOptimizedAssetUrl } from '../utils/assetUrl';
 
 interface BattleAuraLegendModalProps {
   auraEnabled: boolean;
@@ -182,8 +183,18 @@ export const BattleTopRightStatusStrip: React.FC<BattleTopRightStatusStripProps>
         <div className="flex flex-col items-center gap-0.5 pt-0.5 w-full">
           {featuredUnit.portraitUrl ? (
             <img
-              src={featuredUnit.portraitUrl}
+              src={resolveOptimizedAssetUrl(featuredUnit.portraitUrl)}
               alt={featuredUnit.name}
+              decoding="async"
+              onError={(e) => {
+                const raw = featuredUnit.portraitUrl;
+                if (!raw) return;
+                const img = e.currentTarget;
+                if (img.dataset.failedSrc !== raw && img.src !== raw) {
+                  img.dataset.failedSrc = raw;
+                  img.src = raw;
+                }
+              }}
               className="battle-portrait-crisp w-10 h-10 rounded-[3px] object-cover object-top border-2 border-[#E5C168]"
               draggable={false}
             />

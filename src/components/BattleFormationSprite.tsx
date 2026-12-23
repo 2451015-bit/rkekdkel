@@ -608,7 +608,6 @@ const NavalWarshipFigure: React.FC<{
         {/* Torn fluttering stern war banner with bold white clan glyph */}
         <line x1="25" y1="40" x2="25" y2="17" stroke="#E5E7EB" strokeWidth="1.5" />
         <path
-          className="anim-banner-flutter"
           d="M25.5 18 L43 19.5 L40 24 L43 28.5 L25.5 29.5 Z"
           fill={bannerFill}
           stroke={bannerBorder}
@@ -660,7 +659,6 @@ const NavalWarshipFigure: React.FC<{
         {/* Large tattered flowing blue/crimson faction banner */}
         <line x1="23.5" y1="30" x2="23.5" y2="14" stroke="#E5E7EB" strokeWidth="1.4" />
         <path
-          className="anim-banner-flutter"
           d="M24 14.5 L40 16 L36.5 21 L40 26 L24 27 Z"
           fill={bannerFill}
           stroke={bannerBorder}
@@ -1193,7 +1191,7 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
         >
           <line x1="2" y1="36" x2="2" y2="2" stroke="#3B2B1C" strokeWidth="1.8" strokeLinecap="round" />
           <polygon points="2,-1.5 4.2,2 2,4.0 -0.2,2" fill="#FDE047" stroke="#5C3B0C" strokeWidth="0.45" />
-          <g className="anim-banner-flutter">
+          <g>
             <path
               d="M2.5 3.5 L25.5 2 L21.5 9 L26.5 14.5 L20.5 21 L24 25 L2.5 23.5 Z"
               fill={bannerFill}

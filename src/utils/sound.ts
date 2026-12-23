@@ -251,6 +251,25 @@ function playKotoPluck(ctx: AudioContext, dest: AudioNode, freq: number, delay =
   osc2.stop(now + dur + 0.04);
 }
 
+let bgmVisibilityBound = false;
+let bgmPausedByVisibility = false;
+let bgmTickFn: (() => void) | null = null;
+
+function handleBgmVisibilityChange() {
+  if (typeof document === 'undefined') return;
+  if (document.hidden) {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+      bgmPausedByVisibility = true;
+    }
+  } else if (bgmPausedByVisibility && !isMuted && isBgmEnabled && bgmTickFn && !bgmTimer) {
+    bgmPausedByVisibility = false;
+    bgmTickFn();
+    bgmTimer = setInterval(bgmTickFn, 950);
+  }
+}
+
 export function startAmbientBgm() {
   if (typeof window === 'undefined' || isMuted || !isBgmEnabled) return;
   if (bgmTimer) return;
@@ -280,11 +299,25 @@ export function startAmbientBgm() {
     bgmStep += 1;
   };
 
+  bgmTickFn = tick;
+  if (!bgmVisibilityBound && typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleBgmVisibilityChange);
+    bgmVisibilityBound = true;
+  }
+
+  if (typeof document !== 'undefined' && document.hidden) {
+    bgmPausedByVisibility = true;
+    return;
+  }
+
+  bgmPausedByVisibility = false;
   tick();
   bgmTimer = setInterval(tick, 950);
 }
 
 function stopAmbientBgmLoop() {
+  bgmPausedByVisibility = false;
+  bgmTickFn = null;
   if (bgmTimer) {
     clearInterval(bgmTimer);
     bgmTimer = null;

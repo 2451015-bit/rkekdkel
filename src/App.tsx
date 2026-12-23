@@ -71,6 +71,18 @@ import {
   PALADIN_SANCTUARY_VOWS,
 } from './data/gameData';
 import { resolveMasterPackageById } from './utils/masterPackages';
+
+const ALL_HERO_TEMPLATES = Object.values(HERO_TEMPLATES);
+const GACHA_MASTER_POOL = ALL_HERO_TEMPLATES.filter((h) => isMasterEligibleHero(h.id));
+const GACHA_EX_POOL = ALL_HERO_TEMPLATES.filter(
+  (h) => !isMasterEligibleHero(h.id) && h.baseGrade === 'EX'
+);
+const GACHA_ELITE_POOL = ALL_HERO_TEMPLATES.filter(
+  (h) => !isMasterEligibleHero(h.id) && (h.baseGrade === 'S' || h.baseGrade === 'A')
+);
+const GACHA_STANDARD_POOL = ALL_HERO_TEMPLATES.filter(
+  (h) => !isMasterEligibleHero(h.id) && h.baseGrade === 'B'
+);
 import {
   MASTER_EMBLEM_MAP,
   MAX_MASTER_EMBLEMS_PER_HERO,
@@ -2359,7 +2371,10 @@ export default function App() {
       forceImmediateSaveRef.current = false;
       writeSaveToStorage(STORAGE_KEY, save);
       lastPersistedSaveRef.current = save;
-      setLastSavedLabel(formatNow());
+      if (!document.hidden) {
+        const nextLabel = formatNow();
+        setLastSavedLabel((prev) => (prev === nextLabel ? prev : nextLabel));
+      }
       return;
     }
 
@@ -2370,8 +2385,11 @@ export default function App() {
       saveDebounceTimerRef.current = null;
       writeSaveToStorage(STORAGE_KEY, latestSaveRef.current);
       lastPersistedSaveRef.current = latestSaveRef.current;
-      setLastSavedLabel(formatNow());
-    }, 400);
+      if (!document.hidden) {
+        const nextLabel = formatNow();
+        setLastSavedLabel((prev) => (prev === nextLabel ? prev : nextLabel));
+      }
+    }, 900);
   }, [save]);
 
   useEffect(() => {
@@ -2469,24 +2487,17 @@ export default function App() {
     if (currency === 'TICKET' && save.recruitTickets < ticketCost) return [];
     if (currency === 'GOLD' && save.gold < goldCost) return [];
 
-    const allHeroes = Object.values(HERO_TEMPLATES);
-    const masterPool = allHeroes.filter((h) => isMasterEligibleHero(h.id));
-    const exPool = allHeroes.filter(
-      (h) => !isMasterEligibleHero(h.id) && h.baseGrade === 'EX'
-    );
-    const elitePool = allHeroes.filter(
-      (h) => !isMasterEligibleHero(h.id) && (h.baseGrade === 'S' || h.baseGrade === 'A')
-    );
-    const standardPool = allHeroes.filter(
-      (h) => !isMasterEligibleHero(h.id) && h.baseGrade === 'B'
-    );
+    const allHeroes = ALL_HERO_TEMPLATES;
+    const masterPool = GACHA_MASTER_POOL;
+    const exPool = GACHA_EX_POOL;
+    const elitePool = GACHA_ELITE_POOL;
+    const standardPool = GACHA_STANDARD_POOL;
 
     const results: GachaPullResult[] = [];
-    const newHistoryEntries: GachaHistoryEntry[] = [];
-    const nextRoster = { ...save.roster };
-    const nextMaterials = { ...save.heroMaterials };
+    const simOwnedIds = new Set<string>(Object.keys(save.roster));
+    const newlyRecruitedIds: string[] = [];
+    const materialDeltas: Record<string, number> = {};
     let bonusSeals = 0;
-    let nextSlots = [...save.formationSlots];
     let pityCount = save.gachaPityCount ?? 0;
     let highPityCount = save.gachaHighPityCount ?? 0;
 
@@ -2499,6 +2510,8 @@ export default function App() {
     const masterRate = isPickupBanner ? 2.5 : 1.5;
     const exRate = isPickupBanner ? 3.5 : 4.0;
     const eliteRate = isPickupBanner ? 30.32 : 30.5;
+
+    const newHistoryEntries: GachaHistoryEntry[] = [];
 
     for (let i = 0; i < count; i++) {
       pityCount += 1;
@@ -2560,26 +2573,21 @@ export default function App() {
           picked = candidatePool[Math.floor(Math.random() * candidatePool.length)] ?? picked;
         }
       }
-      const alreadyOwned = Boolean(nextRoster[picked.id]);
+      const alreadyOwned = simOwnedIds.has(picked.id);
       const isMaster = isMasterEligibleHero(picked.id);
 
       let materialGain = 0;
       let sealGain = 0;
 
       if (!alreadyOwned) {
-        nextRoster[picked.id] = createHeroInstance(picked.id);
+        simOwnedIds.add(picked.id);
+        newlyRecruitedIds.push(picked.id);
         sealGain = isMaster ? 3 : picked.baseGrade === 'EX' ? 3 : picked.baseGrade === 'S' ? 2 : picked.baseGrade === 'A' ? 1 : 0;
         bonusSeals += sealGain;
-        if (nextSlots.length < MAX_DEPLOY_UNITS) {
-          nextSlots = buildAutoFormationSlots(nextRoster, [
-            ...nextSlots.map((s) => s.heroId),
-            picked.id,
-          ]);
-        }
       } else {
         materialGain = 1;
         sealGain = 1;
-        nextMaterials[picked.id] = (nextMaterials[picked.id] ?? 0) + 1;
+        materialDeltas[picked.id] = (materialDeltas[picked.id] ?? 0) + 1;
         bonusSeals += 1;
       }
 
@@ -2610,6 +2618,31 @@ export default function App() {
       if (currency === 'TICKET' && prev.recruitTickets < ticketCost) return prev;
       if (currency === 'GOLD' && prev.gold < goldCost) return prev;
 
+      // Apply deltas directly onto prev to prevent stale-closure overwrites during rapid clicks
+      const nextRoster = { ...prev.roster };
+      const nextMaterials = { ...prev.heroMaterials };
+      let nextSlots = [...prev.formationSlots];
+      let actualBonusSeals = bonusSeals;
+
+      for (const hid of newlyRecruitedIds) {
+        if (!nextRoster[hid]) {
+          nextRoster[hid] = createHeroInstance(hid);
+          if (nextSlots.length < MAX_DEPLOY_UNITS && !nextSlots.some((s) => s.heroId === hid)) {
+            nextSlots = buildAutoFormationSlots(nextRoster, [
+              ...nextSlots.map((s) => s.heroId),
+              hid,
+            ]);
+          }
+        } else {
+          // Concurrent pull already acquired this hero; convert cleanly to shard + seal
+          nextMaterials[hid] = (nextMaterials[hid] ?? 0) + 1;
+          actualBonusSeals += 1;
+        }
+      }
+      for (const [hid, gain] of Object.entries(materialDeltas)) {
+        nextMaterials[hid] = (nextMaterials[hid] ?? 0) + gain;
+      }
+
       let nextChronicle: WarChronicleEntry[] = prev.warChronicle ?? [];
       for (const r of results) {
         if (r.isNew && (r.isMaster || r.baseGrade === 'EX' || r.baseGrade === 'S')) {
@@ -2636,7 +2669,7 @@ export default function App() {
         ...prev,
         gold: currency === 'GOLD' ? Math.max(0, prev.gold - goldCost) : prev.gold,
         recruitTickets: currency === 'TICKET' ? Math.max(0, prev.recruitTickets - ticketCost) : prev.recruitTickets,
-        promotionSeals: prev.promotionSeals + bonusSeals,
+        promotionSeals: prev.promotionSeals + actualBonusSeals,
         gachaPityCount: pityCount,
         gachaHighPityCount: highPityCount,
         gachaHistory: [...newHistoryEntries, ...(prev.gachaHistory ?? [])].slice(0, 50),

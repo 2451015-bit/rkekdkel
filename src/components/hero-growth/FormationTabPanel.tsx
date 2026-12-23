@@ -838,8 +838,9 @@ export const FormationTabPanel: React.FC<FormationTabPanelProps> = React.memo(
                     const text = docData.effectText;
                     const p1 = `${docData.effectPct.toFixed(1)}%`;
                     const p2 = `${docData.lv3EffectPct.toFixed(1)}%`;
+                    const escapeReg = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                     // Highlight percentage figures in vibrant green
-                    return text.split(new RegExp(`(${p1.replace('.', '\\.')}|${p2.replace('.', '\\.')})`)).map((seg, i) =>
+                    return text.split(new RegExp(`(${escapeReg(p1)}|${escapeReg(p2)})`)).map((seg, i) =>
                       seg === p1 || seg === p2 ? (
                         <span key={i} className="font-mono-num font-extrabold text-[#5BE07A]">
                           {seg}

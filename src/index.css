@@ -1645,9 +1645,9 @@ header .imperial-seal-emblem:hover {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.96);
 }
 
-/* Classic Three Kingdoms translucent vertical aura flame curtains (Photos 4, 6, 7) */
+/* Classic Three Kingdoms translucent vertical aura flame curtains (compositor-friendly alpha layering) */
 .aura-curtain-blend {
-  mix-blend-mode: screen;
+  opacity: 0.92;
 }
 
 .aura-floor-diamond {
@@ -1689,59 +1689,12 @@ header .imperial-seal-emblem:hover {
 .quilt-patch-card {
   position: relative;
   background-color: var(--quilt-a, #241c14);
-  background-image:
-    /* Subtle linen warp & weft cross-weave */
-    repeating-linear-gradient(
-      0deg,
-      rgba(255, 248, 224, 0.03) 0px,
-      rgba(255, 248, 224, 0.03) 1px,
-      transparent 1px,
-      transparent 4px
-    ),
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 248, 224, 0.03) 0px,
-      rgba(255, 248, 224, 0.03) 1px,
-      transparent 1px,
-      transparent 4px
-    ),
-    /* Diamond quilting seam lines */
-    repeating-linear-gradient(
-      45deg,
-      transparent 0px,
-      transparent 13px,
-      rgba(255, 232, 178, 0.065) 13px,
-      rgba(255, 232, 178, 0.065) 14px
-    ),
-    repeating-linear-gradient(
-      -45deg,
-      transparent 0px,
-      transparent 13px,
-      rgba(255, 232, 178, 0.065) 13px,
-      rgba(255, 232, 178, 0.065) 14px
-    ),
-    /* 4-panel stitched fabric patchwork blocks */
-    linear-gradient(
-      135deg,
-      var(--quilt-a, #241c14) 0%,
-      var(--quilt-a, #241c14) 36%,
-      var(--quilt-b, #1d1a16) 36%,
-      var(--quilt-b, #1d1a16) 68%,
-      var(--quilt-c, #271b18) 68%,
-      var(--quilt-c, #271b18) 100%
-    );
-  border: 2px solid var(--quilt-border, #c89f5d);
-  outline: 1.5px dashed var(--quilt-stitch, #fde047);
-  outline-offset: -4px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 248, 225, 0.2),
-    inset 0 -2px 8px rgba(0, 0, 0, 0.55),
-    0 6px 20px rgba(0, 0, 0, 0.72),
-    0 0 14px var(--quilt-glow, rgba(250, 204, 21, 0.24));
+  border: 1.5px solid var(--quilt-border, #c89f5d);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 
 .quilt-patch-card-shimmer {
-  animation: quilt-stitch-shimmer 2.6s ease-in-out infinite;
+  animation: none;
 }
 
 .quilt-patch-tile-selected {
@@ -1772,14 +1725,16 @@ header .imperial-seal-emblem:hover {
 }
 
 .battle-portrait-crisp {
-  filter: contrast(1.07) saturate(1.09) brightness(1.04);
-  box-shadow: inset 0 0 0 1px rgba(255, 248, 220, 0.38), 0 2px 6px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.72);
 }
 
 /* --- Lively Quilt Patchwork Motion & Hit Impact Effects --- */
 @keyframes quilt-stitch-march {
-  to {
-    stroke-dashoffset: -24;
+  0%, 100% {
+    opacity: 0.96;
+  }
+  50% {
+    opacity: 0.58;
   }
 }
 
@@ -1804,22 +1759,20 @@ header .imperial-seal-emblem:hover {
 @keyframes quilt-knot-pulse {
   0%, 100% {
     transform: rotate(45deg) scale(1);
-    filter: brightness(1);
+    opacity: 0.84;
   }
   50% {
-    transform: rotate(45deg) scale(1.28);
-    filter: brightness(1.38) drop-shadow(0 0 4px var(--quilt-stitch, #fde047));
+    transform: rotate(45deg) scale(1.24);
+    opacity: 1;
   }
 }
 
 @keyframes quilt-tile-breathe {
   0%, 100% {
-    background-size: 100% 100%, 100% 100%;
-    box-shadow: inset 0 0 14px rgba(250, 204, 21, 0.32), 0 0 12px rgba(250, 204, 21, 0.38);
+    opacity: 0.9;
   }
   50% {
-    background-size: 100% 100%, 100% 100%;
-    box-shadow: inset 0 0 26px rgba(254, 240, 138, 0.52), 0 0 22px rgba(250, 204, 21, 0.68);
+    opacity: 1;
   }
 }
 
@@ -1951,10 +1904,10 @@ header .imperial-seal-emblem:hover {
 
 @keyframes quilt-badge-gleam {
   0%, 100% {
-    filter: brightness(1);
+    opacity: 0.88;
   }
   50% {
-    filter: brightness(1.22);
+    opacity: 1;
   }
 }
 
