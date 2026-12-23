@@ -2315,6 +2315,7 @@ export interface GameSaveState {
   commandSeals?: Record<string, CommandSealState>;
   masterEmblems?: Record<string, MasterEmblemState>;
   specialTalismans?: Record<string, SpecialTalismanState>;
+  sacredRelics?: Partial<Record<SacredRelicId, SacredRelicState>>;
   horses?: HorseInstance[];
   horseItems?: HorseItemBag;
   orbBag?: OrbBag;
@@ -2784,6 +2785,85 @@ export interface SpecialTalismanState {
   level: number;
   failBonusPct?: number;
   isPrimary?: boolean;
+}
+
+export type SacredRelicId =
+  | 'relic_talisman'
+  | 'relic_mystic_eye'
+  | 'relic_soulstone'
+  | 'relic_insignia'
+  | 'relic_token';
+
+export type SacredRelicGrade = 'COMMON' | 'UNCOMMON' | 'RARE' | 'EPIC' | 'LEGENDARY';
+
+export type SacredRelicStatKey =
+  | 'atkPct'
+  | 'magPct'
+  | 'defPct'
+  | 'hpPct'
+  | 'critBonus'
+  | 'critDmgPct'
+  | 'evadeBonus'
+  | 'defPiercePct'
+  | 'dmgTakenReductionPct'
+  | 'counterDmgPct'
+  | 'magDef'
+  | 'stunResistPct'
+  | 'startSp'
+  | 'spPerTurn'
+  | 'coreStr'
+  | 'coreInt'
+  | 'coreLdr'
+  | 'coreAgi';
+
+export type SacredRelicBonusSet = Partial<Record<SacredRelicStatKey, number>>;
+
+export interface SacredRelicCost {
+  gold: number;
+  refinementStones: number;
+  iron: number;
+  wood: number;
+  stone: number;
+  classManuals: number;
+}
+
+export interface SacredRelicEngravingOptionDef {
+  statKey: SacredRelicStatKey;
+  baseValue: number;
+}
+
+export interface SacredRelicDef {
+  id: SacredRelicId;
+  name: string;
+  hanja: string;
+  categoryLabel: string;
+  subtitle: string;
+  description: string;
+  imageUrl: string;
+  accentColor: string;
+  accentSecondary: string;
+  baseBonuses: SacredRelicBonusSet;
+  perLevelBonuses: SacredRelicBonusSet;
+  engravingPool: SacredRelicEngravingOptionDef[];
+  primaryMaterial: 'iron' | 'wood' | 'stone' | 'classManuals';
+  secondaryMaterial: 'iron' | 'wood' | 'stone' | 'classManuals';
+  baseUpgradeGold: number;
+  upgradeGoldStep: number;
+  basePromoteGold: number;
+}
+
+export interface SacredRelicEngravingSlot {
+  statKey: SacredRelicStatKey;
+  tier: 1 | 2 | 3 | 4;
+  locked: boolean;
+}
+
+export interface SacredRelicState {
+  grade: SacredRelicGrade;
+  level: number;
+  engravingUnlocked: boolean;
+  engravingSlots: (SacredRelicEngravingSlot | null)[];
+  totalRerolls: number;
 }
 
 export type DuelStanceId = 'POWER' | 'STRATAGEM' | 'COUNTER' | 'ULTIMATE';

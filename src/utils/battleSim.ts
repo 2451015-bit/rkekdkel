@@ -37,6 +37,7 @@ import {
 import {
   getArmySpecialTalismanTotals,
 } from '../data/specialTalismans';
+import { getArmySacredRelicTotals } from '../data/sacredRelics';
 import { MAX_REGIMENT_LEVEL } from '../data/specialRegiments';
 import {
   BattleUnit,
@@ -60,6 +61,8 @@ import {
   SkillDef,
   SpecialRegimentState,
   SpecialTalismanState,
+  SacredRelicId,
+  SacredRelicState,
   StrategicFlagState,
   TerrainType,
   TrainingGlobalUnlocks,
@@ -300,6 +303,7 @@ export interface SimPartyPreset {
   activeTrainingSupplyId?: TrainingSupplyId | null;
   masterEmblems?: Record<string, MasterEmblemState>;
   specialTalismans?: Record<string, SpecialTalismanState>;
+  sacredRelics?: Partial<Record<SacredRelicId, SacredRelicState>>;
   citadelGovernance?: CitadelGovernanceOptions;
   trainingGlobalUnlocks?: TrainingGlobalUnlocks;
   unlockedFormations?: FormationId[];
@@ -755,6 +759,7 @@ export function simulateBattle(
       activeTrainingSupplyId: preset.activeTrainingSupplyId,
       masterEmblems: preset.masterEmblems,
       specialTalismans: preset.specialTalismans,
+      sacredRelics: preset.sacredRelics,
       citadelGovernance: preset.citadelGovernance,
       battleScope,
       trainingGlobalUnlocks: preset.trainingGlobalUnlocks,
@@ -790,6 +795,9 @@ export function simulateBattle(
       : null;
     const talismanTotals = preset.specialTalismans
       ? getArmySpecialTalismanTotals(preset.specialTalismans)
+      : null;
+    const relicTotals = preset.sacredRelics
+      ? getArmySacredRelicTotals(preset.sacredRelics)
       : null;
     const mtEval = masterEligible
       ? evaluateMasterTreasureLoadout(preset.masterTreasures, preset.equippedMasterTreasures)
@@ -880,6 +888,7 @@ export function simulateBattle(
         readinessStanceDef.startSp +
         Math.round(emblemSummary?.totals.startSp ?? 0) +
         Math.round(talismanTotals?.startSp ?? 0) +
+        Math.round(relicTotals?.startSp ?? 0) +
         (preset.activeStratagemOpId === 'COUNTER_INTEL' ? stratagemEval.allyStartSpBonus : 0) +
         (castleBuffs.startSpBonus ?? 0) +
         (edictSet.has('SWIFT_MARCH') ? 25 : 0) +
@@ -2868,6 +2877,9 @@ export function simulateBattle(
     const talismanSpRegen = preset.specialTalismans
       ? Math.round(getArmySpecialTalismanTotals(preset.specialTalismans).spPerTurn)
       : 0;
+    const relicSpRegen = preset.sacredRelics
+      ? Math.round(getArmySacredRelicTotals(preset.sacredRelics).spPerTurn)
+      : 0;
     const livingStrategists = units.filter(
       (u) =>
         u.team === 'ALLY' &&
@@ -2973,7 +2985,7 @@ export function simulateBattle(
       return {
         ...u,
         hp,
-        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + artSp + sealSp + emblemSp + (u.team === 'ALLY' ? talismanSpRegen : 0) + horseSpRegen + weaponArmorSp + conduitRegen + passiveSpRegen + debuffRallySpRegen + unifiedColSpRegen),
+        sp: Math.min(u.stats.maxSp, u.sp + baseRegen + formRegen + regSp + flagSp + artSp + sealSp + emblemSp + (u.team === 'ALLY' ? talismanSpRegen + relicSpRegen : 0) + horseSpRegen + weaponArmorSp + conduitRegen + passiveSpRegen + debuffRallySpRegen + unifiedColSpRegen),
         movedDistThisTurn: 0,
         hasMoved: false,
         hasActed: false,

@@ -25,6 +25,8 @@ import {
   RpgTraitId,
   SpecialRegimentState,
   SpecialTalismanState,
+  SacredRelicId,
+  SacredRelicState,
   StrategicFlagState,
   WarArtState,
 } from '../types/game';
@@ -57,6 +59,7 @@ interface HeroCompareModalProps {
   commandSeals?: Record<string, CommandSealState>;
   masterEmblems?: Record<string, MasterEmblemState>;
   specialTalismans?: Record<string, SpecialTalismanState>;
+  sacredRelics?: Partial<Record<SacredRelicId, SacredRelicState>>;
   masterTreasures?: MasterTreasureInstance[];
   equippedMasterTreasures?: Partial<Record<MasterTreasureSlotId, string>>;
   horses?: HorseInstance[];
@@ -84,6 +87,7 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
   commandSeals,
   masterEmblems,
   specialTalismans,
+  sacredRelics,
   masterTreasures,
   equippedMasterTreasures,
   horses,
@@ -133,6 +137,7 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
       commandSeals,
       masterEmblems,
       specialTalismans,
+      sacredRelics,
       masterTreasures,
       equippedMasterTreasures,
       horses,
@@ -172,6 +177,7 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
       commandSeals,
       masterEmblems,
       specialTalismans,
+      sacredRelics,
       masterTreasures,
       equippedMasterTreasures,
       horses,
@@ -202,6 +208,7 @@ export const HeroCompareModal: React.FC<HeroCompareModalProps> = ({
       commandSeals,
       masterEmblems,
       specialTalismans,
+      sacredRelics,
       masterTreasures,
       equippedMasterTreasures,
       horses,

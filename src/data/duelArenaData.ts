@@ -280,6 +280,7 @@ export function buildDuelPlayerCombatant(
     heroStatShopLevels: save.heroStatShopLevels,
     masterEmblems: save.masterEmblems,
     specialTalismans: save.specialTalismans,
+    sacredRelics: save.sacredRelics,
   });
 
   const boostedDerived: DerivedStats = {

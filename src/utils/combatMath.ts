@@ -97,6 +97,7 @@ import {
   SPECIAL_TALISMANS,
   normalizeSpecialTalismansState,
 } from '../data/specialTalismans';
+import { getArmySacredRelicTotals } from '../data/sacredRelics';
 import {
   MAX_FLAG_LEVEL,
   STRATEGIC_FLAGS,
@@ -251,6 +252,8 @@ import {
   SpecialRegimentScalingStats,
   SpecialRegimentState,
   SpecialTalismanState,
+  SacredRelicId,
+  SacredRelicState,
   StrategicFlagDef,
   StrategicFlagId,
   StrategicFlagMilestone,
@@ -8682,6 +8685,7 @@ export function calculateHeroCoreAndDerived(
     food?: number;
     masterEmblems?: Record<string, MasterEmblemState>;
     specialTalismans?: Record<string, SpecialTalismanState>;
+    sacredRelics?: Partial<Record<SacredRelicId, SacredRelicState>>;
     threeExcellencies?: ThreeExcellenciesState;
     formationDoctrineStates?: Partial<Record<FormationId, FormationDoctrineProgress>>;
     battleScope?: 'TRAINING' | 'GLOBAL';
@@ -8847,6 +8851,9 @@ export function calculateHeroCoreAndDerived(
   const talismanTotals = options?.specialTalismans
     ? getArmySpecialTalismanTotals(options.specialTalismans)
     : null;
+  const relicTotals = options?.sacredRelics
+    ? getArmySacredRelicTotals(options.sacredRelics)
+    : null;
   const gongsunBonuses = getGongsunMasterDerivedBonuses(
     hero,
     activeTroopClass,
@@ -8910,6 +8917,7 @@ export function calculateHeroCoreAndDerived(
       transBonuses.coreAll +
       paladinBonuses.coreStr +
       getShopAmt('STR') +
+      Math.round(relicTotals?.coreStr ?? 0) +
       (unifiedCol?.coreStr ?? 0),
     int:
       trainedWithOrbs.int +
@@ -8929,6 +8937,7 @@ export function calculateHeroCoreAndDerived(
       transBonuses.coreAll +
       getShopAmt('INT') +
       gongsunBonuses.lyujunIntBonus +
+      Math.round(relicTotals?.coreInt ?? 0) +
       (unifiedCol?.coreInt ?? 0),
     ldr:
       trainedWithOrbs.ldr +
@@ -8948,6 +8957,7 @@ export function calculateHeroCoreAndDerived(
       transBonuses.coreAll +
       paladinBonuses.coreLdr +
       getShopAmt('LDR') +
+      Math.round(relicTotals?.coreLdr ?? 0) +
       (unifiedCol?.coreLdr ?? 0),
     agi:
       trainedWithOrbs.agi +
@@ -8966,6 +8976,7 @@ export function calculateHeroCoreAndDerived(
       passiveBonuses.agi +
       transBonuses.coreAll +
       getShopAmt('AGI') +
+      Math.round(relicTotals?.coreAgi ?? 0) +
       (unifiedCol?.coreAgi ?? 0),
   };
 
@@ -9035,6 +9046,7 @@ export function calculateHeroCoreAndDerived(
     (sealTotals.critBonus ?? 0) +
     (emblemTotals.critBonus ?? 0) +
     (talismanTotals?.critBonus ?? 0) +
+    (relicTotals?.critBonus ?? 0) +
     resBonuses.critBonus +
     constellationBonuses.critBonus +
     stanceDef.critBonus +
@@ -9082,6 +9094,7 @@ export function calculateHeroCoreAndDerived(
     (sealTotals.evadeBonus ?? 0) +
     (emblemTotals.evadeBonus ?? 0) +
     (talismanTotals?.evadeBonus ?? 0) +
+    (relicTotals?.evadeBonus ?? 0) +
     constellationBonuses.evadeBonus +
     (mtStats?.evade ?? 0) +
     passiveBonuses.evadeBonus +
@@ -9200,6 +9213,7 @@ export function calculateHeroCoreAndDerived(
         (sealTotals.atkPct ?? 0) +
         (emblemTotals.atkPct ?? 0) +
         (talismanTotals?.atkPct ?? 0) +
+        (relicTotals?.atkPct ?? 0) +
         resBonuses.atkPct +
         constellationBonuses.atkPct +
         stanceDef.atkPct +
@@ -9241,6 +9255,7 @@ export function calculateHeroCoreAndDerived(
         (sealTotals.magPct ?? 0) +
         (emblemTotals.magPct ?? 0) +
         (talismanTotals?.magPct ?? 0) +
+        (relicTotals?.magPct ?? 0) +
         resBonuses.magPct +
         constellationBonuses.magPct +
         stanceDef.magPct +
@@ -9282,6 +9297,7 @@ export function calculateHeroCoreAndDerived(
         (sealTotals.defPct ?? 0) +
         (emblemTotals.defPct ?? 0) +
         (talismanTotals?.defPct ?? 0) +
+        (relicTotals?.defPct ?? 0) +
         resBonuses.defPct +
         constellationBonuses.defPct +
         stanceDef.defPct +
@@ -9320,6 +9336,7 @@ export function calculateHeroCoreAndDerived(
         (sealTotals.hpPct ?? 0) +
         (emblemTotals.hpPct ?? 0) +
         (talismanTotals?.hpPct ?? 0) +
+        (relicTotals?.hpPct ?? 0) +
         resBonuses.hpPct +
         constellationBonuses.hpPct +
         stanceDef.hpPct +
@@ -9407,6 +9424,7 @@ export function calculateHeroCoreAndDerived(
       gongsunBonuses.guojiaMagDefBonus +
       (mtStats?.magDef ?? 0) +
       (talismanTotals?.magDef ?? 0) +
+      Math.round(relicTotals?.magDef ?? 0) +
       (unionBonuses?.magDef ?? 0) +
       (fBonus?.magDefBonus ?? 0) +
       (tbBuff?.magDefBonus ?? 0) +
@@ -9427,6 +9445,7 @@ export function calculateHeroCoreAndDerived(
         fwBonuses.dmgReductionPct +
         (emblemTotals.dmgTakenReductionPct ?? 0) +
         (talismanTotals?.dmgTakenReductionPct ?? 0) +
+        (relicTotals?.dmgTakenReductionPct ?? 0) +
         gongsunBonuses.zhangliangDmgRedBonus +
         gongsunBonuses.guojiaDmgRedBonus +
         gongsunBonuses.suyeonhwaDmgRedBonus +
@@ -9454,6 +9473,7 @@ export function calculateHeroCoreAndDerived(
       rankOnlyBonuses.critDmgBonus +
       (mtStats?.critDmgPct ?? 0) +
       (talismanTotals?.critDmgPct ?? 0) +
+      (relicTotals?.critDmgPct ?? 0) +
       (unionBonuses?.critDmgPct ?? 0) +
       (fBonus?.critDmgBonus ?? 0) +
       (tbBuff?.critDmgBonus ?? 0) +
@@ -9481,6 +9501,7 @@ export function calculateHeroCoreAndDerived(
       (promotionTier * 3 +
         rpgTotals.stunResistPct +
         (talismanTotals?.stunResistPct ?? 0) +
+        (relicTotals?.stunResistPct ?? 0) +
         (unionBonuses?.stunResistPct ?? 0) +
         (fBonus?.stunResBonus ?? 0) +
         (tbBuff?.stunResBonus ?? 0) +
@@ -9551,6 +9572,7 @@ export function calculateHeroCoreAndDerived(
     defPiercePct: Math.round(
       (emblemTotals.defPiercePct ?? 0) +
         (talismanTotals?.defPiercePct ?? 0) +
+        (relicTotals?.defPiercePct ?? 0) +
         equipSetEval.bonuses.defPiercePct +
         (samgongEval?.armyBonuses.defPiercePct ?? 0) +
         transBonuses.defPiercePct +
@@ -9563,6 +9585,7 @@ export function calculateHeroCoreAndDerived(
     counterDmgPct: Math.round(
       (emblemTotals.counterDmgPct ?? 0) +
         (talismanTotals?.counterDmgPct ?? 0) +
+        (relicTotals?.counterDmgPct ?? 0) +
         equipSetEval.bonuses.counterDmgPct +
         paladinBonuses.counterDmgPct
     ),

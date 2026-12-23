@@ -483,6 +483,7 @@ export const GlobalDetailModal: React.FC = () => {
               formationGrades: save?.formationGrades,
               masterEmblems: save?.masterEmblems,
               specialTalismans: save?.specialTalismans,
+              sacredRelics: save?.sacredRelics,
               threeExcellencies: save?.threeExcellencies,
             });
 

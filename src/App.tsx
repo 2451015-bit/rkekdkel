@@ -28,6 +28,7 @@ import {
   Target,
   Wheat,
   Sparkles,
+  Gem,
 } from 'lucide-react';
 import {
   BACKDROP_IMPERIAL_SCROLL,
@@ -97,6 +98,20 @@ import {
   getTalismanUpgradeSuccessRate,
   normalizeSpecialTalismansState,
 } from './data/specialTalismans';
+import {
+  SACRED_RELIC_GRADE_META,
+  SACRED_RELIC_MAP,
+  SACRED_RELIC_MAX_LEVEL,
+  canAffordRelicCost,
+  getRelicEngravingRollCost,
+  getRelicNextGrade,
+  getRelicPromoteCost,
+  getRelicUnlockedEngravingSlotCount,
+  getRelicUpgradeCost,
+  normalizeSacredRelicsState,
+  rollSacredRelicEngravingSlots,
+} from './data/sacredRelics';
+import type { RelicRollFeedback } from './components/RelicHallView';
 import {
   FORMATION_GRID_ORDER,
   HERO_STAT_SHOP_ITEMS,
@@ -249,6 +264,7 @@ import {
   SpecialRegimentState,
   SpecialTalismanId,
   SpecialTalismanState,
+  SacredRelicId,
   StrategicFlagState,
   TaehakCurriculumId,
   ThreeExcellencySeatId,
@@ -619,6 +635,7 @@ const HeroRosterView = React.lazy(() => import('./components/HeroRosterView').th
 const WarehouseView = React.lazy(() => import('./components/WarehouseView').then((m) => ({ default: m.WarehouseView })));
 const InteractionView = React.lazy(() => import('./components/InteractionView').then((m) => ({ default: m.InteractionView })));
 const TroopHallView = React.lazy(() => import('./components/TroopHallView').then((m) => ({ default: m.TroopHallView })));
+const RelicHallView = React.lazy(() => import('./components/RelicHallView').then((m) => ({ default: m.RelicHallView })));
 const ArmoryShopView = React.lazy(() => import('./components/ArmoryShopView').then((m) => ({ default: m.ArmoryShopView })));
 const TrainingGroundView = React.lazy(() => import('./components/TrainingGroundView').then((m) => ({ default: m.TrainingGroundView })));
 const CodexView = React.lazy(() => import('./components/CodexView').then((m) => ({ default: m.CodexView })));
@@ -650,6 +667,7 @@ type NavTab =
   | 'WAREHOUSE'
   | 'INTERACTION'
   | 'TROOP_HALL'
+  | 'RELIC_HALL'
   | 'TRAINING_GROUND'
   | 'ARMORY'
   | 'ENCYCLOPEDIA';
@@ -663,6 +681,7 @@ const NAV_ITEMS: { id: NavTab; label: string; compactLabel: string; icon: React.
   { id: 'WAREHOUSE', label: '창고', compactLabel: '창고', icon: <Package className="w-4 h-4" /> },
   { id: 'INTERACTION', label: '인연 교류', compactLabel: '인연', icon: <HeartHandshake className="w-4 h-4" /> },
   { id: 'TROOP_HALL', label: '병영', compactLabel: '병영', icon: <Shield className="w-4 h-4" /> },
+  { id: 'RELIC_HALL', label: '성물', compactLabel: '성물', icon: <Gem className="w-4 h-4" /> },
   { id: 'TRAINING_GROUND', label: '연무장', compactLabel: '연무', icon: <Target className="w-4 h-4" /> },
   { id: 'ARMORY', label: '상점', compactLabel: '상점', icon: <Store className="w-4 h-4" /> },
   { id: 'ENCYCLOPEDIA', label: '백과사전', compactLabel: '백과', icon: <BookOpen className="w-4 h-4" /> },
@@ -905,6 +924,7 @@ function createEmptySave(): GameSaveState {
     commandSeals: normalizeCommandSeals({}),
     masterEmblems: normalizeMasterEmblemsState(undefined),
     specialTalismans: normalizeSpecialTalismansState(undefined),
+    sacredRelics: normalizeSacredRelicsState(undefined),
     paladinSanctuary: createDefaultPaladinSanctuaryState(),
     horses: [
       createRandomBasicHorse({
@@ -1456,6 +1476,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
       ),
       masterEmblems: normalizeMasterEmblemsState(parsed.masterEmblems),
       specialTalismans: normalizeSpecialTalismansState(parsed.specialTalismans),
+      sacredRelics: normalizeSacredRelicsState(parsed.sacredRelics),
       citadelMasterForgeInvestment:
         typeof parsed.citadelMasterForgeInvestment === 'number' &&
         Number.isFinite(parsed.citadelMasterForgeInvestment)
@@ -2138,6 +2159,8 @@ export default function App() {
   const [troopHallScopeNonce, setTroopHallScopeNonce] = useState(0);
   const [citadelInitialTab, setCitadelInitialTab] = useState<CitadelTab>('MAP');
   const [citadelTabNonce, setCitadelTabNonce] = useState(0);
+  const [relicRollFeedback, setRelicRollFeedback] = useState<RelicRollFeedback | null>(null);
+  const relicRollSeqRef = useRef(0);
   const [citadelCraftSubTab, setCitadelCraftSubTab] = useState<CitadelCraftSubTab>('WORKSHOP');
   const [citadelCraftSubTabNonce, setCitadelCraftSubTabNonce] = useState(0);
   const [viewportSize, setViewportSize] = useState(() => ({
@@ -2284,8 +2307,8 @@ export default function App() {
         setShowQuestsModal((v) => !v);
         return;
       }
-      if (/^[1-9]$/.test(e.key)) {
-        const idx = Number(e.key) - 1;
+      if (/^[0-9]$/.test(e.key)) {
+        const idx = e.key === '0' ? 9 : Number(e.key) - 1;
         const targetNav = NAV_ITEMS[idx];
         if (targetNav) {
           playSfx('tab_switch');
@@ -4999,6 +5022,356 @@ export default function App() {
       ok: false,
       message: `${def.name} 강화 실패 (+${cur.level}강 유지 · 다음 성공 확률 보정 +${nextBonus}%)`,
     };
+  };
+
+  const handleUpgradeSacredRelic = (relicId: SacredRelicId) => {
+    const def = SACRED_RELIC_MAP[relicId];
+    if (!def) return;
+    const norm = normalizeSacredRelicsState(save.sacredRelics);
+    const cur = norm[relicId];
+    if (cur.level >= SACRED_RELIC_MAX_LEVEL) {
+      playSfx('select');
+      pushToast(`${def.name}이(가) 이미 만랩입니다.`, 'warning');
+      return;
+    }
+    const cost = getRelicUpgradeCost(relicId, cur);
+    const res = {
+      gold: save.gold,
+      refinementStones: save.refinementStones,
+      iron: save.iron,
+      wood: save.wood,
+      stone: save.stone,
+      classManuals: save.classManuals,
+    };
+    if (!canAffordRelicCost(cost, res)) {
+      playSfx('select');
+      pushToast(`${def.name} 강화에 필요한 재화가 부족합니다.`, 'warning');
+      return;
+    }
+    const nextLv = cur.level + 1;
+    const newlyUnlocked = !cur.engravingUnlocked && nextLv >= SACRED_RELIC_MAX_LEVEL;
+    setSave((prev) => {
+      const pNorm = normalizeSacredRelicsState(prev.sacredRelics);
+      const pCur = pNorm[relicId];
+      if (pCur.level >= SACRED_RELIC_MAX_LEVEL) return prev;
+      const pCost = getRelicUpgradeCost(relicId, pCur);
+      if (
+        !canAffordRelicCost(pCost, {
+          gold: prev.gold,
+          refinementStones: prev.refinementStones,
+          iron: prev.iron,
+          wood: prev.wood,
+          stone: prev.stone,
+          classManuals: prev.classManuals,
+        })
+      ) {
+        return prev;
+      }
+      const pNextLv = pCur.level + 1;
+      const pUnlock = !pCur.engravingUnlocked && pNextLv >= SACRED_RELIC_MAX_LEVEL;
+      return {
+        ...prev,
+        gold: prev.gold - pCost.gold,
+        refinementStones: prev.refinementStones - pCost.refinementStones,
+        iron: prev.iron - pCost.iron,
+        wood: prev.wood - pCost.wood,
+        stone: prev.stone - pCost.stone,
+        classManuals: prev.classManuals - pCost.classManuals,
+        sacredRelics: {
+          ...pNorm,
+          [relicId]: {
+            ...pCur,
+            level: pNextLv,
+            engravingUnlocked: pCur.engravingUnlocked || pUnlock,
+          },
+        },
+      };
+    });
+    playSfx(newlyUnlocked ? 'levelup' : 'combo');
+    pushToast(
+      newlyUnlocked
+        ? `${def.name} 만랩(Lv.${nextLv}) 달성! 세공작 3슬롯이 개방되었습니다!`
+        : `${def.name} Lv.${nextLv} 강화 성공!`,
+      newlyUnlocked ? 'success' : 'info'
+    );
+  };
+
+  const handleMaxUpgradeSacredRelic = (relicId: SacredRelicId) => {
+    const def = SACRED_RELIC_MAP[relicId];
+    if (!def) return;
+    const norm0 = normalizeSacredRelicsState(save.sacredRelics);
+    let sim = { ...norm0[relicId] };
+    let simG = save.gold;
+    let simRs = save.refinementStones;
+    let simIr = save.iron;
+    let simWd = save.wood;
+    let simSt = save.stone;
+    let simCm = save.classManuals;
+    let gained = 0;
+    let newlyUnlocked = false;
+    while (sim.level < SACRED_RELIC_MAX_LEVEL) {
+      const cost = getRelicUpgradeCost(relicId, sim);
+      if (
+        !canAffordRelicCost(cost, {
+          gold: simG,
+          refinementStones: simRs,
+          iron: simIr,
+          wood: simWd,
+          stone: simSt,
+          classManuals: simCm,
+        })
+      ) {
+        break;
+      }
+      simG -= cost.gold;
+      simRs -= cost.refinementStones;
+      simIr -= cost.iron;
+      simWd -= cost.wood;
+      simSt -= cost.stone;
+      simCm -= cost.classManuals;
+      sim.level += 1;
+      gained += 1;
+      if (!sim.engravingUnlocked && sim.level >= SACRED_RELIC_MAX_LEVEL) {
+        sim.engravingUnlocked = true;
+        newlyUnlocked = true;
+      }
+    }
+    if (gained === 0) {
+      playSfx('select');
+      pushToast(`${def.name} 연속 강화에 필요한 재화가 부족합니다.`, 'warning');
+      return;
+    }
+    setSave((prev) => {
+      const norm = normalizeSacredRelicsState(prev.sacredRelics);
+      const cur = { ...norm[relicId] };
+      let g = prev.gold;
+      let rs = prev.refinementStones;
+      let ir = prev.iron;
+      let wd = prev.wood;
+      let st = prev.stone;
+      let cm = prev.classManuals;
+      let cnt = 0;
+      while (cur.level < SACRED_RELIC_MAX_LEVEL) {
+        const cost = getRelicUpgradeCost(relicId, cur);
+        if (
+          !canAffordRelicCost(cost, {
+            gold: g,
+            refinementStones: rs,
+            iron: ir,
+            wood: wd,
+            stone: st,
+            classManuals: cm,
+          })
+        ) {
+          break;
+        }
+        g -= cost.gold;
+        rs -= cost.refinementStones;
+        ir -= cost.iron;
+        wd -= cost.wood;
+        st -= cost.stone;
+        cm -= cost.classManuals;
+        cur.level += 1;
+        cnt += 1;
+        if (!cur.engravingUnlocked && cur.level >= SACRED_RELIC_MAX_LEVEL) {
+          cur.engravingUnlocked = true;
+        }
+      }
+      if (cnt === 0) return prev;
+      return {
+        ...prev,
+        gold: g,
+        refinementStones: rs,
+        iron: ir,
+        wood: wd,
+        stone: st,
+        classManuals: cm,
+        sacredRelics: { ...norm, [relicId]: cur },
+      };
+    });
+    playSfx(newlyUnlocked ? 'levelup' : 'combo');
+    pushToast(
+      newlyUnlocked
+        ? `${def.name} +${gained}강 연속 강화 → Lv.${sim.level} 만랩! 세공작 3슬롯 개방!`
+        : `${def.name} +${gained}강 연속 강화 완료! (Lv.${sim.level})`,
+      'success'
+    );
+  };
+
+  const handlePromoteSacredRelic = (relicId: SacredRelicId) => {
+    const def = SACRED_RELIC_MAP[relicId];
+    if (!def) return;
+    const norm = normalizeSacredRelicsState(save.sacredRelics);
+    const cur = norm[relicId];
+    const nextGrade = getRelicNextGrade(cur.grade);
+    if (cur.level < SACRED_RELIC_MAX_LEVEL || !nextGrade) {
+      playSfx('select');
+      pushToast('만랩 달성 후 승급할 수 있습니다.', 'warning');
+      return;
+    }
+    const cost = getRelicPromoteCost(relicId, cur);
+    if (
+      !cost ||
+      !canAffordRelicCost(cost, {
+        gold: save.gold,
+        refinementStones: save.refinementStones,
+        iron: save.iron,
+        wood: save.wood,
+        stone: save.stone,
+        classManuals: save.classManuals,
+      })
+    ) {
+      playSfx('select');
+      pushToast(`${def.name} 등급 승급 재화가 부족합니다.`, 'warning');
+      return;
+    }
+    const prevMeta = SACRED_RELIC_GRADE_META[cur.grade];
+    const nextMeta = SACRED_RELIC_GRADE_META[nextGrade];
+    const slotMsg =
+      nextMeta.engravingSlots > prevMeta.engravingSlots
+        ? ` (세공 슬롯 ${prevMeta.engravingSlots}→${nextMeta.engravingSlots}개 확장!)`
+        : '';
+    setSave((prev) => {
+      const pNorm = normalizeSacredRelicsState(prev.sacredRelics);
+      const pCur = pNorm[relicId];
+      const pNext = getRelicNextGrade(pCur.grade);
+      if (pCur.level < SACRED_RELIC_MAX_LEVEL || !pNext) return prev;
+      const pCost = getRelicPromoteCost(relicId, pCur);
+      if (
+        !pCost ||
+        !canAffordRelicCost(pCost, {
+          gold: prev.gold,
+          refinementStones: prev.refinementStones,
+          iron: prev.iron,
+          wood: prev.wood,
+          stone: prev.stone,
+          classManuals: prev.classManuals,
+        })
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        gold: prev.gold - pCost.gold,
+        refinementStones: prev.refinementStones - pCost.refinementStones,
+        iron: prev.iron - pCost.iron,
+        wood: prev.wood - pCost.wood,
+        stone: prev.stone - pCost.stone,
+        classManuals: prev.classManuals - pCost.classManuals,
+        sacredRelics: {
+          ...pNorm,
+          [relicId]: {
+            ...pCur,
+            grade: pNext,
+            level: 1,
+            engravingUnlocked: true,
+          },
+        },
+      };
+    });
+    playSfx('levelup');
+    pushToast(`${def.name} [${nextMeta.label}] 등급 승급 성공!${slotMsg}`, 'success', 4000);
+  };
+
+  const handleToggleSacredRelicEngravingLock = (relicId: SacredRelicId, slotIndex: number) => {
+    setSave((prev) => {
+      const norm = normalizeSacredRelicsState(prev.sacredRelics);
+      const cur = norm[relicId];
+      const unlockedCount = getRelicUnlockedEngravingSlotCount(cur);
+      if (!cur.engravingUnlocked || slotIndex < 0 || slotIndex >= unlockedCount) return prev;
+      const slot = cur.engravingSlots[slotIndex];
+      if (!slot) return prev;
+      const nextSlots = cur.engravingSlots.map((s, idx) =>
+        idx === slotIndex && s ? { ...s, locked: !s.locked } : s
+      );
+      return {
+        ...prev,
+        sacredRelics: {
+          ...norm,
+          [relicId]: { ...cur, engravingSlots: nextSlots },
+        },
+      };
+    });
+  };
+
+  const handleUnlockAllSacredRelicEngravings = (relicId: SacredRelicId) => {
+    setSave((prev) => {
+      const norm = normalizeSacredRelicsState(prev.sacredRelics);
+      const cur = norm[relicId];
+      return {
+        ...prev,
+        sacredRelics: {
+          ...norm,
+          [relicId]: {
+            ...cur,
+            engravingSlots: cur.engravingSlots.map((s) => (s ? { ...s, locked: false } : null)),
+          },
+        },
+      };
+    });
+  };
+
+  const handleRollSacredRelicEngraving = (relicId: SacredRelicId) => {
+    const def = SACRED_RELIC_MAP[relicId];
+    if (!def) return;
+    const norm = normalizeSacredRelicsState(save.sacredRelics);
+    const cur = norm[relicId];
+    if (!cur.engravingUnlocked) {
+      playSfx('select');
+      pushToast('만랩 달성 후 세공작이 개방됩니다.', 'warning');
+      return;
+    }
+    const cost = getRelicEngravingRollCost(cur);
+    if (!cost.canRoll) {
+      playSfx('select');
+      pushToast('최소 1개 슬롯은 잠금 해제 상태여야 합니다.', 'warning');
+      return;
+    }
+    if (save.gold < cost.totalGold || save.refinementStones < cost.totalStones) {
+      playSfx('select');
+      pushToast(
+        `세공 비용이 부족합니다. (필요: 금화 ${cost.totalGold.toLocaleString()} / 제련석 ${cost.totalStones})`,
+        'warning'
+      );
+      return;
+    }
+    const { nextSlots, changedIndices, hitPlus4Indices } = rollSacredRelicEngravingSlots(relicId, cur);
+    setSave((prev) => {
+      const pNorm = normalizeSacredRelicsState(prev.sacredRelics);
+      const pCur = pNorm[relicId];
+      if (!pCur.engravingUnlocked) return prev;
+      const pCost = getRelicEngravingRollCost(pCur);
+      if (!pCost.canRoll) return prev;
+      if (prev.gold < pCost.totalGold || prev.refinementStones < pCost.totalStones) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - pCost.totalGold,
+        refinementStones: prev.refinementStones - pCost.totalStones,
+        sacredRelics: {
+          ...pNorm,
+          [relicId]: {
+            ...pCur,
+            engravingSlots: nextSlots,
+            totalRerolls: pCur.totalRerolls + 1,
+          },
+        },
+      };
+    });
+    relicRollSeqRef.current += 1;
+    setRelicRollFeedback({
+      relicId,
+      changedIndices,
+      hitPlus4Indices,
+      nonce: relicRollSeqRef.current,
+    });
+    playSfx(hitPlus4Indices.length > 0 ? 'levelup' : 'combo');
+    pushToast(
+      hitPlus4Indices.length > 0
+        ? `${def.name} 대박! 보너스 극옵 +4 세공이 출현했습니다!`
+        : `${def.name} 세공 완료 (${changedIndices.length}개 슬롯 갱신)`,
+      hitPlus4Indices.length > 0 ? 'success' : 'info',
+      hitPlus4Indices.length > 0 ? 4000 : 2400
+    );
   };
 
   const handleUnlockStrategicFlag = (flagId: string, goldCost: number, manualCost: number): boolean => {
@@ -12725,6 +13098,7 @@ export default function App() {
               commandSeals={save.commandSeals}
               masterEmblems={save.masterEmblems}
               specialTalismans={save.specialTalismans}
+              sacredRelics={save.sacredRelics}
               masterTreasures={save.masterTreasures ?? []}
               equippedMasterTreasures={save.equippedMasterTreasures ?? {}}
               horses={save.horses ?? []}
@@ -13046,6 +13420,7 @@ export default function App() {
                   commandSeals={save.commandSeals}
                   masterEmblems={save.masterEmblems}
                   specialTalismans={save.specialTalismans}
+                  sacredRelics={save.sacredRelics}
                   horses={save.horses ?? []}
                   formationPresets={save.formationPresets}
                   unlockedFormations={save.unlockedFormations ?? STARTER_UNLOCKED_FORMATIONS}
@@ -13314,6 +13689,26 @@ export default function App() {
                   onUpgradePaladinSanctuary={handleUpgradePaladinSanctuary}
                   onSelectPaladinVow={handleSelectPaladinVow}
                   onForgePaladinRelic={handleForgePaladinRelic}
+                />
+              )}
+
+              {activeTab === 'RELIC_HALL' && (
+                <RelicHallView
+                  gold={save.gold}
+                  refinementStones={save.refinementStones}
+                  iron={save.iron}
+                  wood={save.wood}
+                  stone={save.stone}
+                  classManuals={save.classManuals}
+                  sacredRelics={save.sacredRelics}
+                  compact={isPhoneViewport || isCompactLandscape}
+                  lastRollFeedback={relicRollFeedback}
+                  onUpgradeRelic={handleUpgradeSacredRelic}
+                  onMaxUpgradeRelic={handleMaxUpgradeSacredRelic}
+                  onPromoteRelic={handlePromoteSacredRelic}
+                  onRollEngraving={handleRollSacredRelicEngraving}
+                  onToggleEngravingLock={handleToggleSacredRelicEngravingLock}
+                  onUnlockAllEngravings={handleUnlockAllSacredRelicEngravings}
                 />
               )}
 

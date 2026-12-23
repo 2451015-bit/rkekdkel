@@ -171,6 +171,9 @@ export function shouldFlushSaveImmediately(
       return true;
     }
   }
+  if (prev.sacredRelics !== next.sacredRelics) {
+    return true;
+  }
   return false;
 }
 

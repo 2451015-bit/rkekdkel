@@ -69,6 +69,8 @@ import {
   SkillGradeTier,
   SpecialRegimentState,
   SpecialTalismanState,
+  SacredRelicId,
+  SacredRelicState,
   StrategicFlagState,
   ThreeExcellenciesState,
   TrainingGlobalUnlocks,
@@ -172,6 +174,7 @@ export interface HeroRosterViewProps {
   commandSeals?: Record<string, CommandSealState>;
   masterEmblems?: Record<string, MasterEmblemState>;
   specialTalismans?: Record<string, SpecialTalismanState>;
+  sacredRelics?: Partial<Record<SacredRelicId, SacredRelicState>>;
   horses?: HorseInstance[];
   citadelGovernance?: CitadelGovernanceOptions;
   threeExcellencies?: ThreeExcellenciesState;
@@ -384,6 +387,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
   onOpenCommandSealHall,
   masterEmblems,
   specialTalismans,
+  sacredRelics,
   citadelMasterForgeInvestment = 0,
   masterTreasureMaterials = {},
   masterTreasures = [],
@@ -535,6 +539,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         commandSeals,
         masterEmblems,
         specialTalismans,
+        sacredRelics,
         masterTreasures,
         equippedMasterTreasures,
         horses,
@@ -572,6 +577,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
       commandSeals,
       masterEmblems,
       specialTalismans,
+      sacredRelics,
       masterTreasures,
       equippedMasterTreasures,
       horses,
@@ -611,6 +617,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
         commandSeals,
         masterEmblems,
         specialTalismans,
+        sacredRelics,
         masterTreasures,
         equippedMasterTreasures,
         horses,
@@ -643,6 +650,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     commandSeals,
     masterEmblems,
     specialTalismans,
+    sacredRelics,
     masterTreasures,
     equippedMasterTreasures,
     horses,
@@ -2044,6 +2052,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
           commandSeals={commandSeals}
           masterEmblems={masterEmblems}
           specialTalismans={specialTalismans}
+          sacredRelics={sacredRelics}
           masterTreasures={masterTreasures}
           equippedMasterTreasures={equippedMasterTreasures}
           horses={horses}

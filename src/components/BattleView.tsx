@@ -69,6 +69,7 @@ import {
 } from '../data/gameData';
 import { getHeroMasterEmblemsSummary } from '../data/masterEmblems';
 import { getArmySpecialTalismanTotals } from '../data/specialTalismans';
+import { getArmySacredRelicTotals } from '../data/sacredRelics';
 import {
   getArmyRpgTraitTotals,
   getHeroActiveTrainingSkillIdsForScope,
@@ -124,6 +125,8 @@ import {
   SkillDef,
   SpecialRegimentState,
   SpecialTalismanState,
+  SacredRelicId,
+  SacredRelicState,
   StatusEffectType,
   StrategicFlagState,
   TerrainType,
@@ -349,6 +352,7 @@ interface BattleViewProps {
   commandSeals?: Record<string, CommandSealState>;
   masterEmblems?: Record<string, MasterEmblemState>;
   specialTalismans?: Record<string, SpecialTalismanState>;
+  sacredRelics?: Partial<Record<SacredRelicId, SacredRelicState>>;
   masterTreasures?: MasterTreasureInstance[];
   equippedMasterTreasures?: Partial<Record<MasterTreasureSlotId, string>>;
   horses?: HorseInstance[];
@@ -1894,6 +1898,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   commandSeals = {},
   masterEmblems = {},
   specialTalismans = {},
+  sacredRelics,
   masterTreasures = [],
   equippedMasterTreasures = {},
   horses = [],
@@ -2112,6 +2117,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           equippedMasterTreasures,
           masterEmblems,
           specialTalismans,
+          sacredRelics,
           readinessStanceId: citadelReadinessStance,
           horses,
           citadelGovernance,
@@ -2159,6 +2165,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const masterSkillId = masterEligible ? getMasterSkillMeta(slot.heroId).id : '';
         const emblemSummary = masterEligible ? getHeroMasterEmblemsSummary(slot.heroId, masterEmblems) : null;
         const talismanTotals = getArmySpecialTalismanTotals(specialTalismans);
+        const relicTotals = getArmySacredRelicTotals(sacredRelics);
         const mtEval = masterEligible
           ? evaluateMasterTreasureLoadout(masterTreasures, equippedMasterTreasures)
           : null;
@@ -2250,6 +2257,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             readinessStanceDef.startSp +
             Math.round(emblemSummary?.totals.startSp ?? 0) +
             Math.round(talismanTotals?.startSp ?? 0) +
+            Math.round(relicTotals?.startSp ?? 0) +
             stratagemStartSp +
             (activeTrainingBuff?.startSpBonus ?? 0) +
             (activeSupplyDef?.startSpBonus ?? 0) +
@@ -7958,6 +7966,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             u.team === 'ALLY' ? getUnitPassiveSkillCombatEffects(u).spRegenPerTurn : 0;
           const talismanSpRegen =
             u.team === 'ALLY' ? Math.round(getArmySpecialTalismanTotals(specialTalismans).spPerTurn) : 0;
+          const relicSpRegen =
+            u.team === 'ALLY' ? Math.round(getArmySacredRelicTotals(sacredRelics).spPerTurn) : 0;
           const emblemSpRegen =
             u.team === 'ALLY' && isMasterEligibleHero(u.heroId)
               ? Math.round(getHeroMasterEmblemsSummary(u.heroId, masterEmblems).totals.spPerTurn ?? 0)
@@ -7983,6 +7993,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 conduitRegen +
                 passiveSpRegen +
                 talismanSpRegen +
+                relicSpRegen +
                 emblemSpRegen +
                 debuffRallySpRegen +
                 unifiedColSpRegen
@@ -9442,6 +9453,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           equippedMasterTreasures,
           masterEmblems,
           specialTalismans,
+          sacredRelics,
           readinessStanceId: citadelReadinessStance,
           horses,
           citadelGovernance,
@@ -9471,7 +9483,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       };
     }
     return null;
-  }, [infoUnit, roster, formationSlots, formationId, formationGrades, inventory, buildings, colEval.bonuses, squadSynergyTotals, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, warArts, commandSeals, masterTreasures, equippedMasterTreasures, masterEmblems, specialTalismans, citadelReadinessStance, horses, citadelGovernance, rpgTraitLevels, heroStatShopLevels, familyUnionBonuses, mission.trainingBattlefieldBuffId, activeTrainingSupplyId, formationWeaponLevels, formationWeaponGeuksal, diplomacyBonuses, expeditionRationMode, food, threeExcellencies, formationDoctrineStates, battleScope, trainingGlobalUnlocks, unlockedFormations, formationLevels, nationalPolicyId, nationalMilitary, paladinSanctuary, activePetBonuses, jinhaeChangryongUpgraded]);
+  }, [infoUnit, roster, formationSlots, formationId, formationGrades, inventory, buildings, colEval.bonuses, squadSynergyTotals, bonds, activeHeroIds, activeCitadelEdicts, specialRegiments, strategicFlags, warArts, commandSeals, masterTreasures, equippedMasterTreasures, masterEmblems, specialTalismans, sacredRelics, citadelReadinessStance, horses, citadelGovernance, rpgTraitLevels, heroStatShopLevels, familyUnionBonuses, mission.trainingBattlefieldBuffId, activeTrainingSupplyId, formationWeaponLevels, formationWeaponGeuksal, diplomacyBonuses, expeditionRationMode, food, threeExcellencies, formationDoctrineStates, battleScope, trainingGlobalUnlocks, unlockedFormations, formationLevels, nationalPolicyId, nationalMilitary, paladinSanctuary, activePetBonuses, jinhaeChangryongUpgraded]);
 
   const infoUnitAvgAffinity = useMemo(() => {
     if (!infoUnit) return 0;
