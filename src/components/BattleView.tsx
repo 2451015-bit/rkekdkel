@@ -873,7 +873,7 @@ const BattleLogModal: React.FC<{
               onClick={() => setModalTab('LOGS')}
               className={`px-2 py-1 rounded text-[11px] font-bold border cursor-pointer ${
                 modalTab === 'LOGS'
-                  ? 'bg-[#36281A] border-[#D4A853] text-[#FFF3D1]'
+                  ? 'bg-[#36281A] border-[#7C6A52] text-[#F5EFE2]'
                   : 'bg-[#17120D] border-[#3B2D1F] text-[#A89780]'
               }`}
             >
@@ -885,7 +885,7 @@ const BattleLogModal: React.FC<{
               onClick={() => setModalTab('METER')}
               className={`px-2 py-1 rounded text-[11px] font-bold border cursor-pointer ${
                 modalTab === 'METER'
-                  ? 'bg-[#36281A] border-[#D4A853] text-[#FFF3D1]'
+                  ? 'bg-[#36281A] border-[#7C6A52] text-[#F5EFE2]'
                   : 'bg-[#17120D] border-[#3B2D1F] text-[#A89780]'
               }`}
             >
@@ -1046,6 +1046,8 @@ interface BattleGridCellProps {
   factionTheme: FactionNameplateTheme | null;
   chevronTone: TacticalChevronTone;
   showVortex: boolean;
+  attackPreviewDmg?: number;
+  attackIsRanged?: boolean;
   onCellClick: (x: number, y: number) => void;
   onCellHover: (x: number, y: number) => void;
   onCellLeave: () => void;
@@ -1104,6 +1106,8 @@ function areBattleGridCellPropsEqual(prev: BattleGridCellProps, next: BattleGrid
     prev.factionTheme?.headerBg !== next.factionTheme?.headerBg ||
     prev.chevronTone !== next.chevronTone ||
     prev.showVortex !== next.showVortex ||
+    prev.attackPreviewDmg !== next.attackPreviewDmg ||
+    prev.attackIsRanged !== next.attackIsRanged ||
     prev.onCellClick !== next.onCellClick ||
     prev.onCellHover !== next.onCellHover ||
     prev.onCellLeave !== next.onCellLeave
@@ -1162,6 +1166,8 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
   factionTheme,
   chevronTone,
   showVortex,
+  attackPreviewDmg,
+  attackIsRanged,
   onCellClick,
   onCellHover,
   onCellLeave,
@@ -1186,17 +1192,17 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
 
   const isCoopLinkedUnit = Boolean(unit && coopRole && coopTone);
 
-  let borderClass = isHoveredCell ? 'border-[#F0D99B]/65' : 'border-transparent';
-  if (isSelected) borderClass = 'border-[#FDE047] rounded-[3px] ring-2 ring-[#EAB308]';
-  else if (isInspectedEnemyTile) borderClass = 'border-[#FFE08A] rounded-[3px] ring-2 ring-[#FF5E4D]';
-  else if (isAoePreview) borderClass = 'border-[#F5C451] rounded-[3px] ring-2 ring-[#F5C451]/85';
-  else if (isAttackable) borderClass = 'border-[#F5C451] rounded-[3px] ring-2 ring-[#EAB308]/85';
+  let borderClass = isHoveredCell ? 'border-white/45' : 'border-transparent';
+  if (isSelected) borderClass = 'border-[#5EEAD4]/85 rounded-[3px] ring-1 ring-[#38BDF8]/70';
+  else if (isInspectedEnemyTile) borderClass = 'border-[#F87171] rounded-[3px] ring-1 ring-[#DC2626]/85';
+  else if (isAoePreview) borderClass = 'border-[#FB923C]/90 rounded-[3px] ring-1 ring-[#EA580C]/80';
+  else if (isAttackable) borderClass = 'border-[#F87171] rounded-[3px] ring-1 ring-[#DC2626]/85';
   else if (coopTone) {
     borderClass = 'border-[#5ED098] rounded-[3px] ring-1 ring-[#5ED098]/75';
-  } else if (isSkillRange) borderClass = 'border-[#F5C451]/80 rounded-[3px]';
+  } else if (isSkillRange) borderClass = 'border-[#FDBA74]/75 rounded-[3px]';
   else if (isEnemyDirectRange) borderClass = 'border-[#FF5745]/85 rounded-[3px] ring-1 ring-[#FF5745]/65';
   else if (isEnemyMoveThreat) borderClass = 'border-dashed border-[#FB923C]/80';
-  else if (isEnemyMoveOnly) borderClass = 'border-[#F5B041]/65';
+  else if (isEnemyMoveOnly) borderClass = 'border-[#94A3B8]/65';
   else if (isReachable) borderClass = 'border-[#34D399] rounded-[3px] ring-1 ring-[#34D399]/75';
   else if (isGlobalThreat) borderClass = 'border-[#E05A47]/60';
   else if (isBossDangerTile) borderClass = 'border-[#F97316]/75';
@@ -1204,7 +1210,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
   const isCriticalLow = Boolean(unit && unit.hp > 0 && unit.hp <= unit.stats.maxHp * 0.35);
 
   const cellBg = isAoePreview
-    ? 'rgba(245, 196, 81, 0.24)'
+    ? 'rgba(234, 88, 12, 0.22)'
     : isReachable
     ? 'rgba(34, 197, 94, 0.17)'
     : isEnemyDirectRange
@@ -1212,16 +1218,16 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
     : isEnemyMoveThreat
     ? 'rgba(234, 88, 12, 0.18)'
     : isEnemyMoveOnly
-    ? 'rgba(245, 176, 65, 0.13)'
+    ? 'rgba(148, 163, 184, 0.14)'
     : isGlobalThreat
     ? 'rgba(201, 59, 59, 0.14)'
     : isBossDangerTile
     ? 'rgba(234, 88, 12, 0.11)'
     : isSkillRange
-    ? 'rgba(245, 196, 81, 0.14)'
+    ? 'rgba(251, 146, 60, 0.14)'
     : 'transparent';
 
-  const elemColor = unit ? ELEMENT_INFO[unit.element].color : '#D4A853';
+  const elemColor = unit ? ELEMENT_INFO[unit.element].color : '#94A3B8';
   const troopFam = unit ? TROOP_CLASSES[unit.troopClass].family : null;
   const troopFamChar =
     troopFam === 'CAVALRY'
@@ -1253,7 +1259,14 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
       onClick={() => onCellClick(x, y)}
       onMouseEnter={() => onCellHover(x, y)}
       onMouseLeave={onCellLeave}
-      style={{ backgroundColor: cellBg }}
+      style={{
+        backgroundColor: cellBg,
+        boxShadow: isReachable
+          ? 'inset 0 0 0 1.5px rgba(74, 222, 128, 0.85)'
+          : isAttackable || isAoePreview
+          ? 'inset 0 0 0 1.5px rgba(248, 113, 113, 0.88)'
+          : undefined,
+      }}
       className={`relative border flex flex-col justify-between text-left transition-[border-color,transform] duration-150 cursor-pointer touch-manipulation min-w-0 min-h-0 overflow-visible rounded-none p-0 hover:z-[8] ${borderClass} ${
         isFlashing ? 'scale-[1.03] z-[15]' : ''
       } ${isCriticalLow ? 'shadow-[inset_0_0_10px_rgba(224,90,71,0.38)]' : ''} ${unit ? 'z-[2]' : 'z-[1]'}`}
@@ -1274,7 +1287,6 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
             className="aura-floor-diamond absolute left-1/2 bottom-[8%] -ml-[30%] w-[60%] h-[58%]"
             style={{
               background: `radial-gradient(circle, ${auraDef.primaryHex}6E 0%, ${auraDef.primaryHex}28 60%, transparent 100%)`,
-              boxShadow: isDenseBoard ? undefined : `0 0 10px ${auraDef.glowHex}`,
             }}
           />
           {/* Compositor-friendly translucent vertical flame curtain (no animated clip-path) */}
@@ -1322,47 +1334,28 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
             className="anim-aura-vortex w-[88%] h-[62%] rounded-full border-2 border-dashed"
             style={{
               borderColor: terrain === 'RIVER' ? 'rgba(125, 211, 252, 0.72)' : 'rgba(94, 234, 212, 0.62)',
-              boxShadow: 'inset 0 0 10px rgba(56, 189, 248, 0.25)',
             }}
           />
         </span>
       )}
 
-      {/* Standing Terrain Emphasis Glow & Lively Quilt Patchwork Stitched Reticle for Selected / Inspected */}
+      {/* Video-Accurate Soft Cyan Corner Selection Highlight (ZERO gold dashed borders) */}
       {(isSelected || isInspectedEnemyTile) && (
         <>
           <span
             aria-hidden="true"
             className={`pointer-events-none absolute inset-0 z-[1] ${
               isSelected
-                ? 'quilt-patch-tile-selected quilt-patch-tile-selected-alive ring-2 ring-inset ring-[#FDE047]/95 bg-[#D4A853]/18'
-                : 'ring-2 ring-inset ring-[#FF7664]/90 bg-[#E05A47]/16'
+                ? 'ring-1 ring-inset ring-[#5EEAD4]/85 bg-[#2DD4BF]/12'
+                : 'ring-1 ring-inset ring-[#FF7664]/85 bg-[#E05A47]/14'
             }`}
           />
           {isSelected ? (
             <>
-              <svg
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-[2px] w-[calc(100%-4px)] h-[calc(100%-4px)] z-[5] overflow-visible"
-                preserveAspectRatio="none"
-              >
-                <rect
-                  x="0"
-                  y="0"
-                  width="100%"
-                  height="100%"
-                  rx="2"
-                  fill="none"
-                  stroke="#FEF08A"
-                  strokeWidth="2"
-                  strokeDasharray="6 5"
-                  className="quilt-stitch-svg-rect"
-                />
-              </svg>
-              <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute top-0.5 left-0.5 w-2 h-2 z-[6] bg-[#FEF08A] border border-[#78350F] shadow-[0_0_6px_rgba(254,240,138,0.9)]" style={{ animationDelay: '0ms' }} />
-              <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 z-[6] bg-[#FEF08A] border border-[#78350F] shadow-[0_0_6px_rgba(254,240,138,0.9)]" style={{ animationDelay: '500ms' }} />
-              <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute bottom-0.5 left-0.5 w-2 h-2 z-[6] bg-[#FEF08A] border border-[#78350F] shadow-[0_0_6px_rgba(254,240,138,0.9)]" style={{ animationDelay: '1000ms' }} />
-              <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute bottom-0.5 right-0.5 w-2 h-2 z-[6] bg-[#FEF08A] border border-[#78350F] shadow-[0_0_6px_rgba(254,240,138,0.9)]" style={{ animationDelay: '1500ms' }} />
+              <span aria-hidden="true" className="pointer-events-none absolute top-0.5 left-0.5 w-2.5 h-2.5 z-[5] border-t-2 border-l-2 border-[#5EEAD4]" />
+              <span aria-hidden="true" className="pointer-events-none absolute top-0.5 right-0.5 w-2.5 h-2.5 z-[5] border-t-2 border-r-2 border-[#5EEAD4]" />
+              <span aria-hidden="true" className="pointer-events-none absolute bottom-0.5 left-0.5 w-2.5 h-2.5 z-[5] border-b-2 border-l-2 border-[#5EEAD4]" />
+              <span aria-hidden="true" className="pointer-events-none absolute bottom-0.5 right-0.5 w-2.5 h-2.5 z-[5] border-b-2 border-r-2 border-[#5EEAD4]" />
             </>
           ) : (
             <>
@@ -1375,13 +1368,52 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
         </>
       )}
 
-      {/* Attackable Enemy Lock-On Brackets */}
+      {/* Video-Accurate Attackable Enemy Lock-On Brackets + Crossed Swords / Bow Icon & ~Damage Float */}
       {isAttackable && unit && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-[5] ">
-          <span className="absolute top-1 left-1 w-2 h-2 border-t-2 border-l-2 border-[#FCA5A5]" />
-          <span className="absolute top-1 right-1 w-2 h-2 border-t-2 border-r-2 border-[#FCA5A5]" />
-          <span className="absolute bottom-1 left-1 w-2 h-2 border-b-2 border-l-2 border-[#FCA5A5]" />
-          <span className="absolute bottom-1 right-1 w-2 h-2 border-b-2 border-r-2 border-[#FCA5A5]" />
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-[16]">
+          <span className="absolute top-0.5 left-0.5 w-2 h-2 border-t-2 border-l-2 border-[#FCA5A5]" />
+          <span className="absolute top-0.5 right-0.5 w-2 h-2 border-t-2 border-r-2 border-[#FCA5A5]" />
+          <span className="absolute bottom-0.5 left-0.5 w-2 h-2 border-b-2 border-l-2 border-[#FCA5A5]" />
+          <span className="absolute bottom-0.5 right-0.5 w-2 h-2 border-b-2 border-r-2 border-[#FCA5A5]" />
+          {/* Predicted ~damage float at top of tile like reference video */}
+          {typeof attackPreviewDmg === 'number' && attackPreviewDmg > 0 && (
+            <span
+              className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono-num text-[10px] font-black text-[#FF8C7A] leading-none"
+              style={{
+                textShadow: '0 1px 2px #000',
+              }}
+            >
+              ~{attackPreviewDmg}
+            </span>
+          )}
+          {/* Center Weapon Target Graphic: Bow+Arrow for Ranged, Crossed Swords for Melee */}
+          <span className="absolute inset-0 flex items-center justify-center">
+            {attackIsRanged ? (
+              <svg viewBox="0 0 40 40" className="w-8 h-8 opacity-95" aria-hidden="true">
+                <path d="M12 7 Q28 20 12 33" fill="none" stroke="#854D27" strokeWidth="3.2" strokeLinecap="round" />
+                <path d="M12 7 Q28 20 12 33" fill="none" stroke="#C08552" strokeWidth="1.2" strokeLinecap="round" />
+                <line x1="12" y1="8" x2="12" y2="32" stroke="#E2E8F0" strokeWidth="1.0" />
+                <line x1="8" y1="20" x2="32" y2="20" stroke="#F8FAFC" strokeWidth="2.0" />
+                <polygon points="35,20 27,15 28.5,20 27,25" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.8" />
+                <polygon points="8,20 12,17 11,20 12,23" fill="#FCA5A5" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 40 40" className="w-8 h-8 opacity-95" aria-hidden="true">
+                <g transform="rotate(42 20 20)">
+                  <rect x="18.3" y="4" width="3.4" height="22" rx="1" fill="#E2E8F0" stroke="#1E293B" strokeWidth="0.9" />
+                  <polygon points="20,1 17.5,6 22.5,6" fill="#F8FAFC" stroke="#1E293B" strokeWidth="0.7" />
+                  <rect x="14" y="25" width="12" height="2.8" rx="1" fill="#9A3412" stroke="#1E140B" strokeWidth="0.7" />
+                  <rect x="18.5" y="27.5" width="3" height="7" rx="0.8" fill="#451A03" />
+                </g>
+                <g transform="rotate(-42 20 20)">
+                  <rect x="18.3" y="4" width="3.4" height="22" rx="1" fill="#CBD5E1" stroke="#1E293B" strokeWidth="0.9" />
+                  <polygon points="20,1 17.5,6 22.5,6" fill="#F8FAFC" stroke="#1E293B" strokeWidth="0.7" />
+                  <rect x="14" y="25" width="12" height="2.8" rx="1" fill="#9A3412" stroke="#1E140B" strokeWidth="0.7" />
+                  <rect x="18.5" y="27.5" width="3" height="7" rx="0.8" fill="#451A03" />
+                </g>
+              </svg>
+            )}
+          </span>
         </span>
       )}
 
@@ -1424,7 +1456,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                   chevronTone === 'DANGER_TARGET'
                     ? '#F87171'
                     : chevronTone === 'ACTIVE_ALLY'
-                    ? '#FDE047'
+                    ? '#5EEAD4'
                     : chevronTone === 'BUFFED'
                     ? '#4ADE80'
                     : '#FB923C',
@@ -1462,18 +1494,13 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
               )}
               isCriticalLow={isCriticalLow}
               isAttackable={isAttackable}
-              isAzureDragon={Boolean(
-                isAzureDragonTest ||
-                  unit.equippedFlagTemplateId === 'trp_flag_azure_dragon' ||
-                  unit.equippedWeaponTemplateId === 'wpn_qinglong_guandao' ||
-                  unit.heroId === 'guanyu' ||
-                  unit.heroId === 'guanyinping' ||
-                  unit.name.includes('청룡') ||
-                  (unit.isBoss && (unit.element === 'WOOD' || unit.element === 'WATER'))
-              )}
+              isAzureDragon={false}
               isNaval={isNaval}
               isTurtleShip={isTurtleShip}
               seedIndex={x * 7 + y * 13}
+              heroId={unit.heroId}
+              terrain={terrain}
+              hpRatio={unit.hp / Math.max(1, unit.stats.maxHp)}
               showBanner={shouldShowUnitBanner(unit) || Boolean(unit.isBoss || isNaval || !isVeryDenseBoard)}
               bannerLabel={clanBannerChar ?? getUnitBannerLabel(unit)}
               isBoss={unit.isBoss}
@@ -1500,14 +1527,13 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
               }`}
               style={{
                 color: unit.isBoss
-                  ? '#FDE047'
+                  ? '#FCA5A5'
                   : unit.team === 'ALLY'
                   ? unitHasActedVisual
                     ? '#CBD5E1'
                     : '#7BF3FF'
                   : '#93E5F8',
-                textShadow:
-                  '0 1px 0 #000, 0 -1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 2px 3px rgba(0,0,0,0.9)',
+                textShadow: '0 1px 2px #000',
               }}
             >
               {unit.isBoss ? `♛${unit.name}` : unit.name}
@@ -1521,8 +1547,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                   : 'text-[10px]'
               }`}
               style={{
-                textShadow:
-                  '0 1px 0 #000, 0 -1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 2px 3px rgba(0,0,0,0.95)',
+                textShadow: '0 1px 2px #000',
               }}
             >
               {unit.hp}
@@ -1554,7 +1579,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
           )}
 
           {isAttackable && !coopTone && (
-            <div className="pointer-events-none absolute top-0.5 left-0.5 z-[15] px-1 py-[0.5px] rounded-[2px] bg-[#7A1D16]/94 border border-[#F5C451] font-bold text-[7.5px] text-[#FEF08A] leading-none">
+            <div className="pointer-events-none absolute top-0.5 left-0.5 z-[15] px-1 py-[0.5px] rounded-[2px] bg-[#7A1D16]/94 border border-[#FCA5A5]/80 font-bold text-[7.5px] text-[#FFE4E6] leading-none">
               공격
             </div>
           )}
@@ -1563,7 +1588,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
         <div
           className={`relative z-[2] w-full min-w-0 flex justify-end ${
             compact ? 'text-[7.5px]' : 'text-[9.5px] @2xl:text-[10.5px]'
-          } self-end font-mono-num leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)]`}
+          } self-end font-mono-num leading-none`}
         >
           {isReachable ? (
             <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#0D2E20]/88 border border-[#4CA97E]/70 font-sans font-bold text-[#7BE3B0]">
@@ -1598,23 +1623,22 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
               height: hitKind === 'CRIT' ? '56px' : '38px',
               background:
                 hitKind === 'CRIT'
-                  ? 'radial-gradient(circle, rgba(255,253,235,0.96) 0%, rgba(250,204,21,0.72) 48%, transparent 78%)'
-                  : 'radial-gradient(circle, rgba(255,248,235,0.88) 0%, rgba(248,113,113,0.52) 50%, transparent 78%)',
-              mixBlendMode: 'screen',
+                  ? 'radial-gradient(circle, rgba(255,253,235,0.82) 0%, rgba(250,204,21,0.48) 48%, transparent 78%)'
+                  : 'radial-gradient(circle, rgba(255,248,235,0.72) 0%, rgba(248,113,113,0.38) 50%, transparent 78%)',
             }}
           />
 
           {/* Primary Inner Shockwave Ring */}
           <span
             className={`anim-battle-impact-ring absolute rounded-full border-2 ${
-              hitKind === 'CRIT' ? 'w-12 h-12 border-[#FDE047] bg-[#F59E0B]/28' : 'w-9 h-9 border-[#FFFFFF]/90 bg-[#F87171]/20'
+              hitKind === 'CRIT' ? 'w-12 h-12 border-[#FCA5A5] bg-[#DC2626]/28' : 'w-9 h-9 border-[#FFFFFF]/90 bg-[#F87171]/20'
             }`}
           />
 
           {/* Secondary Dashed Quilt-Stitched Outer Ripple */}
           <span
             className={`anim-quilt-shockwave-outer absolute rounded-full border-2 border-dashed ${
-              hitKind === 'CRIT' ? 'w-14 h-14 border-[#FEF08A]/95' : 'w-11 h-11 border-[#FDBA74]/85'
+              hitKind === 'CRIT' ? 'w-14 h-14 border-[#FFE4E6]/90' : 'w-11 h-11 border-[#FDBA74]/85'
             }`}
           />
 
@@ -1628,7 +1652,6 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                 hitKind === 'CRIT'
                   ? 'linear-gradient(90deg, transparent 0%, #FDE047 22%, #FFFFFF 50%, #FDE047 78%, transparent 100%)'
                   : 'linear-gradient(90deg, transparent 0%, #FDBA74 22%, #FFFFFF 50%, #FDBA74 78%, transparent 100%)',
-              boxShadow: hitKind === 'CRIT' ? '0 0 12px rgba(254,240,138,0.95)' : '0 0 8px rgba(253,186,116,0.85)',
               ['--slash-angle' as string]: '-36deg',
             }}
           />
@@ -1639,7 +1662,6 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                 width: '68px',
                 height: '4.5px',
                 background: 'linear-gradient(90deg, transparent 0%, #FB7185 22%, #FFFBEB 50%, #FDE047 78%, transparent 100%)',
-                boxShadow: '0 0 12px rgba(251,113,133,0.9)',
                 animationDelay: '55ms',
                 ['--slash-angle' as string]: '36deg',
               }}
@@ -1672,7 +1694,6 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
               }`}
               style={{
                 backgroundColor: col,
-                boxShadow: `0 0 6px ${col}`,
                 animationDelay: `${qIdx * 18}ms`,
                 ['--shard-x' as string]: sx,
                 ['--shard-y' as string]: sy,
@@ -1737,11 +1758,11 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                 key={p.id}
                 className={`font-mono-num font-black whitespace-nowrap leading-none ${
                   isCritTone
-                    ? 'text-[13px] @2xl:text-[14px] anim-battle-crit-float px-1 py-[1px] rounded bg-[#3B0D09]/85 border border-[#FACC15]/75 shadow-[0_0_10px_rgba(250,204,21,0.7)]'
+                    ? 'text-[13px] @2xl:text-[14px] anim-battle-crit-float px-1 py-[1px] rounded bg-[#3B0D09]/88 border border-[#FCA5A5]/80'
                     : 'text-[11px] anim-battle-float'
                 }`}
                 style={{
-                  textShadow: '0 1px 2px #000, 0 0 6px rgba(0,0,0,0.95)',
+                  textShadow: '0 1px 2px #000',
                 }}
               >
                 {match ? (
@@ -1755,12 +1776,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                             : isCritTone
                             ? '#FDE047'
                             : '#BCEBFF',
-                        textShadow:
-                          p.tone === 'HEAL'
-                            ? '0 0 6px rgba(250,204,21,0.9), 0 1px 2px #000'
-                            : isCritTone
-                            ? '0 0 8px rgba(250,204,21,0.95), 0 1px 2px #000'
-                            : '0 0 6px rgba(56,189,248,0.95), 0 1px 2px #000',
+                        textShadow: '0 1px 2px #000',
                       }}
                     >
                       {isCritTone ? `치명! ${match[1].trim()}` : match[1].trim()}
@@ -3453,41 +3469,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
     color: string;
     isBig?: boolean;
   }) => {
-    if (endedRef.current) return;
-    const intensity = skillVfxIntensityRef.current;
-    if (intensity === 'LOW') return;
-    const isHealOrWood = opts.skillType === 'HEAL' || opts.skillType === 'SUPPORT' || opts.element === 'WOOD';
-    const isTempest = opts.element === 'WATER' || opts.element === 'METAL';
-    const texture = isHealOrWood
-      ? VFX_SKILL_JADE_BLOOM
-      : isTempest
-      ? VFX_SKILL_AZURE_TEMPEST
-      : VFX_SKILL_DRAGON_FLAME;
-
-    const id = `sb_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    if (skillBurstTimerRef.current !== null) cancelTrackedTimeout(skillBurstTimerRef.current);
-    setSkillBurstOverlay({
-      id,
-      texture,
-      color: opts.color,
-      size: opts.isBig || intensity === 'HIGH' ? 'LG' : 'MD',
-      spin: isTempest,
-    });
-    skillBurstTimerRef.current = scheduleTimeout(() => {
-      skillBurstTimerRef.current = null;
-      setSkillBurstOverlay((cur) => (cur?.id === id ? null : cur));
-    }, 620);
+    // Removed full-screen painted burst overlay for lag reduction
+    void opts;
   };
 
-  const triggerComboToast = (title: string, subtitle: string, color: string) => {
-    if (endedRef.current) return;
-    const id = `cmb_${Date.now()}`;
-    if (comboToastTimerRef.current !== null) cancelTrackedTimeout(comboToastTimerRef.current);
-    setComboToast({ id, title, subtitle, color });
-    comboToastTimerRef.current = scheduleTimeout(() => {
-      comboToastTimerRef.current = null;
-      setComboToast((cur) => (cur?.id === id ? null : cur));
-    }, 1480);
+  const triggerComboToast = (_title: string, _subtitle: string, _color: string) => {
+    // Removed floating combo toast to reduce re-render churn
   };
 
   const triggerTroopStrikeVfx = (
@@ -3530,37 +3517,20 @@ export const BattleView: React.FC<BattleViewProps> = ({
     return profile;
   };
 
-  const triggerImpactBanner = (title: string, subtitle: string, color: string) => {
-    const id = `banner_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    setImpactBanner({ id, title, subtitle, color });
-    scheduleTimeout(() => {
-      setImpactBanner((cur) => (cur?.id === id ? null : cur));
-    }, 1250);
+  const triggerImpactBanner = (_title: string, _subtitle: string, _color: string) => {
+    // Removed top tactic/skill popup banner per user request
   };
 
-  const triggerScreenFlash = (kind: ScreenFlashKind) => {
-    if (endedRef.current || skillVfxIntensityRef.current === 'LOW') return;
-    const id = `flash_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    setScreenFlash({ id, kind });
-    scheduleTimeout(() => {
-      setScreenFlash((cur) => (cur?.id === id ? null : cur));
-    }, 460);
+  const triggerScreenFlash = (_kind: ScreenFlashKind) => {
+    // Removed full-board inset vignette flash for lag reduction
   };
 
-  const triggerPhaseCurtain = (title: string, subtitle: string, accent: string) => {
-    const id = `curtain_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    setPhaseCurtain({ id, title, subtitle, accent });
-    scheduleTimeout(() => {
-      setPhaseCurtain((cur) => (cur?.id === id ? null : cur));
-    }, 1550);
+  const triggerPhaseCurtain = (_title: string, _subtitle: string, _accent: string) => {
+    // Removed center phase curtain overlay to keep battlefield unobstructed
   };
 
-  const triggerActiveActorRibbon = (unitName: string, team: 'ALLY' | 'ENEMY') => {
-    const id = `actor_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    setActiveActorRibbon({ id, text: `${unitName} 행동중`, team });
-    scheduleTimeout(() => {
-      setActiveActorRibbon((cur) => (cur?.id === id ? null : cur));
-    }, 1150);
+  const triggerActiveActorRibbon = (_unitName: string, _team: 'ALLY' | 'ENEMY') => {
+    // Removed floating actor ribbon to eliminate per-action state churn
   };
 
   const isDecisiveSkillCast = (
@@ -3580,9 +3550,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
   };
 
   const triggerSkillDialogueCutIn = (
-    caster: BattleUnit,
-    skillName: string,
-    opts?: {
+    _caster: BattleUnit,
+    _skillName: string,
+    _opts?: {
       skillId?: string;
       skillGradeLabel?: string;
       isAwakened?: boolean;
@@ -3592,73 +3562,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
       customQuote?: string;
     }
   ) => {
-    const id = `sdlg_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    const quote = getDecisiveSkillDialogue({
-      skillId: opts?.skillId,
-      skillName,
-      heroId: caster.heroId,
-      heroName: caster.name,
-      isEnemy: caster.team === 'ENEMY',
-      customQuote: opts?.customQuote,
-    });
-    const troopFamily = opts?.troopFamily ?? TROOP_CLASSES[caster.troopClass]?.family;
-    const skillElement = opts?.element ?? caster.element;
-    const layoutStyle: SkillCutInLayoutStyle = caster.team === 'ENEMY'
-      ? 'ENEMY'
-      : opts?.skillType === 'STRATAGEM' ||
-        opts?.skillType === 'HEAL' ||
-        opts?.skillType === 'SUPPORT' ||
-        troopFamily === 'STRATEGIST'
-      ? 'STRATAGEM'
-      : 'MARTIAL';
-    const shakeStyle: Exclude<BoardShakeKind, 'NONE'> =
-      opts?.isAwakened
-        ? 'ULTIMATE'
-        : caster.isBoss || skillElement === 'EARTH' || troopFamily === 'GUARDIAN'
-        ? 'QUAKE'
-        : layoutStyle === 'MARTIAL'
-        ? 'SLASH_JOLT'
-        : 'HEAVY';
-    const flashKind: ScreenFlashKind =
-      caster.team === 'ENEMY' ? 'ENEMY' : skillElement;
-    triggerBoardShake(shakeStyle);
-    triggerScreenFlash(flashKind);
-    const durationMs = battleSpeedRef.current >= 3 ? 720 : battleSpeedRef.current === 2 ? 1100 : 1550;
-    setFailedCutInSrc(null);
-    setSkillDialogueCutIn({
-      id,
-      heroName: caster.name,
-      heroTitle: caster.title ?? HERO_TEMPLATES[caster.heroId]?.title ?? ENEMY_TEMPLATES[caster.heroId]?.title,
-      portraitUrl: caster.portraitUrl,
-      element: skillElement,
-      team: caster.team,
-      skillName,
-      skillGradeLabel: opts?.skillGradeLabel,
-      isAwakened: opts?.isAwakened,
-      layoutStyle,
-      troopFamily,
-      quote,
-      durationMs,
-    });
-    scheduleTimeout(() => {
-      setSkillDialogueCutIn((cur) => (cur?.id === id ? null : cur));
-    }, durationMs);
+    // Removed full-screen dialogue cut-in overlay for lag reduction
   };
 
-  const triggerTroopBannerCutIn = (title: string, subtitle?: string) => {
-    const id = `tcut_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    setTroopBannerCutIn({ id, title, subtitle });
-    scheduleTimeout(() => {
-      setTroopBannerCutIn((cur) => (cur?.id === id ? null : cur));
-    }, 1250);
+  const triggerTroopBannerCutIn = (_title: string, _subtitle?: string) => {
+    // Removed skewed golden troop cut-in overlay per user request
   };
 
-  const triggerHorseChargeCutIn = (title = '분습') => {
-    const id = `hcut_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    setHorseChargeCutIn({ id, title });
-    scheduleTimeout(() => {
-      setHorseChargeCutIn((cur) => (cur?.id === id ? null : cur));
-    }, 1150);
+  const triggerHorseChargeCutIn = (_title = '분습') => {
+    // Removed horse charge cut-in overlay per user request
   };
 
   const triggerKillExplosion = (x: number, y: number, defeatedName: string, killerTeam: 'ALLY' | 'ENEMY', isBoss = false) => {
@@ -10081,7 +9993,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 onClick={() => openUnitInfoModal(unit.uid)}
                 title={`${unit.name} 상세정보`}
                 className={`battle-portrait-crisp shrink-0 ${
-                  isEnemyInspected ? 'border-[#E05A47]' : 'border-[#E5C168]'
+                  isEnemyInspected ? 'border-[#C94B38]' : 'border-[#5D4933]'
                 }`}
               />
               <div className="min-w-0 flex-1 space-y-1">
@@ -10094,7 +10006,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     type="button"
                     data-testid="unit-card-info-btn"
                     onClick={() => openUnitInfoModal(unit.uid)}
-                    className="px-2 py-1 rounded bg-[#3B2A1A] hover:bg-[#523A24] border border-[#C89F5D] text-[11px] font-bold text-[#FFE8B3] cursor-pointer whitespace-nowrap shrink-0"
+                    className="px-2 py-1 rounded bg-[#2B2219] hover:bg-[#3A2E22] border border-[#5D4933] text-[11px] font-bold text-[#EDE2CE] cursor-pointer whitespace-nowrap shrink-0"
                   >
                     상세정보
                   </button>
@@ -10190,70 +10102,109 @@ export const BattleView: React.FC<BattleViewProps> = ({
               </div>
             </div>
 
-            {/* 8 Live Combat Stats with Hero-Grade Quilt Patchwork +Δ Bonus Indicators */}
-            <div className="grid grid-cols-4 gap-1 font-mono-num text-[11px]">
-              <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
-                <div className="text-[10px] text-[#A89575]">병력</div>
-                <div className="font-bold text-[#FAF0DC]">
-                  {unit.hp}/{unit.stats.maxHp}
+            {/* 8 Live Combat Stats with Video-Style S/A/B/C/D Letter Grades + Quilt Patchwork +Δ Bonus */}
+            {(() => {
+              const gradeOf = (val: number, s: number, a: number, b: number, c: number) =>
+                val >= s
+                  ? { label: 'S', color: '#FDE047' }
+                  : val >= a
+                  ? { label: 'A', color: '#FB923C' }
+                  : val >= b
+                  ? { label: 'B', color: '#38BDF8' }
+                  : val >= c
+                  ? { label: 'C', color: '#4ADE80' }
+                  : { label: 'D', color: '#94A3B8' };
+              const atkG = gradeOf(unit.stats.atk, 140, 105, 78, 55);
+              const magG = gradeOf(unit.stats.mag, 140, 105, 78, 55);
+              const defG = gradeOf(unit.stats.def, 120, 88, 62, 42);
+              const spdG = gradeOf(unit.stats.spd, 110, 85, 65, 45);
+              const critVal = critProfile ? critProfile.critRate : unit.stats.critRate;
+              const critG = gradeOf(critVal, 30, 20, 12, 6);
+              const evdG = gradeOf(unit.stats.evadeRate, 26, 18, 12, 6);
+              return (
+                <div className="grid grid-cols-4 gap-1 font-mono-num text-[11px]">
+                  <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
+                    <div className="text-[10px] text-[#A89575]">병력</div>
+                    <div className="font-bold text-[#FAF0DC]">
+                      {unit.hp}/{unit.stats.maxHp}
+                    </div>
+                  </div>
+                  <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
+                    <div className="text-[10px] text-[#A89575]">기력</div>
+                    <div className="font-bold text-[#7CC3F7]">
+                      {unit.sp}/{unit.stats.maxSp}
+                    </div>
+                  </div>
+                  <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
+                    <div className="flex items-center justify-between text-[10px] text-[#A89575]">
+                      <span>공격</span>
+                      <span className="font-black" style={{ color: atkG.color }}>{atkG.label}</span>
+                    </div>
+                    <div className="font-bold text-[#FAF0DC] flex items-baseline gap-0.5">
+                      <span>{unit.stats.atk}</span>
+                      {gradeBonus.atkDelta > 0 && (
+                        <span className="text-[9px] text-[#6EE7B7]">+{gradeBonus.atkDelta}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
+                    <div className="flex items-center justify-between text-[10px] text-[#A89575]">
+                      <span>책략</span>
+                      <span className="font-black" style={{ color: magG.color }}>{magG.label}</span>
+                    </div>
+                    <div className="font-bold text-[#FAF0DC] flex items-baseline gap-0.5">
+                      <span>{unit.stats.mag}</span>
+                      {gradeBonus.magDelta > 0 && (
+                        <span className="text-[9px] text-[#6EE7B7]">+{gradeBonus.magDelta}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
+                    <div className="flex items-center justify-between text-[10px] text-[#A89575]">
+                      <span>방어</span>
+                      <span className="font-black" style={{ color: defG.color }}>{defG.label}</span>
+                    </div>
+                    <div className="font-bold text-[#FAF0DC] flex items-baseline gap-0.5">
+                      <span>{unit.stats.def}</span>
+                      {gradeBonus.defDelta > 0 && (
+                        <span className="text-[9px] text-[#6EE7B7]">+{gradeBonus.defDelta}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
+                    <div className="flex items-center justify-between text-[10px] text-[#A89575]">
+                      <span>속도</span>
+                      <span className="font-black" style={{ color: spdG.color }}>{spdG.label}</span>
+                    </div>
+                    <div className="font-bold text-[#FAF0DC]">{unit.stats.spd}</div>
+                  </div>
+                  <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
+                    <div className="flex items-center justify-between text-[10px] text-[#A89575]">
+                      <span>치명</span>
+                      <span className="font-black" style={{ color: critG.color }}>{critG.label}</span>
+                    </div>
+                    <div className="font-bold text-[#F5B041] flex items-baseline gap-0.5">
+                      <span>{critVal}%</span>
+                      {gradeBonus.critDelta > 0 && (
+                        <span className="text-[9px] text-[#FDE047]">+{gradeBonus.critDelta}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
+                    <div className="flex items-center justify-between text-[10px] text-[#A89575]">
+                      <span>회피</span>
+                      <span className="font-black" style={{ color: evdG.color }}>{evdG.label}</span>
+                    </div>
+                    <div className="font-bold text-[#6FE3A8] flex items-baseline gap-0.5">
+                      <span>{unit.stats.evadeRate}%</span>
+                      {gradeBonus.evadeDelta > 0 && (
+                        <span className="text-[9px] text-[#FDE047]">+{gradeBonus.evadeDelta}</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
-                <div className="text-[10px] text-[#A89575]">기력</div>
-                <div className="font-bold text-[#7CC3F7]">
-                  {unit.sp}/{unit.stats.maxSp}
-                </div>
-              </div>
-              <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
-                <div className="text-[10px] text-[#A89575]">공격</div>
-                <div className="font-bold text-[#FAF0DC] flex items-baseline gap-0.5">
-                  <span>{unit.stats.atk}</span>
-                  {gradeBonus.atkDelta > 0 && (
-                    <span className="text-[9px] text-[#6EE7B7]">+{gradeBonus.atkDelta}</span>
-                  )}
-                </div>
-              </div>
-              <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
-                <div className="text-[10px] text-[#A89575]">책략</div>
-                <div className="font-bold text-[#FAF0DC] flex items-baseline gap-0.5">
-                  <span>{unit.stats.mag}</span>
-                  {gradeBonus.magDelta > 0 && (
-                    <span className="text-[9px] text-[#6EE7B7]">+{gradeBonus.magDelta}</span>
-                  )}
-                </div>
-              </div>
-              <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
-                <div className="text-[10px] text-[#A89575]">방어</div>
-                <div className="font-bold text-[#FAF0DC] flex items-baseline gap-0.5">
-                  <span>{unit.stats.def}</span>
-                  {gradeBonus.defDelta > 0 && (
-                    <span className="text-[9px] text-[#6EE7B7]">+{gradeBonus.defDelta}</span>
-                  )}
-                </div>
-              </div>
-              <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
-                <div className="text-[10px] text-[#A89575]">속도</div>
-                <div className="font-bold text-[#FAF0DC]">{unit.stats.spd}</div>
-              </div>
-              <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
-                <div className="text-[10px] text-[#A89575]">치명</div>
-                <div className="font-bold text-[#F5B041] flex items-baseline gap-0.5">
-                  <span>{critProfile ? `${critProfile.critRate}%` : `${unit.stats.critRate}%`}</span>
-                  {gradeBonus.critDelta > 0 && (
-                    <span className="text-[9px] text-[#FDE047]">+{gradeBonus.critDelta}</span>
-                  )}
-                </div>
-              </div>
-              <div className="rounded bg-[#120D09]/90 border border-[#3E2E1D] px-1.5 py-0.5">
-                <div className="text-[10px] text-[#A89575]">회피</div>
-                <div className="font-bold text-[#6FE3A8] flex items-baseline gap-0.5">
-                  <span>{unit.stats.evadeRate}%</span>
-                  {gradeBonus.evadeDelta > 0 && (
-                    <span className="text-[9px] text-[#FDE047]">+{gradeBonus.evadeDelta}</span>
-                  )}
-                </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {/* Active Statuses */}
             {unit.statuses.length > 0 && (
@@ -10524,39 +10475,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  const preferred =
-                    selectedUnit && selectedUnit.team === 'ALLY' && selectedUnit.hp > 0
-                      ? selectedUnit
-                      : units.find((u) => u.team === 'ALLY' && u.hp > 0) ??
-                        units.find((u) => u.hp > 0);
-                  if (!preferred) return;
-                  if (azureDragonTestUid === preferred.uid) {
-                    setAzureDragonTestUid(null);
-                    addLog(`[신수 청룡 테스트] ${preferred.name} 원형 복귀`, 'INFO');
-                  } else {
-                    setAzureDragonTestUid(preferred.uid);
-                    triggerCellVfx(preferred.x, preferred.y, 'SHOCKWAVE', '#2DD4BF');
-                    triggerCellVfx(preferred.x, preferred.y, 'WATER', '#5EEAD4');
-                    addLog(`[신수 청룡 테스트] ${preferred.name} 위치에 신수 청룡 강림!`, 'HEAL');
-                  }
-                }}
-                data-testid="toggle-azure-dragon-test"
-                title="선택한 아군(없으면 선봉 아군)을 신수 청룡으로 전환해 전장에서 미리 확인합니다"
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded font-semibold border cursor-pointer whitespace-nowrap shrink-0 ${
-                  azureDragonTestUid
-                    ? 'bg-[#0D4A4F] border-[#5EEAD4] text-[#CCFBF1]'
-                    : 'bg-[#20252E] border-transparent text-[#7DD3FC] hover:bg-[#233240]'
-                }`}
-              >
-                <Sparkles className="w-3 h-3" />
-                {azureDragonTestUid ? '청룡 해제' : '청룡 테스트'}
-              </button>
-
-              <button
-                type="button"
                 data-testid="battle-toggle-vfx-intensity"
                 onClick={() => {
                   const next: SkillVfxIntensity =
@@ -10596,7 +10514,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
                 } rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
                   auraEnabled
-                    ? 'bg-[#3A2B12] border-[#FACC15] text-[#FEF08A]'
+                    ? 'bg-[#2C241B] border-[#7C6A52] text-[#F5EFE2]'
                     : 'bg-[#20252E] border-transparent text-[#9CA3AF]'
                 }`}
               >
@@ -10671,7 +10589,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
                 } rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
                   showMobileTacticalDrawer
-                    ? 'bg-[#362916] border border-[#D4A853] text-[#FFE8B3]'
+                    ? 'bg-[#2C241B] border border-[#7C6A52] text-[#F5EFE2]'
                     : 'bg-[#20252E] text-[#E6D6B8]'
                 }`}
               >
@@ -10770,9 +10688,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           {/* Conditional Skill/Tactic Aiming Banner or Battle Cry */}
           {(actionMode.kind === 'SKILL' || actionMode.kind === 'COMMANDER_TACTIC') ? (
-            <div className="min-w-0 flex items-center justify-between gap-1.5 rounded-md bg-[#231911]/95 border border-[#D4A853] px-2.5 py-1 shadow">
+            <div className="min-w-0 flex items-center justify-between gap-1.5 rounded-md bg-[#231911]/95 border border-[#6E5D48] px-2.5 py-1 shadow">
               <div className="flex items-center gap-1.5 min-w-0">
-                <Sparkles className="w-3.5 h-3.5 text-[#F5B041] shrink-0" />
+                <Sparkles className="w-3.5 h-3.5 text-[#E6D5B8] shrink-0" />
                 <span className="text-[11px] font-bold text-[#F5E6C8] truncate">
                   {actionMode.kind === 'COMMANDER_TACTIC'
                     ? COMMANDER_TACTICS.find((t) => t.id === actionMode.tacticId)?.name ?? '군주 책략'
@@ -10785,111 +10703,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   setActionMode({ kind: 'MOVE_OR_ATTACK' });
                   setShowRingSkills(false);
                 }}
-                className="px-2 py-0.5 rounded bg-[#9E2B22] hover:bg-[#B8352B] border border-[#E7C673] text-[10.5px] font-bold text-[#FFF4D6] cursor-pointer whitespace-nowrap shrink-0"
+                className="px-2 py-0.5 rounded bg-[#9E2B22] hover:bg-[#B8352B] border border-[#FCA5A5]/70 text-[10.5px] font-bold text-[#FFF4F4] cursor-pointer whitespace-nowrap shrink-0"
               >
                 조준 취소
               </button>
             </div>
           ) : battleCry ? (
-            <div className="min-w-0 px-2.5 py-0.5 rounded-md bg-[#221D15]/95 border border-[#D4A853] text-[10.5px] font-bold text-[#F5E6C8] truncate shadow">
+            <div className="min-w-0 px-2.5 py-0.5 rounded-md bg-[#221D15]/95 border border-[#5D4933] text-[10.5px] font-bold text-[#F5E6C8] truncate shadow">
               {battleCry}
             </div>
-          ) : !compactLandscape ? (() => {
-            const {
-              allyTroops,
-              enemyTroops,
-              aliveAlliesCount,
-              aliveEnemiesCount,
-              allySharePct,
-              verdict,
-              lowHpAlliesCount,
-              enemyBossPresent,
-              liveGrade,
-            } = warStrengthSummary;
-            return (
-              <div
-                data-testid="battle-war-strength-bar"
-                className="min-w-0 flex flex-col gap-0.5 px-2 py-1 rounded-md border border-[#8D6B42]/90 bg-[#231811]/95 text-[10.5px] text-[#E6D5B8]"
-              >
-                {/* Classic Two-Faction Bronze War Ledger (matches reference videos) */}
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
-                    <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                      <span className="px-2 py-[1px] rounded-[2px] bg-[#7F1D1D] border border-[#DC2626]/70 text-[10px] font-black text-[#FFF7ED]">
-                        아군
-                      </span>
-                      <span className="text-[#D4B895]">총병력</span>
-                      <strong className="font-mono-num text-[#FFF7ED]">{allyTroops.toLocaleString()}</strong>
-                      <span className="text-[#D4B895]">부대</span>
-                      <strong className="font-mono-num text-[#86EFAC]">{aliveAlliesCount}</strong>
-                    </div>
-                    <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                      <span className="px-2 py-[1px] rounded-[2px] bg-[#1E3A5F] border border-[#3B82F6]/65 text-[10px] font-black text-[#EFF6FF]">
-                        적군
-                      </span>
-                      <span className="text-[#D4B895]">총병력</span>
-                      <strong className="font-mono-num text-[#FFF7ED]">{enemyTroops.toLocaleString()}</strong>
-                      <span className="text-[#D4B895]">부대</span>
-                      <strong className="font-mono-num text-[#FFA598]">{aliveEnemiesCount}</strong>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0 text-[10px]">
-                    <span
-                      className="px-1.5 py-[1px] rounded-sm font-black border whitespace-nowrap"
-                      style={{
-                        color: verdict.color,
-                        borderColor: `${verdict.color}77`,
-                        backgroundColor: 'rgba(12, 10, 8, 0.85)',
-                      }}
-                    >
-                      전세 {verdict.label}
-                    </span>
-                    <span className="font-bold text-[#F5D689] whitespace-nowrap">
-                      {WEATHER_INFO[currentWeather]?.name ?? '맑음'}
-                    </span>
-                    <span
-                      className="font-mono-num font-black whitespace-nowrap"
-                      style={{ color: liveGrade.accentColor }}
-                      title={`생존율 ${liveGrade.survivalRatePct}% · ${liveGrade.turnEfficiencyLabel}`}
-                    >
-                      예상 {liveGrade.grade}
-                    </span>
-                    {campaignMods.isModified && (
-                      <span
-                        className="hidden @md:inline font-mono-num whitespace-nowrap text-[#E5B85C]"
-                        title={campaignMods.mutators.map((m) => m.name).join(', ') || campaignMods.difficulty.description}
-                      >
-                        · {formatCampaignModifierBadge(campaignMods)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Slim Tug-of-War Gauge + Contextual Tip */}
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="relative w-32 sm:w-44 h-1.5 rounded-full bg-[#1C120E] border border-[#6E5132] overflow-hidden shrink-0">
-                    <div
-                      className="absolute inset-y-0 left-0 w-full origin-left bg-[#B91C1C]"
-                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, allySharePct / 100))})` }}
-                    />
-                    <div
-                      className="absolute inset-y-0 right-0 w-full origin-right bg-[#1D4E89]"
-                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, (100 - allySharePct) / 100))})` }}
-                    />
-                  </div>
-                  <span className="truncate flex-1 min-w-0 text-[9.5px] text-[#CFC0A6]">
-                    {getContextBattleTip({
-                      turn,
-                      lowHpAlliesCount,
-                      enemyBossPresent,
-                      weatherLabel: WEATHER_INFO[currentWeather]?.name,
-                      autoBattle: continuousAuto,
-                    })}
-                  </span>
-                </div>
-              </div>
-            );
-          })() : null}
+          ) : null}
 
           {/* Boss Pattern Telegraph Warning Strip (Counterplay visibility) */}
           {phase === 'ALLY' && bossTelegraphs.length > 0 && !endedRef.current && (
@@ -11038,7 +10861,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 suppressCellClickRef.current = false;
               }
             }}
-            className="relative flex-1 min-w-0 min-h-0 overflow-hidden touch-none select-none rounded-xl border-2 border-[#8D6B42] border-b-[5px] border-b-[#3C2B18] bg-[#110D08]/72 shadow-[inset_0_2px_18px_rgba(0,0,0,0.78),0_16px_38px_rgba(0,0,0,0.72)]"
+            className="relative flex-1 min-w-0 min-h-0 overflow-hidden touch-none select-none rounded-lg border border-[#3E3226] bg-[#110D08]/72 shadow-[inset_0_2px_18px_rgba(0,0,0,0.78),0_12px_28px_rgba(0,0,0,0.68)]"
           >
             {/* Board wrapper (screen shake disabled for zero-jitter, lag-free rendering) */}
             <div className="w-full h-full">
@@ -11179,6 +11002,30 @@ export const BattleView: React.FC<BattleViewProps> = ({
               const unitIsTurtle = unit && unitIsNaval ? isTurtleShipUnit(unit) : false;
               const unitChevron = unit ? resolveUnitTacticalChevron(unit, isSelected, isAttackable) : 'NONE';
               const unitVortex = unit ? shouldShowVortexRing(unit, terrain) : false;
+              let attackPreviewDmg: number | undefined;
+              let attackIsRanged: boolean | undefined;
+              if (phase === 'ALLY' && !autoRunning && isAttackable && selectedUnit && unit) {
+                const distToTarget = manhattanDist(selectedUnit.x, selectedUnit.y, x, y);
+                const selFam = TROOP_CLASSES[selectedUnit.troopClass].family;
+                attackIsRanged = distToTarget > 1 || selFam === 'ARCHER' || selFam === 'STRATEGIST';
+                const attForm: FormationId = selectedUnit.formationId ?? formationId;
+                const est = previewAttackDamage({
+                  attacker: selectedUnit,
+                  defender: unit,
+                  allUnits: units,
+                  bonds,
+                  weather: currentWeather,
+                  targetTerrain: terrain,
+                  attackerTerrain: tiles[selectedUnit.y]?.[selectedUnit.x] ?? 'PLAIN',
+                  formationId: attForm,
+                  attackerFormationId: attForm,
+                  defenderFormationId: enemyFormationId,
+                  formationLevel: getDocLv(attForm),
+                  formationLevels,
+                  formationGrades,
+                });
+                attackPreviewDmg = Math.max(1, Math.round(est.estimatedDamage));
+              }
 
               return (
                 <BattleGridCell
@@ -11218,7 +11065,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   forcedLandscape={forcedLandscape}
                   isDenseBoard={isDenseBoard}
                   isVeryDenseBoard={isVeryDenseBoard}
-                  isAzureDragonTest={Boolean(unit && azureDragonTestUid && unit.uid === azureDragonTestUid)}
+                  isAzureDragonTest={false}
                   auraDef={unitAura}
                   showAuraInViewport={unitAuraVisible}
                   isNaval={unitIsNaval}
@@ -11228,6 +11075,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   factionTheme={unitFactionTheme}
                   chevronTone={unitChevron}
                   showVortex={unitVortex}
+                  attackPreviewDmg={attackPreviewDmg}
+                  attackIsRanged={attackIsRanged}
                   onCellClick={stableCellClick}
                   onCellHover={stableCellHover}
                   onCellLeave={stableCellLeave}
@@ -11244,8 +11093,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[2px] z-[12] opacity-35"
             style={{
-              background: 'linear-gradient(180deg, transparent 0%, rgba(212,168,83,0.7) 25%, rgba(212,168,83,0.9) 50%, rgba(212,168,83,0.7) 75%, transparent 100%)',
-
+              background: 'linear-gradient(180deg, transparent 0%, rgba(255,255,255,0.28) 25%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0.28) 75%, transparent 100%)',
             }}
           />
 
@@ -11266,9 +11114,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   compact ? 'w-[138px] h-[138px]' : 'w-[166px] h-[166px] @2xl:w-[180px] @2xl:h-[180px]'
                 }`}
               >
-                {/* Carved Brass Astrolabe Double-Ring Radial Command Aura */}
-                <div className="absolute inset-2 @2xl:inset-2.5 rounded-full border-2 border-[#E5C168]/80 shadow-[0_0_28px_rgba(229,193,104,0.38),inset_0_0_22px_rgba(100,210,200,0.22)] bg-[radial-gradient(circle,rgba(14,19,24,0.12)_0%,rgba(14,19,24,0.42)_100%)] pointer-events-none" />
-                <div className="absolute inset-4 @2xl:inset-5 rounded-full border border-dashed border-[#64D2C8]/65 pointer-events-none" />
+                {/* Subtle Slate Tactical Double-Ring Radial Command Aura (no gold ring) */}
+                <div className="absolute inset-2 @2xl:inset-2.5 rounded-full border border-white/55 shadow-[0_0_20px_rgba(0,0,0,0.45),inset_0_0_18px_rgba(100,210,200,0.18)] bg-[radial-gradient(circle,rgba(14,19,24,0.12)_0%,rgba(14,19,24,0.42)_100%)] pointer-events-none" />
+                <div className="absolute inset-4 @2xl:inset-5 rounded-full border border-dashed border-[#64D2C8]/55 pointer-events-none" />
 
                 {ringUnit.team === 'ALLY' ? (() => {
                   const ringIncap = ringUnit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION');
@@ -11285,9 +11133,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         }}
                         className={`pointer-events-auto absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 ${
                           compact ? 'w-11 h-11' : 'w-12 h-12'
-                        } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
+                        } rounded-full bg-[#1C222B]/94 border border-[#5EEAD4]/80 flex flex-col items-center justify-center text-[#F1F5F9] hover:scale-105 transition-transform cursor-pointer`}
                       >
-                        <Swords className={`${compact ? 'w-3.5 h-3.5' : 'w-3.5 h-3.5'} text-[#F5B041]`} />
+                        <Swords className={`${compact ? 'w-3.5 h-3.5' : 'w-3.5 h-3.5'} text-[#5EEAD4]`} />
                         <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>
                           {cantoUnitUid === ringUnit.uid ? '재이동' : '일반'}
                         </span>
@@ -11304,13 +11152,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         }}
                         className={`pointer-events-auto absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 ${
                           compact ? 'w-11 h-11' : 'w-12 h-12'
-                        } rounded-full bg-gradient-to-b border-2 shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center hover:scale-105 transition-transform cursor-pointer ${
+                        } rounded-full border flex flex-col items-center justify-center hover:scale-105 transition-transform cursor-pointer ${
                           showRingSkills
-                            ? 'from-[#A55A18] to-[#5E2E0A] border-[#FFF1B8] text-[#FFF8E1]'
-                            : 'from-[#6B2318] to-[#3B110B] border-[#E7C673] text-[#FFF3D1]'
+                            ? 'bg-[#3B1815]/96 border-[#FCA5A5] text-[#FFE4E6]'
+                            : 'bg-[#1C222B]/94 border-[#94A3B8]/80 text-[#F1F5F9]'
                         }`}
                       >
-                        <Star className="w-3.5 h-3.5 text-[#F5B041] fill-[#F5B041]" />
+                        <Star className="w-3.5 h-3.5 text-[#7DD3FC] fill-[#7DD3FC]" />
                         <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>스킬</span>
                       </button>
                     )}
@@ -11326,7 +11174,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         }}
                         className={`pointer-events-auto absolute bottom-0 ${
                           compact ? 'left-2 w-11 h-11' : 'left-3 w-12 h-12'
-                        } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.55)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
+                        } rounded-full bg-[#1C222B]/94 border border-[#93C5FD]/80 flex flex-col items-center justify-center text-[#F1F5F9] hover:scale-105 transition-transform cursor-pointer`}
                       >
                         <Shield className="w-3.5 h-3.5 text-[#93C5FD]" />
                         <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>방어</span>
@@ -11351,9 +11199,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           }}
                           className={`pointer-events-auto absolute top-0 ${
                             compact ? 'right-1 w-11 h-11' : 'right-2 w-12 h-12'
-                          } rounded-full bg-gradient-to-b from-[#9A3A15] to-[#521C07] border-2 border-[#F5B041] shadow-[0_0_14px_rgba(245,176,65,0.75)] flex flex-col items-center justify-center text-[#FFF6DC] hover:scale-105 transition-transform cursor-pointer`}
+                          } rounded-full bg-[#4E1B16]/96 border border-[#FCA5A5] flex flex-col items-center justify-center text-[#FFE4E6] hover:scale-105 transition-transform cursor-pointer`}
                         >
-                          <Swords className="w-3.5 h-3.5 text-[#FDE047]" />
+                          <Swords className="w-3.5 h-3.5 text-[#FCA5A5]" />
                           <span className={`${compact ? 'text-[9.5px]' : 'text-[10.5px]'} font-black leading-tight mt-0.5`}>일기토</span>
                         </button>
                       );
@@ -11390,9 +11238,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       }}
                       className={`pointer-events-auto absolute right-0 top-1/2 translate-x-1 -translate-y-1/2 ${
                         compact ? 'w-11 h-11' : 'w-12 h-12'
-                      } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
+                      } rounded-full bg-[#1C222B]/94 border border-[#94A3B8]/80 flex flex-col items-center justify-center text-[#F1F5F9] hover:scale-105 transition-transform cursor-pointer`}
                     >
-                      <Info className="w-3.5 h-3.5 text-[#F5E6C8]" />
+                      <Info className="w-3.5 h-3.5 text-[#CBD5E1]" />
                       <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>정보</span>
                     </button>
                   </>
@@ -11421,9 +11269,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           }}
                           className={`pointer-events-auto absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 ${
                             compact ? 'w-11 h-11' : 'w-12 h-12'
-                          } rounded-full bg-gradient-to-b from-[#9E2B22] to-[#5E140E] border-2 border-[#FFE08A] shadow-[0_0_14px_rgba(245,176,65,0.7)] flex flex-col items-center justify-center text-[#FFF4DC] hover:scale-105 transition-transform cursor-pointer`}
+                          } rounded-full bg-[#7F1D1D]/96 border border-[#FCA5A5] flex flex-col items-center justify-center text-[#FFE4E6] hover:scale-105 transition-transform cursor-pointer`}
                         >
-                          <Swords className="w-3.5 h-3.5 text-[#FDE047]" />
+                          <Swords className="w-3.5 h-3.5 text-[#FCA5A5]" />
                           <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-black leading-tight mt-0.5`}>공격</span>
                         </button>
                       )}
@@ -11434,9 +11282,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         }}
                         className={`pointer-events-auto absolute right-0 top-1/2 translate-x-1 -translate-y-1/2 ${
                           compact ? 'w-11 h-11' : 'w-12 h-12'
-                        } rounded-full bg-gradient-to-b from-[#6B2318] to-[#3B110B] border-2 border-[#E7C673] shadow-[0_0_12px_rgba(231,198,115,0.6)] flex flex-col items-center justify-center text-[#FFF3D1] hover:scale-105 transition-transform cursor-pointer`}
+                        } rounded-full bg-[#1C222B]/94 border border-[#94A3B8]/80 flex flex-col items-center justify-center text-[#F1F5F9] hover:scale-105 transition-transform cursor-pointer`}
                       >
-                        <Info className="w-3.5 h-3.5 text-[#F5E6C8]" />
+                        <Info className="w-3.5 h-3.5 text-[#CBD5E1]" />
                         <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>정보</span>
                       </button>
                       <button
@@ -11464,7 +11312,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     onClick={(e) => e.stopPropagation()}
                     className={`pointer-events-auto absolute z-50 ${
                       compact ? 'w-[180px] p-2' : 'w-[210px] p-2.5'
-                    } rounded-xl bg-[#1E1610]/96 border-2 border-[#D4A853] shadow-2xl space-y-1.5 top-[104%] left-1/2 -translate-x-1/2 @md:top-1/2 @md:-translate-y-1/2 @md:translate-x-0 ${
+                    } rounded-xl bg-[#1E1610]/96 border border-[#5D4933] shadow-2xl space-y-1.5 top-[104%] left-1/2 -translate-x-1/2 @md:top-1/2 @md:-translate-y-1/2 @md:translate-x-0 ${
                       ringPos.openLeft ? '@md:left-auto @md:right-[104%]' : '@md:left-[104%]'
                     }`}
                   >
@@ -11541,7 +11389,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         setShowRingSkills(false);
                         setActionMode({ kind: 'MOVE_OR_ATTACK' });
                       }}
-                      className="w-full py-1 rounded-md bg-[#7D221B] hover:bg-[#9C2B22] border border-[#E7C673] text-[11px] font-bold text-[#FFF3D1] cursor-pointer"
+                      className="w-full py-1 rounded-md bg-[#7D221B] hover:bg-[#9C2B22] border border-[#FCA5A5]/70 text-[11px] font-bold text-[#FFF4F4] cursor-pointer"
                     >
                       스킬 종료
                     </button>
@@ -11553,127 +11401,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
             </div>
 
-          {/* Video-Accurate Crimson Ink-Brush Action Announcement Ribbon */}
-          {(() => {
-            const latestBannerText =
-              phase === 'ENEMY'
-                ? '적군 부대가 진격하고 있습니다...'
-                : autoRunning
-                ? '자동 전투가 진행 중입니다.'
-                : battleLogs.length > 0 && battleLogs[0].turn === turn
-                ? battleLogs[0].text.replace(/^\[[^\]]+\]\s*/, '').slice(0, 44)
-                : '주군, 부대에 명령을 내려주십시오.';
-            return (
-              <div
-                aria-live="polite"
-                className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-[29] max-w-[66%] px-5 py-1 text-center"
-                style={{
-                  background: 'linear-gradient(90deg, transparent 0%, rgba(112, 22, 18, 0.90) 14%, rgba(124, 24, 18, 0.93) 50%, rgba(112, 22, 18, 0.90) 86%, transparent 100%)',
-                }}
-              >
-                <span
-                  className="block truncate text-[11.5px] sm:text-[13px] font-black tracking-wide text-[#FFF7ED]"
-                  style={{ textShadow: '0 1px 2px rgba(0,0,0,0.9)' }}
-                >
-                  {latestBannerText}
-                </span>
-              </div>
-            );
-          })()}
-
-          {/* Bottom-Left Ready Allied Portrait Quick-Select Strip (matches reference video) */}
-          {!compact && (
-            <div className="pointer-events-auto absolute bottom-8 left-2 z-[31] flex items-end gap-1.5">
-              {units
-                .filter((u) => u.team === 'ALLY' && u.hp > 0)
-                .slice(0, 5)
-                .map((u) => {
-                  const isActive = u.uid === selectedUid;
-                  const hpPct = Math.max(0, Math.min(100, Math.round((u.hp / Math.max(1, u.stats.maxHp)) * 100)));
-                  return (
-                    <button
-                      key={u.uid}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedUid(u.uid);
-                        setRingUnitUid(u.uid);
-                        handleMinimapJump((u.x + 0.5) / Math.max(1, cols), (u.y + 0.5) / Math.max(1, rows));
-                      }}
-                      title={`${u.name} (${u.hp}/${u.stats.maxHp})`}
-                      className={`group flex flex-col items-center cursor-pointer transition-transform ${
-                        isActive ? 'scale-[1.06]' : 'hover:scale-[1.04]'
-                      }`}
-                    >
-                      <span
-                        className={`relative block w-10 h-10 rounded-full overflow-hidden border-2 bg-[#1A1410] ${
-                          isActive
-                            ? 'border-[#FDE047]'
-                            : u.hasActed
-                            ? 'border-[#6B7280] opacity-75'
-                            : 'border-[#D4A853]'
-                        }`}
-                      >
-                        {u.portraitUrl ? (
-                          <img
-                            src={resolveOptimizedAssetUrl(u.portraitUrl)}
-                            alt={u.name}
-                            loading="lazy"
-                            decoding="async"
-                            className="w-full h-full object-cover object-[50%_18%]"
-                            draggable={false}
-                          />
-                        ) : (
-                          <span className="w-full h-full flex items-center justify-center text-[11px] font-bold text-[#FDE68A]">
-                            {u.name.slice(0, 1)}
-                          </span>
-                        )}
-                      </span>
-                      <span
-                        className="mt-[1px] px-1 rounded-[2px] bg-[#140E0A]/90 font-mono-num text-[8.5px] font-bold leading-[1.15] text-[#FDE68A]"
-                      >
-                        {hpPct}%
-                      </span>
-                    </button>
-                  );
-                })}
-            </div>
-          )}
-
-          {/* Screenshot 6: Top-Right Status Strip (종합순위 / 경과턴 / 부대격파 / 오라·일기토) */}
-          {(() => {
-            const allyUnits = units.filter((u) => u.team === 'ALLY');
-            const aliveAllies = allyUnits.filter((u) => u.hp > 0);
-            const enemyUnits = units.filter((u) => u.team === 'ENEMY');
-            const defeatedEnemies = enemyUnits.filter((u) => u.hp <= 0).length;
-            const liveGrade = evaluateBattlePerformance({
-              victory: aliveAllies.length > 0,
-              turns: turn,
-              alliesAlive: aliveAllies.length,
-              alliesTotal: Math.max(1, allyUnits.length),
-            });
-            const duelAvail = Boolean(
-              selectedUnit &&
-                selectedUnit.team === 'ALLY' &&
-                canTriggerHeroDuel(selectedUnit, enemyUnits, duelUsedThisBattle).length > 0
-            );
-            return (
-              <div className="pointer-events-none absolute top-2 right-2 z-[31] hidden sm:block">
-                <BattleTopRightStatusStrip
-                  gradeLabel={liveGrade.grade}
-                  gradeColor={liveGrade.accentColor}
-                  turn={turn}
-                  defeatedEnemies={defeatedEnemies}
-                  totalEnemies={enemyUnits.length}
-                  duelAvailable={duelAvail}
-                  auraCount={totalAuraUnits}
-                  auraEnabled={auraEnabled}
-                  featuredUnit={selectedUnit ?? aliveAllies[0]}
-                  onOpenAuraModal={() => setShowAuraLegendModal(true)}
-                />
-              </div>
-            );
-          })()}
+          {/* Center announcement ribbon, bottom-left portrait strip, and top-right status strip removed per user request */}
 
           {/* Screenshot 6: Floating Collapsible Left Unit Drawer */}
           <div className="pointer-events-none absolute top-2 left-2 z-[31]">
@@ -11709,127 +11437,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
           )}
 
-          {/* Screenshot 6: Edge-to-Edge Thin Bottom Terrain / Coordinate / Aura Status Bar */}
-          {(() => {
-            const activeCoord =
-              hoveredCell ?? (selectedUnit ? { x: selectedUnit.x, y: selectedUnit.y } : null);
-            const activeTerrain =
-              activeCoord && tiles[activeCoord.y]?.[activeCoord.x]
-                ? tiles[activeCoord.y][activeCoord.x]
-                : null;
-            const activeTileKey = activeCoord ? `${activeCoord.x},${activeCoord.y}` : '';
-            const activeTileUnit = activeTileKey ? aliveUnitByCoord.get(activeTileKey) : undefined;
-            return (
-              <div className="pointer-events-none absolute bottom-0 inset-x-0 z-[30]">
-                <BattleBottomTerrainBar
-                  coord={activeCoord}
-                  terrain={activeTerrain}
-                  terrainName={activeTerrain ? TERRAIN_INFO[activeTerrain].name : '평지'}
-                  fireTurnsLeft={activeTerrain === 'SCORCHED' ? fireTileTimers[activeTileKey] : undefined}
-                  unit={activeTileUnit ?? selectedUnit ?? undefined}
-                  auraEnabled={auraEnabled}
-                  minimapVisible={minimapVisible}
-                  onToggleMinimap={toggleMinimapVisible}
-                />
-              </div>
-            );
-          })()}
+          {/* Bottom-center terrain pill removed per user request */}
 
-          {/* 2026 PAINTED SKILL CENTER-STAGE BURST OVERLAY */}
-          {skillBurstOverlay && (
-            <div
-              key={skillBurstOverlay.id}
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-1/2 z-[28] opacity-90 anim-battle-skill-center-blast"
-              style={{
-                width: skillBurstOverlay.size === 'LG' ? 'min(480px, 78%)' : 'min(320px, 58%)',
-                aspectRatio: '1 / 1',
-              }}
-            >
-              <SmartImg
-                src={skillBurstOverlay.texture}
-                alt=""
-                loading="eager"
-                decoding="async"
-                className={`w-full h-full object-contain pointer-events-none select-none ${
-                  skillBurstOverlay.spin ? 'anim-vfx-tempest-spin' : ''
-                }`}
-              />
-            </div>
-          )}
-
-          {/* KINETIC RADIAL SPEEDLINES BURST */}
-          {speedlineBurst && (
-            <div
-              key={speedlineBurst.id}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-[27] rounded-lg anim-battle-speedlines-radial"
-              style={{
-                background: `repeating-conic-gradient(from 0deg at 50% 50%, transparent 0deg 6deg, ${speedlineBurst.color}2e 6deg 8.5deg, transparent 8.5deg 15deg)`,
-                maskImage: 'radial-gradient(circle at 50% 50%, transparent 36%, black 88%)',
-              }}
-            />
-          )}
-
-          {/* PEAK WHITE/ELEMENTAL IMPACT FLASH (HIT-STOP JUICE) */}
-          {hitWhiteFlash && (
-            <div
-              key={hitWhiteFlash.id}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-[29] rounded-lg anim-battle-impact-flash-white"
-              style={{
-                background: `radial-gradient(circle at 50% 50%, ${hitWhiteFlash.tint}99 0%, ${hitWhiteFlash.tint}33 55%, transparent 100%)`,
-                mixBlendMode: 'screen',
-              }}
-            />
-          )}
-
-          {/* MULTI-HIT / KILL COMBO TOAST */}
-          {comboToast && (
-            <div
-              key={comboToast.id}
-              className="pointer-events-none absolute top-14 right-3 z-[38] anim-battle-combo-badge-pop"
-            >
-              <div
-                className="px-3.5 py-1.5 rounded-lg bg-[#140E0A]/92 border-2 text-right shadow-2xl"
-                style={{
-                  borderColor: comboToast.color,
-                  boxShadow: `0 0 18px ${comboToast.color}66`,
-                }}
-              >
-                <div className="font-display text-sm @xl:text-base font-black tracking-wide" style={{ color: comboToast.color }}>
-                  {comboToast.title}
-                </div>
-                <div className="text-[10px] font-bold text-[#F5ECD9]">{comboToast.subtitle}</div>
-              </div>
-            </div>
-          )}
-
-          {/* SCREEN-EDGE COMBAT IMPACT VIGNETTE FLASH */}
-          {screenFlash && (
-            <div
-              key={screenFlash.id}
-              className="pointer-events-none absolute inset-0 z-[25] rounded-lg anim-battle-vignette"
-              style={{
-                boxShadow:
-                  screenFlash.kind === 'KILL' || screenFlash.kind === 'ENEMY'
-                    ? 'inset 0 0 54px rgba(224, 58, 58, 0.78)'
-                    : screenFlash.kind === 'ULT'
-                    ? 'inset 0 0 64px rgba(245, 176, 65, 0.85), inset 0 0 18px rgba(56, 189, 248, 0.45)'
-                    : screenFlash.kind === 'FIRE'
-                    ? 'inset 0 0 56px rgba(249, 115, 22, 0.76)'
-                    : screenFlash.kind === 'WATER'
-                    ? 'inset 0 0 56px rgba(56, 189, 248, 0.72)'
-                    : screenFlash.kind === 'WOOD'
-                    ? 'inset 0 0 54px rgba(76, 169, 126, 0.72)'
-                    : screenFlash.kind === 'METAL'
-                    ? 'inset 0 0 56px rgba(250, 204, 21, 0.75)'
-                    : screenFlash.kind === 'EARTH'
-                    ? 'inset 0 0 56px rgba(217, 119, 6, 0.74)'
-                    : 'inset 0 0 42px rgba(245, 176, 65, 0.6)',
-              }}
-            />
-          )}
+          {/* Full-screen burst, speedlines, white flash, combo toast, and vignette flash removed for lag reduction */}
 
           {/* FLOATING HOVERED ATTACK & COOPERATION FORECAST CARD */}
           {hoveredCombatForecast && !compact && (
@@ -11837,7 +11447,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               data-testid="floating-combat-coop-card"
               className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-[32] w-max max-w-[92%]"
             >
-              <div className="rounded-lg bg-[#120E0B]/95 border border-[#D4A853]/85 px-3 py-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.85)] space-y-1">
+              <div className="rounded-lg bg-[#120E0B]/95 border border-[#5D4933] px-3 py-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.85)] space-y-1">
                 <div className="flex items-center justify-between gap-3 text-[11px]">
                   <span className="font-bold text-[#FAF0DC] flex items-center gap-1">
                     <TrendingUp className="w-3.5 h-3.5 text-[#F5B041]" />
@@ -11895,368 +11505,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
           )}
 
-          {/* WAR PHASE CURTAIN BANNER (OPENING / ENEMY PHASE / CLASH) */}
-          {phaseCurtain && (
-            <div
-              key={phaseCurtain.id}
-              className="pointer-events-none absolute inset-x-4 top-1/2 z-[35] anim-battle-phase-curtain"
-            >
-              <div
-                className="mx-auto max-w-md px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#120D0A]/90 via-[#221510]/96 to-[#120D0A]/90 border-y-2 shadow-[0_12px_36px_rgba(0,0,0,0.85)] text-center"
-                style={{ borderColor: phaseCurtain.accent }}
-              >
-                <div
-                  className="font-display text-base @xl:text-xl font-black tracking-wider drop-shadow"
-                  style={{ color: phaseCurtain.accent }}
-                >
-                  {phaseCurtain.title}
-                </div>
-                <div className="text-[10.5px] @xl:text-xs text-[#F5ECD9]/90 mt-0.5 truncate">
-                  {phaseCurtain.subtitle}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* FLOATING IMPACT / CRIT / SKILL BANNER */}
-          {impactBanner && (
-            <div
-              key={impactBanner.id}
-              className="pointer-events-none absolute top-3 left-1/2 z-[35] anim-battle-banner-pop"
-            >
-              <div
-                className="px-4 py-1.5 rounded-lg bg-[#14110E]/92 border-2 shadow-2xl text-center"
-                style={{
-                  borderColor: impactBanner.color,
-                  boxShadow: `0 0 18px ${impactBanner.color}55`,
-                }}
-              >
-                <div className="text-xs @xl:text-sm font-black tracking-wide" style={{ color: impactBanner.color }}>
-                  {impactBanner.title}
-                </div>
-                <div className="text-[10px] @xl:text-[11px] text-[#F5ECD9] whitespace-nowrap">
-                  {impactBanner.subtitle}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TOP-RIGHT CRIMSON INK-BRUSH ACTOR RIBBON (○○ 행동중 - 4_d82e031e.PNG) */}
-          {activeActorRibbon && (
-            <div
-              key={activeActorRibbon.id}
-              className="pointer-events-none absolute top-2 right-3 z-[35] anim-battle-actor-ribbon"
-            >
-              <div
-                className="px-6 py-1.5 shadow-[0_4px_14px_rgba(0,0,0,0.7)]"
-                style={{
-                  background:
-                    activeActorRibbon.team === 'ENEMY'
-                      ? 'linear-gradient(90deg, transparent 0%, #8A2417 18%, #6B170E 85%, transparent 100%)'
-                      : 'linear-gradient(90deg, transparent 0%, #1F5B3D 18%, #15402A 85%, transparent 100%)',
-                  clipPath: 'polygon(6% 0%, 100% 6%, 94% 100%, 0% 92%)',
-                }}
-              >
-                <span className="text-xs @xl:text-sm font-extrabold text-[#FFF4DC] tracking-wide drop-shadow">
-                  {activeActorRibbon.text}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {/* INK-BRUSH TROOP CHARGE CUT-IN (13_452d782b.PNG - 백마의종 / elite surge) */}
-          {troopBannerCutIn && (
-            <div
-              key={troopBannerCutIn.id}
-              className="pointer-events-none absolute inset-x-4 top-1/2 z-40 anim-battle-troop-cutin"
-            >
-              <div className="relative mx-auto max-w-lg flex flex-col items-center">
-                <div
-                  className="w-full h-24 @xl:h-28 relative flex items-center justify-center overflow-hidden"
-                  style={{
-                    background:
-                      'linear-gradient(90deg, transparent 0%, rgba(12,9,8,0.92) 15%, rgba(12,9,8,0.95) 85%, transparent 100%)',
-                    clipPath: 'polygon(3% 14%, 97% 4%, 100% 82%, 0% 94%)',
-                  }}
-                >
-                  {/* Fiery Orange-White Cavalry & Banner Silhouette SVG */}
-                  <svg viewBox="0 0 420 110" className="w-full h-full opacity-95" aria-hidden="true">
-                    <defs>
-                      <linearGradient id="charge-fire" x1="0" y1="0" x2="1" y2="0">
-                        <stop offset="0%" stopColor="#F97316" />
-                        <stop offset="50%" stopColor="#FDE047" />
-                        <stop offset="85%" stopColor="#FFF7ED" />
-                        <stop offset="100%" stopColor="#EF4444" />
-                      </linearGradient>
-                    </defs>
-                    <g fill="url(#charge-fire)">
-                      <path d="M36 82 L58 46 L72 52 L92 34 L106 50 L122 82 Z" opacity="0.85" />
-                      <path d="M108 82 L134 38 L154 46 L176 28 L194 52 L214 82 Z" />
-                      <path d="M192 84 L224 32 L252 44 L280 24 L302 52 L322 84 Z" opacity="0.95" />
-                      <path d="M300 84 L334 30 L364 46 L392 28 L404 62 L386 84 Z" />
-                    </g>
-                    <g stroke="#FB923C" strokeWidth="2.5">
-                      <line x1="64" y1="54" x2="40" y2="12" />
-                      <line x1="150" y1="48" x2="178" y2="8" />
-                      <line x1="256" y1="42" x2="296" y2="6" />
-                      <line x1="348" y1="44" x2="386" y2="10" />
-                    </g>
-                  </svg>
-                </div>
-                <div className="-mt-4 text-center">
-                  <div
-                    className="font-display text-xl @xl:text-2xl font-black tracking-widest text-[#FFE79E]"
-                    style={{
-                      textShadow: '0 0 12px rgba(245,158,11,0.95), 0 2px 4px #000',
-                    }}
-                  >
-                    {troopBannerCutIn.title}
-                  </div>
-                  {troopBannerCutIn.subtitle && (
-                    <div className="text-[11px] font-bold text-[#FDE68A] drop-shadow">
-                      {troopBannerCutIn.subtitle}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* GOLDEN LUMINOUS WARHORSE CHARGE CUT-IN (3_54217bfc.PNG - 분습) */}
-          {horseChargeCutIn && (
-            <div
-              key={horseChargeCutIn.id}
-              className="pointer-events-none absolute inset-x-4 top-1/2 z-40 anim-battle-horse-cutin"
-            >
-              <div className="relative mx-auto max-w-sm flex flex-col items-center justify-center">
-                <svg viewBox="0 0 240 150" className="w-56 h-36" aria-hidden="true">
-                  <defs>
-                    <radialGradient id="horse-aura" cx="50%" cy="55%" r="50%">
-                      <stop offset="0%" stopColor="rgba(254,240,138,0.85)" />
-                      <stop offset="60%" stopColor="rgba(245,158,11,0.3)" />
-                      <stop offset="100%" stopColor="rgba(0,0,0,0)" />
-                    </radialGradient>
-                    <linearGradient id="kirin-gold" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#FFFBEB" />
-                      <stop offset="50%" stopColor="#FDE047" />
-                      <stop offset="100%" stopColor="#D97706" />
-                    </linearGradient>
-                  </defs>
-                  <circle cx="120" cy="78" r="68" fill="url(#horse-aura)" />
-                  <path
-                    d="M44 114 C56 84, 72 62, 92 48 L84 22 L102 36 L116 14 L126 38 C154 46, 178 68, 198 76 C182 88, 160 88, 142 80 C142 98, 152 114, 160 128 L124 116 L86 128 Z"
-                    fill="url(#kirin-gold)"
-                    stroke="#FFF7ED"
-                    strokeWidth="2"
-                  />
-                  <path d="M92 48 Q58 58 34 94" fill="none" stroke="#F59E0B" strokeWidth="6" strokeLinecap="round" />
-                </svg>
-                <div
-                  className="-mt-10 font-display text-2xl @xl:text-3xl font-black tracking-widest text-[#FFF3B0]"
-                  style={{
-                    textShadow: '0 0 14px rgba(234,88,12,0.95), 0 3px 6px #000',
-                  }}
-                >
-                  {horseChargeCutIn.title}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* DECISIVE SKILL ACTIVATION CENTER-SCREEN CUT-IN POPUP (MULTI-VARIANT) */}
-          {skillDialogueCutIn && (() => {
-            const elemColor = (ELEMENT_INFO[skillDialogueCutIn.element] ?? ELEMENT_INFO.FIRE).color;
-            const layout = skillDialogueCutIn.layoutStyle;
-            const isEnemyCast = layout === 'ENEMY' || skillDialogueCutIn.team === 'ENEMY';
-            const bandAccent =
-              layout === 'ENEMY'
-                ? '#E05A47'
-                : layout === 'STRATAGEM'
-                ? elemColor
-                : '#D4A853';
-            const animDur = `${skillDialogueCutIn.durationMs}ms`;
-            const primaryPortraitAnim = isEnemyCast
-              ? 'anim-cutin-portrait-right'
-              : 'anim-battle-decisive-portrait';
-
-            return (
-              <div
-                key={skillDialogueCutIn.id}
-                data-testid="decisive-skill-cutin-overlay"
-                data-cutin-style={layout}
-                className="pointer-events-none absolute inset-0 z-[55] flex items-center justify-center px-3 overflow-hidden"
-              >
-                {/* Variant Backdrop Effects: Martial Speedlines / Stratagem Bagua Sigil / Awakened Halo */}
-                {layout === 'MARTIAL' && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 h-44 @xl:h-52 opacity-40 anim-cutin-speedlines"
-                    style={{
-                      background: `repeating-linear-gradient(-16deg, transparent 0px, transparent 16px, ${elemColor}38 16px, ${elemColor}38 18px)`,
-                      maskImage: 'linear-gradient(90deg, transparent, black 25%, black 75%, transparent)',
-                      animationDuration: animDur,
-                    }}
-                  />
-                )}
-                {layout === 'STRATAGEM' && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute w-56 h-56 @xl:w-72 @xl:h-72 opacity-50 anim-cutin-sigil-spin"
-                    style={{ animationDuration: animDur }}
-                  >
-                    <svg viewBox="0 0 200 200" className="w-full h-full">
-                      <circle cx="100" cy="100" r="88" fill="none" stroke={elemColor} strokeWidth="2.5" strokeDasharray="10 6" />
-                      <circle cx="100" cy="100" r="64" fill="none" stroke="#F5D689" strokeWidth="1.5" strokeDasharray="4 4" />
-                      <polygon
-                        points="100,16 172,58 172,142 100,184 28,142 28,58"
-                        fill="none"
-                        stroke={elemColor}
-                        strokeWidth="2"
-                      />
-                    </svg>
-                  </div>
-                )}
-
-                {/* Dramatic Horizontal Ink-Slash Cut-In Band */}
-                <div
-                  className="relative w-full max-w-2xl flex items-center justify-center anim-battle-decisive-band"
-                  style={{ animationDuration: animDur }}
-                >
-                  <div
-                    className="relative w-full rounded-xl border-y-2 shadow-[0_18px_52px_rgba(0,0,0,0.92)] overflow-visible"
-                    style={{
-                      borderColor: bandAccent,
-                      background: isEnemyCast
-                        ? 'linear-gradient(90deg, rgba(16,9,8,0.45) 0%, rgba(82,16,14,0.95) 24%, rgba(28,11,9,0.97) 78%, rgba(16,9,8,0.45) 100%)'
-                        : layout === 'STRATAGEM'
-                        ? 'linear-gradient(90deg, rgba(12,15,24,0.45) 0%, rgba(20,38,54,0.95) 24%, rgba(14,22,34,0.97) 78%, rgba(12,15,24,0.45) 100%)'
-                        : 'linear-gradient(90deg, rgba(14,11,8,0.45) 0%, rgba(56,37,16,0.94) 24%, rgba(26,18,11,0.96) 78%, rgba(14,11,8,0.45) 100%)',
-                      boxShadow: `0 0 40px ${bandAccent}55, 0 16px 46px rgba(0,0,0,0.9)`,
-                    }}
-                  >
-                    {/* Diagonal Blade Slash-Wipe Streak */}
-                    {layout === 'MARTIAL' && (
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl"
-                      >
-                        <div
-                          className="w-2/3 h-full anim-cutin-slash-wipe"
-                          style={{
-                            background: `linear-gradient(90deg, transparent 0%, ${bandAccent}44 48%, rgba(255,255,255,0.65) 52%, transparent 100%)`,
-                          }}
-                        />
-                      </div>
-                    )}
-
-                    <div
-                      className={`relative flex items-center gap-3 @xl:gap-5 ${
-                        isEnemyCast ? 'flex-row-reverse text-right' : ''
-                      } ${compact ? 'px-3 py-2' : 'px-4 @xl:px-6 py-3'}`}
-                    >
-                      {/* Primary General Illustration Frame */}
-                      <div
-                        className={`relative shrink-0 -my-5 @xl:-my-7 rounded-xl overflow-hidden border-2 bg-[#140F0A] shadow-[0_12px_32px_rgba(0,0,0,0.9)] ${primaryPortraitAnim} aspect-[3/4] ${
-                          compact ? 'w-20' : 'w-28 @xl:w-36'
-                        }`}
-                        style={{
-                          borderColor: bandAccent,
-                          boxShadow: `0 0 26px ${elemColor}75, 0 12px 30px rgba(0,0,0,0.9)`,
-                          animationDuration: animDur,
-                        }}
-                      >
-                        {skillDialogueCutIn.portraitUrl &&
-                        failedCutInSrc !== skillDialogueCutIn.portraitUrl ? (
-                          <>
-                            <div
-                              aria-hidden="true"
-                              className="absolute inset-0 pointer-events-none select-none bg-[radial-gradient(circle_at_50%_35%,rgba(212,168,83,0.22)_0%,rgba(20,14,10,0.62)_72%,#0E0A07_100%)]"
-                            />
-                            <SmartImg
-                              src={skillDialogueCutIn.portraitUrl}
-                              alt={skillDialogueCutIn.heroName}
-                              loading="lazy"
-                              onError={() => setFailedCutInSrc(skillDialogueCutIn.portraitUrl)}
-                              style={getPortraitImgStyle(skillDialogueCutIn.portraitUrl, 'square')}
-                              className="relative z-[1] w-full h-full object-contain"
-                            />
-                          </>
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center bg-[#1C140E] text-2xl font-display font-black text-[#F5E6C8]">
-                            {skillDialogueCutIn.heroName.slice(0, 2)}
-                          </div>
-                        )}
-                        <div
-                          aria-hidden="true"
-                          className="absolute inset-x-0 bottom-0 z-[2] h-12 bg-gradient-to-t from-black/85 via-black/35 to-transparent"
-                        />
-                        <div className="absolute inset-x-1.5 bottom-1.5 z-[3] flex items-center justify-between gap-1">
-                          <span className="text-xs @xl:text-sm font-black text-[#FFF5DC] truncate drop-shadow">
-                            {skillDialogueCutIn.heroName}
-                          </span>
-                          <span
-                            className="px-1.5 py-[1px] rounded text-[10.5px] font-black shrink-0 border border-white/25"
-                            style={{ backgroundColor: `${elemColor}44`, color: '#FFF7E6' }}
-                          >
-                            {ELEMENT_INFO[skillDialogueCutIn.element].hanja}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Skill Title & Unique Tactical Dialogue */}
-                      <div
-                        className="flex-1 min-w-0 space-y-1.5 anim-battle-skill-dialogue"
-                        style={{ animationDuration: animDur }}
-                      >
-                        <div className={`flex flex-wrap items-center gap-1.5 ${isEnemyCast ? 'justify-end' : ''}`}>
-                          <span
-                            className="px-2 py-0.5 rounded text-[11px] @xl:text-xs font-black tracking-wide border"
-                            style={{
-                              borderColor: bandAccent,
-                              backgroundColor: `${bandAccent}28`,
-                              color: '#FFF6DE',
-                            }}
-                          >
-                            {isEnemyCast
-                              ? '적장 필살'
-                              : layout === 'STRATAGEM'
-                              ? '신기 책략'
-                              : '결전 무예'}
-                            {skillDialogueCutIn.skillGradeLabel ? ` · ${skillDialogueCutIn.skillGradeLabel}` : ''}
-                          </span>
-                          {skillDialogueCutIn.heroTitle && (
-                            <span className="text-xs font-semibold text-[#D9C6A3] truncate">
-                              {skillDialogueCutIn.heroTitle} {skillDialogueCutIn.heroName}
-                            </span>
-                          )}
-                        </div>
-
-                        <div
-                          className={`font-display font-black tracking-wider text-white leading-tight ${
-                            compact ? 'text-lg' : 'text-xl @xl:text-3xl'
-                          }`}
-                          style={{
-                            textShadow: `0 0 14px ${bandAccent}, 0 2px 6px rgba(0,0,0,0.95)`,
-                          }}
-                        >
-                          {skillDialogueCutIn.skillName}
-                        </div>
-
-                        <div
-                          className={`rounded-lg border border-[#7A5E39]/80 bg-[#120D09]/92 ${
-                            compact ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-xs @xl:text-base'
-                          } font-semibold text-[#FAF0DC] leading-snug shadow-inner text-left`}
-                        >
-                          {skillDialogueCutIn.quote}
-                        </div>
-                      </div>
-
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
+          {/* Center phase curtain, tactic popup banner, actor ribbon, troop cut-in, horse cut-in, and skill dialogue cut-in removed per user request & lag optimization */}
           </div>
 
           {/* On-Demand Tactical Drawer Overlay (Triggered via '정보' button across all screen sizes) */}
@@ -12606,7 +11855,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           {Array.from({
                             length: Math.max(1, Math.min(3, (infoUnit.promotionTier ?? 0) >= 4 ? 3 : (infoUnit.promotionTier ?? 0) >= 2 ? 2 : 1)),
                           }).map((_, idx) => (
-                            <Star key={idx} className="w-2.5 h-2.5 text-[#FACC15] fill-[#FACC15] drop-shadow" />
+                            <Star key={idx} className="w-2.5 h-2.5 text-[#FACC15] fill-[#FACC15]" />
                           ))}
                         </div>
                       </div>

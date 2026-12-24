@@ -75,7 +75,7 @@ export const BattleAuraLegendModal: React.FC<BattleAuraLegendModalProps> = React
               onClick={onToggleAura}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-bold text-xs cursor-pointer transition-colors ${
                 auraEnabled
-                  ? 'bg-[#3B2B14] border-[#FACC15] text-[#FEF08A]'
+                  ? 'bg-[#2C241B] border-[#7C6A52] text-[#F5EFE2]'
                   : 'bg-[#20242C] border-[#4B5563] text-[#9CA3AF]'
               }`}
             >
@@ -196,11 +196,11 @@ export const BattleTopRightStatusStrip: React.FC<BattleTopRightStatusStripProps>
                   img.src = raw;
                 }
               }}
-              className="battle-portrait-crisp w-10 h-10 rounded-[3px] object-cover object-top border-2 border-[#E5C168]"
+              className="battle-portrait-crisp w-10 h-10 rounded-[3px] object-cover object-top border border-[#5D4933]"
               draggable={false}
             />
           ) : (
-            <span className="w-10 h-10 rounded-[3px] bg-[#24282E] border-2 border-[#E5C168] flex items-center justify-center text-xs font-bold text-[#F3EDE2]">
+            <span className="w-10 h-10 rounded-[3px] bg-[#24282E] border border-[#5D4933] flex items-center justify-center text-xs font-bold text-[#F3EDE2]">
               {featuredUnit.name.charAt(0)}
             </span>
           )}
@@ -238,7 +238,7 @@ export const BattleTopRightStatusStrip: React.FC<BattleTopRightStatusStripProps>
         {duelAvailable ? '일기토' : '오라'}
       </span>
       <span
-        className={`font-mono-num text-[11px] font-black my-auto leading-tight ${duelAvailable ? 'anim-duel-pulse' : ''}`}
+        className="font-mono-num text-[11px] font-black my-auto leading-tight"
         style={{ color: duelAvailable ? '#FDE047' : auraEnabled ? '#7DD3FC' : '#9CA3AF' }}
       >
         {duelAvailable ? '가능!' : auraEnabled ? `${auraCount}기` : 'OFF'}
@@ -348,8 +348,8 @@ export const BattleLeftUnitDrawer: React.FC<BattleLeftUnitDrawerProps> = React.m
               onClick={() => onSelectUnit(u)}
               className={`w-full flex items-center gap-1.5 px-1.5 py-1 rounded border text-left cursor-pointer transition-all ${
                 isSel
-                  ? 'bg-[#332616] border-[#FDE047] border-l-[3px] border-l-[#FDE047]'
-                  : 'bg-[#16120E]/90 border-[#34281B] hover:border-[#A6824E]'
+                  ? 'bg-[#2C241B] border-white/80 border-l-[3px] border-l-white'
+                  : 'bg-[#16120E]/90 border-[#34281B] hover:border-[#6E5D48]'
               } ${u.team === 'ALLY' && u.hasActed ? 'opacity-60' : ''}`}
             >
               <span
@@ -426,12 +426,12 @@ interface BattleBottomTerrainBarProps {
  * 지형 · 좌표 · 화계 · 선택/호버 부대 오라 상태
  */
 const TERRAIN_TACTICAL_HINT: Record<TerrainType, string> = {
-  PLAIN: '기동·진형 표준',
-  FOREST: '방어·회피 유리 / 기병 둔화',
-  MOUNTAIN: '방어+18% / 기동 제약',
-  RIVER: '수공 유리 / 이동 소모',
-  FORTRESS: '방어+20% / 병력 회복',
-  SCORCHED: '화염 지속 피해',
+  PLAIN: '평지진형에 적합합니다.',
+  FOREST: '산악진형에 적합합니다.',
+  MOUNTAIN: '산악진형에 적합 · 방어+18%',
+  RIVER: '수공 유리 · 이동 소모',
+  FORTRESS: '방어+25% · 매 턴 병력 회복',
+  SCORCHED: '그을린 지형 · 화상 주의',
 };
 
 export const BattleBottomTerrainBar: React.FC<BattleBottomTerrainBarProps> = React.memo(({
@@ -451,37 +451,38 @@ export const BattleBottomTerrainBar: React.FC<BattleBottomTerrainBarProps> = Rea
   return (
     <div
       data-testid="battle-bottom-terrain-bar"
-      className="pointer-events-auto flex items-center justify-between gap-2 border-t border-[#9B7A46]/80 bg-gradient-to-b from-[#201912]/95 to-[#0F0C08]/98 px-3 py-1 text-[10px] text-[#E6DAC4] shadow-[0_-4px_14px_rgba(0,0,0,0.68)] select-none"
+      className="pointer-events-none flex items-center justify-between gap-2 px-2 pb-1.5 select-none"
     >
-      <div className="flex items-center gap-2 min-w-0 truncate">
-        <span className="inline-flex items-center gap-1 shrink-0 text-[#F5D689] font-bold">
-          <MapPin className="w-3 h-3" />
-          <span>지형 : {terrainName || '평원'}</span>
+      <div className="w-20 hidden sm:block" aria-hidden="true" />
+      <div className="pointer-events-auto inline-flex items-center gap-2 rounded bg-[#14100C]/88 border border-[#4A3B2C] px-3 py-1 text-[10.5px] text-[#F5EFE2] max-w-[82%] truncate">
+        <span className="inline-flex items-center gap-1 shrink-0 text-[#F5EFE2] font-bold">
+          <MapPin className="w-3 h-3 text-[#CBD5E1]" />
+          <span>{terrainName || '평지'}</span>
         </span>
         {terrainHint && (
-          <span className="hidden @sm:inline text-[9.5px] text-[#BFE3C9] shrink-0">
+          <span className="text-[10px] text-[#EAE2D3] truncate">
             ({terrainHint})
           </span>
         )}
         {coord && (
-          <span className="font-mono-num text-[#BBA98C] shrink-0">
-            [{coord.x},{coord.y}]
+          <span className="hidden @sm:inline font-mono-num text-[9.5px] text-[#B8A68B] shrink-0">
+            [{coord.x + 1},{coord.y + 1}]
           </span>
         )}
         {terrain === 'SCORCHED' && fireTurnsLeft && fireTurnsLeft > 0 ? (
-          <span className="font-mono-num font-bold text-[#FB923C] shrink-0">
+          <span className="font-mono-num font-bold text-[#E6C7A8] shrink-0">
             화계 {fireTurnsLeft}턴
           </span>
         ) : null}
         {unit && (
-          <span className="truncate font-semibold text-[#FAF0DC] border-l border-[#4B3A26] pl-2">
+          <span className="hidden @md:inline truncate font-semibold text-[#FAF0DC] border-l border-[#4B3A26] pl-2">
             {unit.name}
             {rankOrb !== null && (
-              <span className="ml-1 font-mono-num text-[#FDE68A]">Lv.{unit.level} · 위상{rankOrb}</span>
+              <span className="ml-1 font-mono-num text-[#E6D5B8]">Lv.{unit.level}</span>
             )}
             {aura && (
               <span className="ml-1.5 font-bold" style={{ color: aura.primaryHex }}>
-                · {aura.shortLabel}오라
+                · {aura.shortLabel}
               </span>
             )}
           </span>
@@ -492,7 +493,7 @@ export const BattleBottomTerrainBar: React.FC<BattleBottomTerrainBarProps> = Rea
         type="button"
         data-testid="battle-toggle-minimap-btn"
         onClick={onToggleMinimap}
-        className="shrink-0 text-[9.5px] font-bold text-[#F0C86E] hover:text-[#FEF08A] cursor-pointer whitespace-nowrap"
+        className="pointer-events-auto shrink-0 rounded bg-[#1A130D]/90 border border-[#4A3B2C] px-2 py-1 text-[9.5px] font-bold text-[#E6D5B8] hover:text-white cursor-pointer whitespace-nowrap"
       >
         {minimapVisible ? '미니맵 닫기' : '미니맵 열기'}
       </button>

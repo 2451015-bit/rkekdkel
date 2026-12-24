@@ -1,5 +1,5 @@
 import React from 'react';
-import { ElementType, Faction, FormationId, TroopClassId, TroopFamily } from '../types/game';
+import { ElementType, Faction, FormationId, TerrainType, TroopClassId, TroopFamily } from '../types/game';
 
 interface FormationCoords {
   soldiers: { x: number; y: number }[];
@@ -301,6 +301,9 @@ interface BattleFormationSpriteProps {
   isNaval?: boolean;
   isTurtleShip?: boolean;
   seedIndex?: number;
+  heroId?: string;
+  terrain?: TerrainType;
+  hpRatio?: number;
 }
 
 const ELEMENT_AURA_HEX: Record<ElementType, string> = {
@@ -841,6 +844,9 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
   isAzureDragon = false,
   isNaval = false,
   isTurtleShip = false,
+  heroId,
+  terrain,
+  hpRatio = 1,
 }) => {
   const cluster = FORMATION_CLUSTERS[formationId] ?? FORMATION_CLUSTERS.CRANE;
   const flipX = team === 'ENEMY';
@@ -957,29 +963,55 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
       ? 'rgba(154, 52, 18, 0.64)'
       : 'rgba(153, 27, 27, 0.58)';
 
-  const auraAccent = elemColor ?? (team === 'ALLY' ? '#7DD3FC' : isBoss ? '#FACC15' : '#FCA5A5');
+  const isMountedClass = troopFamily === 'CAVALRY';
+  const isRangedArcher = troopFamily === 'ARCHER';
+  const isSiegeClass = troopClass === 'siege';
+  const isShieldClass = troopClass === 'shield_infantry' || troopFamily === 'GUARDIAN';
+  const isStrategistClass = troopFamily === 'STRATEGIST';
+  const isWaterTerrain = terrain === 'RIVER';
+  const isForestTerrain = terrain === 'FOREST';
+  const isMountainTerrain = terrain === 'MOUNTAIN';
+  const isFortTerrain = terrain === 'FORTRESS';
+  const isSwampTerrain = terrain === 'SCORCHED';
+
+  const gGroundAoFill = 'rgba(9,7,5,0.44)';
+  const gHelmetFill = team === 'ALLY' ? '#E2E8F0' : '#94A3B8';
+  const gHelmetShade = team === 'ALLY' ? '#94A3B8' : '#475569';
+  const gArmorFill =
+    team === 'ALLY'
+      ? hasActed
+        ? '#734545'
+        : '#B91C1C'
+      : isBoss
+      ? '#7F1D1D'
+      : '#253147';
+  const gArmorShade =
+    team === 'ALLY'
+      ? hasActed
+        ? '#452424'
+        : '#6B1212'
+      : isBoss
+      ? '#450A0A'
+      : '#141B29';
+  const gHorseLightFill = '#ECEAE4';
+  const gHorseDarkFill = '#3A2E27';
+  const gPennantFill = '#0E7490';
 
   return (
     <svg
-      viewBox="8 8 76 64"
+      viewBox="8 4 76 68"
       preserveAspectRatio="xMidYMid meet"
       data-testid="battle-formation-sprite"
       data-formation={formationId}
       data-has-banner={showBanner ? 'true' : 'false'}
-      data-troop-shape={isAzureDragon ? 'AZURE_DRAGON' : troopFamily}
+      data-troop-shape={isNaval ? 'NAVAL' : troopFamily}
       className={`w-full h-full select-none pointer-events-none ${
-        isSelected ? 'scale-[1.07]' : isBoss ? 'scale-[1.04]' : ''
-      } ${hasActed ? 'opacity-80' : ''}`}
+        isSelected ? 'scale-[1.06]' : isBoss ? 'scale-[1.04]' : ''
+      } ${hasActed ? 'opacity-78' : ''}`}
       aria-hidden="true"
     >
-      {isAzureDragon ? (
-        <AzureDragonFigure
-          flipX={flipX}
-          isSelected={isSelected}
-          hasActed={hasActed}
-          team={team}
-        />
-      ) : isNaval ? (
+
+      {isNaval ? (
         <NavalWarshipFigure
           flipX={flipX}
           isTurtleShip={isTurtleShip}
@@ -992,200 +1024,432 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
         />
       ) : (
         <>
-          {/* Natural Grounded Contact Shadow & Tactical Selection Ring */}
+          {/* Soft 2.5D Ambient Occlusion Ground Shadow, Terrain Base & Non-Gold Selection Glow */}
           <g transform={flipX ? 'translate(92, 0) scale(-1, 1)' : undefined}>
             <ellipse
               cx="46"
-              cy="54"
-              rx={isBoss ? 29 : 25}
-              ry={isBoss ? 12.5 : 10.5}
-              fill="rgba(8, 10, 6, 0.44)"
+              cy="55.5"
+              rx={isBoss ? 32 : 28.5}
+              ry={isBoss ? 14 : 12}
+              fill={gGroundAoFill}
             />
+
+            {/* Terrain-adapted miniature footing (River raft / Mountain stone / Forest moss / Swamp ripple / Fort ledge) */}
+            {isWaterTerrain && (
+              <g>
+                <ellipse cx="46" cy="57.5" rx="30" ry="9.5" fill="none" stroke="rgba(186,230,253,0.48)" strokeWidth="1" />
+                <path d="M19 56 Q46 65 73 56 L68 51 Q46 57 24 51 Z" fill="#4A321F" stroke="#1E140B" strokeWidth="0.9" />
+                <line x1="25" y1="53.5" x2="67" y2="53.5" stroke="#785233" strokeWidth="0.7" />
+              </g>
+            )}
+            {isMountainTerrain && (
+              <g>
+                <path d="M21 58 L28 52 L46 54 L63 51 L71 58 Q46 65 21 58 Z" fill="#57534E" stroke="#292524" strokeWidth="0.7" opacity="0.82" />
+                <path d="M26 55 L46 56.5 L65 53.5" fill="none" stroke="#A8A29E" strokeWidth="0.55" opacity="0.5" />
+              </g>
+            )}
+            {isForestTerrain && (
+              <g opacity="0.8">
+                <ellipse cx="22" cy="56" rx="4.2" ry="2.2" fill="#234729" />
+                <ellipse cx="70" cy="55.5" rx="4.6" ry="2.3" fill="#1E3D23" />
+                <ellipse cx="26" cy="59" rx="3.4" ry="1.8" fill="#2E5A35" />
+              </g>
+            )}
+            {isSwampTerrain && (
+              <g opacity="0.65">
+                <ellipse cx="46" cy="56.5" rx="28" ry="10.5" fill="rgba(45,62,56,0.48)" stroke="rgba(116,138,128,0.5)" strokeWidth="0.7" />
+              </g>
+            )}
+            {isFortTerrain && (
+              <g>
+                <rect x="20" y="55" width="52" height="5.2" rx="1.2" fill="#645A50" stroke="#2A241E" strokeWidth="0.7" />
+                <line x1="22" y1="56.8" x2="70" y2="56.8" stroke="#9C8F7F" strokeWidth="0.55" opacity="0.6" />
+              </g>
+            )}
+
+            {/* Video-accurate soft cyan selection highlight (ZERO gold!) */}
             {isSelected && (
               <ellipse
                 cx="46"
-                cy="54"
+                cy="55"
                 rx="28.5"
-                ry="12.5"
-                fill="rgba(250, 204, 21, 0.14)"
-                stroke="#FDE047"
-                strokeWidth="1.6"
+                ry="12.2"
+                fill="rgba(94, 234, 212, 0.14)"
+                stroke="rgba(94, 234, 212, 0.85)"
+                strokeWidth="1.4"
               />
             )}
             {isAttackable && (
               <ellipse
                 cx="46"
-                cy="54"
-                rx="28.5"
-                ry="12.5"
-                fill="rgba(245, 196, 81, 0.16)"
-                stroke="#F5C451"
-                strokeWidth="1.5"
+                cy="55"
+                rx="28"
+                ry="12"
+                fill="rgba(220, 38, 38, 0.16)"
+                stroke="rgba(248, 113, 113, 0.88)"
+                strokeWidth="1.35"
               />
             )}
-            {isBoss && (
+            {isCriticalLow && !isAttackable && (
               <ellipse
                 cx="46"
-                cy="54"
-                rx="30"
-                ry="13.5"
+                cy="55"
+                rx="26"
+                ry="11"
+                fill="rgba(185, 28, 28, 0.16)"
+                stroke="rgba(239, 68, 68, 0.45)"
+                strokeWidth="0.9"
+              />
+            )}
+            {isBoss && !isSelected && !isAttackable && (
+              <ellipse
+                cx="46"
+                cy="55"
+                rx="29.5"
+                ry="13"
                 fill="none"
-                stroke="rgba(250, 204, 21, 0.72)"
-                strokeWidth="1.2"
+                stroke="rgba(220, 38, 38, 0.6)"
+                strokeWidth="1.15"
               />
             )}
 
-            {/* Dense armored military formation cluster (matches Three Kingdoms war-banner videos) */}
+            {/* Siege Engine silhouette tucked behind crew for catapult/ballista squads */}
+            {isSiegeClass && (
+              <g transform="translate(30, 35)">
+                <rect x="0" y="9" width="22" height="5" rx="0.8" fill="#5C3D24" stroke="#1E140B" strokeWidth="0.65" />
+                <circle cx="4" cy="14.5" r="2.6" fill="#3D2817" stroke="#140D08" strokeWidth="0.6" />
+                <circle cx="18" cy="14.5" r="2.6" fill="#3D2817" stroke="#140D08" strokeWidth="0.6" />
+                <line x1="11" y1="9" x2="22" y2="-3" stroke="#7A5230" strokeWidth="1.7" strokeLinecap="round" />
+                <circle cx="22.8" cy="-3.8" r="2.2" fill="#9CA3AF" stroke="#1F2937" strokeWidth="0.55" />
+                <line x1="7" y1="9" x2="11" y2="1" stroke="#472E1B" strokeWidth="1.1" />
+                <line x1="15" y1="9" x2="11" y2="1" stroke="#475569" strokeWidth="0.8" />
+              </g>
+            )}
+
+            {/* Depth-Sorted 2.5D Isometric Armored Soldier Ranks (thins dynamically with HP state!) */}
             {(compact
               ? [
-                  { x: 46, y: 40 },
-                  { x: 37, y: 43.5 }, { x: 55, y: 43.5 },
-                  { x: 29, y: 47.5 }, { x: 46, y: 47.5 }, { x: 63, y: 47.5 },
-                  { x: 36, y: 52.5 }, { x: 56, y: 52.5 },
-                  { x: 46, y: 56.5 },
+                  { x: 46, y: 39.5, d: 0.86 },
+                  { x: 36.5, y: 43, d: 0.92 }, { x: 55.5, y: 43, d: 0.92 },
+                  { x: 28, y: 47.5, d: 0.98 }, { x: 46, y: 47.5, d: 1.0 }, { x: 64, y: 47.5, d: 0.98 },
+                  { x: 35.5, y: 53, d: 1.05 }, { x: 56.5, y: 53, d: 1.05 },
+                  { x: 46, y: 57.5, d: 1.09 },
                 ]
               : [
-                  { x: 46, y: 37 },
-                  { x: 38, y: 40.5 }, { x: 54, y: 40.5 },
-                  { x: 30, y: 44.5 }, { x: 46, y: 44.5 }, { x: 62, y: 44.5 },
-                  { x: 25, y: 49 }, { x: 37, y: 49 }, { x: 55, y: 49 }, { x: 67, y: 49 },
-                  { x: 32, y: 54 }, { x: 46, y: 54 }, { x: 60, y: 54 },
-                  { x: 39, y: 58.5 }, { x: 53, y: 58.5 },
+                  { x: 46, y: 36.5, d: 0.82 },
+                  { x: 37.5, y: 40, d: 0.87 }, { x: 54.5, y: 40, d: 0.87 },
+                  { x: 29, y: 44, d: 0.92 }, { x: 46, y: 44, d: 0.94 }, { x: 63, y: 44, d: 0.92 },
+                  { x: 24, y: 48.5, d: 0.98 }, { x: 36.5, y: 48.5, d: 1.0 }, { x: 55.5, y: 48.5, d: 1.0 }, { x: 68, y: 48.5, d: 0.98 },
+                  { x: 31, y: 54, d: 1.05 }, { x: 46, y: 54, d: 1.06 }, { x: 61, y: 54, d: 1.05 },
+                  { x: 38.5, y: 59, d: 1.1 }, { x: 53.5, y: 59, d: 1.1 },
                 ]
-            ).map((pt, sIdx) => {
-              // Allied forces: classic crimson-armored ranks; Enemy subordinates: dense dark slate-navy ranks
-              const isWhiteHorseHint =
-                team === 'ALLY' && (troopFamily === 'CAVALRY' || isNamedCommander) && sIdx % 4 === 1;
-              const tunicFill =
-                team === 'ALLY'
-                  ? hasActed
-                    ? '#6B3B3B'
-                    : isBoss
-                    ? '#9F1239'
-                    : '#A61C1C'
-                  : isBoss
-                  ? '#4C1D24'
-                  : '#273248';
-              const armorHighlight =
-                team === 'ALLY'
-                  ? hasActed
-                    ? '#8F5F5F'
-                    : '#DC2626'
-                  : isBoss
-                  ? '#9F1239'
-                  : '#475569';
-              const helmetTone = team === 'ALLY' ? '#E5E7EB' : '#94A3B8';
-              const weaponDx = troopFamily === 'ARCHER' ? 3.2 : 3.8;
+            ).filter((_, idx, arr) => {
+              if (hpRatio >= 0.72) return true;
+              if (hpRatio >= 0.4) return idx < Math.max(4, Math.ceil(arr.length * 0.72));
+              return idx < Math.max(3, Math.ceil(arr.length * 0.48));
+            }).map((pt, sIdx) => {
+              const isMounted = isMountedClass;
+              const useLightHorse = team === 'ALLY' && troopClass !== 'heavy_cavalry';
               return (
-                <g key={sIdx} transform={`translate(${pt.x}, ${pt.y})`}>
-                  <ellipse cx="0" cy="2.8" rx="3.1" ry="1.2" fill="rgba(0,0,0,0.62)" />
-                  {/* Optional pale flank mount hint for allied cavalry/heroes */}
-                  {isWhiteHorseHint && (
-                    <ellipse cx="-0.4" cy="1.7" rx="3.6" ry="1.8" fill="#E7E5E4" stroke="#292524" strokeWidth="0.45" />
-                  )}
-                  {/* Steel pike / bow rising cleanly behind ranks */}
-                  {troopFamily === 'ARCHER' ? (
-                    <path d="M1.5 -2.4 Q3.4 0 1.5 2.0" fill="none" stroke="#B68B4C" strokeWidth="0.75" />
-                  ) : (
-                    <>
-                      <line x1="0.8" y1="1.6" x2={weaponDx} y2="-7.2" stroke="#475569" strokeWidth="0.7" />
-                      <polygon
-                        points={`${weaponDx + 0.4},-8.4 ${weaponDx - 0.8},-6.5 ${weaponDx + 0.9},-6.1`}
-                        fill="#E2E8F0"
+                <g key={sIdx} transform={`translate(${pt.x}, ${pt.y}) scale(${pt.d})`}>
+                  {/* Angled directional ground shadow */}
+                  <ellipse cx="1.2" cy="3.1" rx={isMounted ? 4.4 : 3.2} ry="1.35" fill="rgba(6,5,4,0.52)" />
+
+                  {/* Full sculpted warhorse for EVERY cavalry rider! */}
+                  {isMounted && (
+                    <g>
+                      <path
+                        d="M-5.2 2.2 C-4.4 -0.4, -0.2 -1.2, 3.8 0.1 L5.4 -1.6 L5.2 1.8 L4.4 3.8 L-4.0 3.8 Z"
+                        fill={useLightHorse ? gHorseLightFill : gHorseDarkFill}
+                        stroke="#1E1813"
+                        strokeWidth="0.5"
                       />
+                      <path d="M-2.2 0.2 L2.2 0.3 L1.8 2.4 L-2.0 2.4 Z" fill={team === 'ALLY' ? '#7F1D1D' : '#1E293B'} opacity="0.88" />
+                      <ellipse cx="-1.2" cy="0.2" rx="1.6" ry="0.55" fill="#FFFFFF" opacity={useLightHorse ? 0.42 : 0.16} />
+                    </g>
+                  )}
+
+                  {/* DISTINCT CLASS WEAPONS (Ranged bow/crossbow, Strategist fan, Melee spear/halberd/shield/sword, Cavalry lance) */}
+                  {isCrossbow ? (
+                    <g>
+                      <line x1="0.8" y1="0.4" x2="5.6" y2="-0.2" stroke="#5C4026" strokeWidth="0.95" />
+                      <path d="M4.2 -2.6 Q5.6 -0.2 4.2 2.2" fill="none" stroke="#94A3B8" strokeWidth="0.85" />
+                      <line x1="3.4" y1="-0.2" x2="6.8" y2="-0.4" stroke="#E2E8F0" strokeWidth="0.55" />
+                    </g>
+                  ) : isRangedArcher ? (
+                    <g>
+                      <line x1="-1.8" y1="-1.4" x2="-3.1" y2="-3.6" stroke="#78350F" strokeWidth="0.9" />
+                      <path d="M1.4 -4.6 Q5.8 -0.2 1.4 3.6" fill="none" stroke="#A67C46" strokeWidth="1.05" strokeLinecap="round" />
+                      <line x1="1.4" y1="-4.4" x2="1.4" y2="3.4" stroke="#E2E8F0" strokeWidth="0.38" />
+                      <line x1="0.6" y1="-0.5" x2="6.2" y2="-1.2" stroke="#F8FAFC" strokeWidth="0.55" />
+                      <polygon points="6.8,-1.3 5.4,-2.0 5.5,-0.5" fill="#E2E8F0" />
+                    </g>
+                  ) : isStrategistClass ? (
+                    <g>
+                      <line x1="1.4" y1="1.2" x2="3.6" y2="-4.6" stroke="#64748B" strokeWidth="0.7" />
+                      <path d="M2.4 -4.2 Q5.6 -7.2 6.2 -3.6 Q4.2 -2.4 2.4 -4.2 Z" fill="#F8FAFC" stroke="#475569" strokeWidth="0.4" />
+                    </g>
+                  ) : isHalberd ? (
+                    <g>
+                      <line x1="0.6" y1="2.2" x2="4.6" y2="-9.0" stroke="#334155" strokeWidth="0.88" />
+                      <path d="M4.2 -7.4 Q7.2 -8.6 5.2 -11.4 L4.0 -7.4 Z" fill="#F1F5F9" stroke="#1E293B" strokeWidth="0.35" />
+                    </g>
+                  ) : isMountedClass ? (
+                    <g>
+                      <line x1="-0.6" y1="1.2" x2="7.2" y2="-8.6" stroke="#3B2B1E" strokeWidth="0.95" />
+                      <polygon points="8.0,-9.8 6.0,-7.8 7.6,-6.9" fill="#F1F5F9" stroke="#0F172A" strokeWidth="0.3" />
+                      <path d="M5.6 -6.6 L3.6 -5.4 L4.6 -4.4 Z" fill={team === 'ALLY' ? '#DC2626' : '#0E7490'} />
+                    </g>
+                  ) : troopFamily === 'SPEAR' ? (
+                    <g>
+                      <line x1="0.6" y1="2.0" x2="4.4" y2="-8.6" stroke="#334155" strokeWidth="0.82" />
+                      <polygon points="5.0,-10.2 3.3,-7.7 5.2,-7.3" fill="#F8FAFC" stroke="#1E293B" strokeWidth="0.28" />
+                    </g>
+                  ) : (
+                    <g>
+                      <path d="M1.8 0.4 Q4.4 -3.2 3.6 -6.2 Q2.4 -4.0 1.4 -0.4 Z" fill="#E2E8F0" stroke="#1E293B" strokeWidth="0.35" />
+                    </g>
+                  )}
+
+                  {/* Flowing back cloak */}
+                  <path
+                    d="M-2.2 -1.2 L-3.4 2.8 L-1.4 2.5 Z"
+                    fill={team === 'ALLY' ? '#4C0D0D' : '#111827'}
+                  />
+
+                  {/* Sculpted two-tone lamellar armor cuirass + shoulder pauldrons */}
+                  <path
+                    d="M-2.7 2.9 L-2.3 -1.4 Q0 -2.1 2.3 -1.4 L2.7 2.9 Z"
+                    fill={isStrategistClass ? (team === 'ALLY' ? '#1E3A5F' : '#2E294E') : gArmorFill}
+                    stroke="#0A0A0D"
+                    strokeWidth="0.55"
+                  />
+                  <path d="M0 -1.7 L2.2 -1.3 L2.6 2.8 L0 2.8 Z" fill={isStrategistClass ? '#0F172A' : gArmorShade} opacity="0.55" />
+                  {!isRangedArcher && !isStrategistClass && (
+                    <>
+                      <ellipse cx="-2.2" cy="-1.2" rx="1.05" ry="0.7" fill={gHelmetFill} stroke="#0F172A" strokeWidth="0.3" />
+                      <ellipse cx="2.2" cy="-1.2" rx="1.05" ry="0.7" fill={gHelmetShade} stroke="#0F172A" strokeWidth="0.3" />
                     </>
                   )}
-                  {/* Armored soldier torso */}
-                  <path d="M-2.5 2.7 L-1.9 -1.5 L1.9 -1.5 L2.5 2.7 Z" fill={tunicFill} stroke="#0B0E12" strokeWidth="0.5" />
-                  <rect x="-1.5" y="-0.8" width="3" height="1.5" fill={armorHighlight} opacity="0.65" />
-                  {/* Round steel helmet */}
-                  <circle cx="0" cy="-2.3" r="1.7" fill={helmetTone} stroke="#111827" strokeWidth="0.5" />
+                  <line x1="-1.1" y1="-0.9" x2="-0.8" y2="1.7" stroke="rgba(255,255,255,0.28)" strokeWidth="0.6" />
+
+                  {/* Locked Tower Shield for shield infantry / guardian */}
+                  {isShieldClass && (
+                    <g>
+                      <rect x="0.8" y="-1.6" width="3.4" height="4.8" rx="0.9" fill={team === 'ALLY' ? '#7F1D1D' : '#1E293B'} stroke="#94A3B8" strokeWidth="0.55" />
+                      <circle cx="2.5" cy="0.8" r="0.6" fill="#CBD5E1" />
+                    </g>
+                  )}
+
+                  {/* Class-distinct Headgear */}
+                  {isStrategistClass ? (
+                    <path d="M-2.1 -2.8 L0 -5.0 L2.1 -2.8 Z" fill="#1E293B" stroke="#0F172A" strokeWidth="0.45" />
+                  ) : isRangedArcher || isCrossbow ? (
+                    <path d="M-2.0 -2.4 Q0 -4.3 2.0 -2.4 Z" fill={team === 'ALLY' ? '#7C2D12' : '#334155'} stroke="#0F172A" strokeWidth="0.45" />
+                  ) : (
+                    <>
+                      <circle cx="0" cy="-2.7" r="1.8" fill={gHelmetFill} stroke="#0F172A" strokeWidth="0.5" />
+                      <path d="M-2.1 -2.3 Q0 -1.6 2.1 -2.3" fill="none" stroke="#1E293B" strokeWidth="0.55" />
+                      <path d="M-1.0 -3.7 Q-0.1 -4.2 0.8 -3.6" fill="none" stroke="#FFFFFF" strokeWidth="0.45" opacity="0.68" />
+                    </>
+                  )}
                 </g>
               );
             })}
 
-            {/* Subtle Front Commander Anchor (keeps hero centered without hiding the war banner) */}
+            {/* Sculpted 2.5D Central Commander Hero with Class-Accurate Weapon & Mount */}
             {(isNamedCommander || isBoss) && (
-              <g transform={`translate(46, ${isBoss ? 47 : 48.5}) scale(${isBoss ? 1.2 : 1.08})`}>
-                <ellipse cx="0" cy="4.2" rx="6.2" ry="2.2" fill="rgba(0,0,0,0.55)" />
-                {(troopFamily === 'CAVALRY' || isBoss || team === 'ALLY') && (
-                  <path
-                    d="M-5.4 2.4 C-4.8 -0.8, -0.4 -1.6, 3.6 -0.2 L6.4 -2.2 L5.5 2.1 L4.8 4.8 L2.8 4.8 L2.2 2.4 L-2.6 2.4 L-3.2 4.8 L-5.0 4.8 Z"
-                    fill={team === 'ALLY' ? '#F1F5F9' : '#1E1B18'}
-                    stroke="#0F172A"
-                    strokeWidth="0.7"
-                  />
-                )}
+              <g transform={`translate(46, ${isBoss ? 47 : 48.5}) scale(${isBoss ? 1.3 : 1.18})`}>
+                <ellipse cx="1.6" cy="5.8" rx="8.0" ry="2.8" fill="rgba(6,5,4,0.52)" />
                 <path
-                  d="M-3.4 2.2 L-2.8 -2.8 L2.8 -2.8 L3.4 2.2 Z"
-                  fill={team === 'ALLY' ? (hasActed ? '#6B3B3B' : '#B91C1C') : '#7F1D1D'}
+                  d="M-2.2 -3.6 Q-8.4 -0.4 -9.2 4.4 Q-5.6 5.0 -2.6 2.8 Z"
+                  fill={team === 'ALLY' ? '#5C1111' : '#1E293B'}
                   stroke="#0F172A"
-                  strokeWidth="0.65"
+                  strokeWidth="0.55"
                 />
-                <circle cx="0" cy="-4.6" r="2.1" fill="#F3CFB0" stroke="#1F1610" strokeWidth="0.5" />
+                {(isMountedClass || isBoss || (team === 'ALLY' && !isRangedArcher && !isStrategistClass)) && (
+                  <g>
+                    <path
+                      d="M-6.4 1.6 Q-9.4 0.8 -8.8 4.4"
+                      fill="none"
+                      stroke={team === 'ALLY' ? '#CBD5E1' : '#0F172A'}
+                      strokeWidth="1.2"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M-6.4 2.4 C-5.8 -1.2, -0.4 -2.2, 4.0 -0.2 L7.6 -3.2 L6.8 1.8 L5.8 5.6 L3.6 5.6 L2.9 2.6 L-2.8 2.6 L-3.6 5.6 L-5.8 5.6 Z"
+                      fill={team === 'ALLY' ? gHorseLightFill : gHorseDarkFill}
+                      stroke="#14110F"
+                      strokeWidth="0.72"
+                    />
+                    <path d="M-2.6 -0.2 L2.6 0.1 L2.0 3.0 L-2.4 3.0 Z" fill={gArmorFill} stroke="#1E293B" strokeWidth="0.45" />
+                    <path d="M4.2 -0.6 L7.2 -2.6 L6.6 0.6 Z" fill={gHelmetFill} stroke="#1E293B" strokeWidth="0.4" />
+                    <path d="M-3.5 -0.8 Q0 -1.8 3.2 -0.6" fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="0.65" />
+                  </g>
+                )}
+
+                {/* Hero Weapon Matching Troop Class */}
+                {isStrategistClass ? (
+                  <g>
+                    <line x1="2.8" y1="0.8" x2="6.2" y2="-7.2" stroke="#CBD5E1" strokeWidth="0.95" />
+                    <path d="M4.2 -6.8 Q8.2 -11.4 9.2 -6.0 Q6.8 -4.4 4.2 -6.8 Z" fill="#F8FAFC" stroke="#475569" strokeWidth="0.45" />
+                  </g>
+                ) : isRangedArcher || isCrossbow ? (
+                  <g>
+                    <path d="M2.6 -6.2 Q8.8 -1.2 2.6 3.6" fill="none" stroke="#9C7139" strokeWidth="1.35" strokeLinecap="round" />
+                    <line x1="2.6" y1="-6.0" x2="2.6" y2="3.4" stroke="#E2E8F0" strokeWidth="0.45" />
+                    <line x1="1.6" y1="-1.3" x2="8.8" y2="-2.2" stroke="#F8FAFC" strokeWidth="0.7" />
+                    <polygon points="9.6,-2.3 7.8,-3.2 8.0,-1.2" fill="#E2E8F0" />
+                  </g>
+                ) : isHalberd || isMountedClass || troopFamily === 'SPEAR' ? (
+                  <g>
+                    <line x1="1.8" y1="1.2" x2="7.6" y2="-10.8" stroke="#3B2B1E" strokeWidth="1.15" />
+                    <path d="M7.0 -9.4 Q10.0 -11.6 7.8 -14.2 L6.4 -9.4 Z" fill={gHelmetFill} stroke="#0F172A" strokeWidth="0.5" />
+                  </g>
+                ) : (
+                  <g>
+                    <line x1="2.6" y1="0.6" x2="6.8" y2="-5.4" stroke="#3B2B1E" strokeWidth="1.15" />
+                    <path
+                      d="M6.2 -4.8 Q9.6 -9.4 7.4 -13.0 Q5.6 -9.4 4.8 -5.2 Z"
+                      fill={gHelmetFill}
+                      stroke="#0F172A"
+                      strokeWidth="0.55"
+                    />
+                  </g>
+                )}
+
                 <path
-                  d="M-2.2 -5.0 Q0 -7.6 2.2 -5.0 Z"
-                  fill={isBoss ? '#D97706' : team === 'ALLY' ? '#E5E7EB' : '#94A3B8'}
-                  stroke="#111827"
-                  strokeWidth="0.5"
+                  d="M-3.9 2.4 L-3.3 -3.1 Q0 -4.1 3.3 -3.1 L3.9 2.4 Z"
+                  fill={gArmorFill}
+                  stroke="#0F172A"
+                  strokeWidth="0.7"
                 />
+                <path d="M0 -3.6 L3.2 -3.0 L3.8 2.3 L0 2.3 Z" fill={gArmorShade} opacity="0.55" />
+                <ellipse cx="-3.3" cy="-2.6" rx="1.45" ry="0.95" fill={gHelmetFill} stroke="#0F172A" strokeWidth="0.45" />
+                <ellipse cx="3.3" cy="-2.6" rx="1.45" ry="0.95" fill={gHelmetShade} stroke="#0F172A" strokeWidth="0.45" />
+                <path d="M-1.8 -2.8 L-0.4 -2.8 L-0.7 1.4 L-1.9 1.4 Z" fill="rgba(255,255,255,0.22)" />
+                <line x1="-3.0" y1="0.8" x2="3.0" y2="0.8" stroke="#6E5D46" strokeWidth="0.9" />
+                <circle cx="0" cy="-5.2" r="2.3" fill="#F0C8A4" stroke="#241913" strokeWidth="0.55" />
+                <path d="M-2.4 -5.6 Q0 -8.5 2.4 -5.6 Z" fill={gHelmetFill} stroke="#0F172A" strokeWidth="0.55" />
+                <path d="M-2.7 -5.3 Q0 -4.5 2.7 -5.3" fill="none" stroke="#1E293B" strokeWidth="0.55" />
+                {isBoss ? (
+                  <>
+                    <path d="M-1.8 -7.3 Q-4.6 -11.4 -6.4 -10.8" fill="none" stroke="#DC2626" strokeWidth="1.25" strokeLinecap="round" />
+                    <path d="M1.8 -7.3 Q4.6 -11.4 6.4 -10.8" fill="none" stroke="#DC2626" strokeWidth="1.25" strokeLinecap="round" />
+                  </>
+                ) : (
+                  <path d="M0 -7.6 Q2.6 -11.0 5.4 -8.2" fill="none" stroke={team === 'ALLY' ? '#DC2626' : '#64748B'} strokeWidth="1.25" strokeLinecap="round" />
+                )}
               </g>
             )}
           </g>
         </>
       )}
 
-      {/* Video-Accurate Banners: Tall Vertical Silk War Banner (Allied/Named) vs Horizontal Teal Pennant (Enemy Regular) */}
-      {showBanner && !isAzureDragon && !isNaval && (
+      {/* Video-Accurate Curved 3D Vertical Silk War Banners (no bright gold borders, no beast override) */}
+      {showBanner && !isNaval && (
         team === 'ALLY' || isBoss || isNamedCommander ? (() => {
-          const silkColor =
-            team === 'ALLY'
-              ? faction === 'SHU'
-                ? '#1F5E3B'
-                : faction === 'WEI'
-                ? '#1E3A6E'
-                : faction === 'WU'
-                ? '#8C2323'
-                : '#8A631B'
-              : isBoss
-              ? '#7F1D1D'
-              : '#334155';
-          const silkTrim =
-            team === 'ALLY'
-              ? faction === 'WARLORD'
-                ? '#FDE68A'
-                : '#E5D3A8'
-              : '#FBBF24';
-          const textColor = team === 'ALLY' && faction === 'WARLORD' ? '#FFFBEB' : '#FEF9E7';
           const rawLabel = (bannerLabel || (team === 'ALLY' ? '軍' : '敵')).slice(0, 2);
           const chars = rawLabel.split('');
+          const hid = heroId || '';
+          const isWhiteHorseBanner =
+            hid === 'gongsunzan' || rawLabel.includes('白') || rawLabel.includes('馬');
+          const isImperialOchre = hid === 'lvbu' || hid === 'yuanshao' || hid === 'caocao';
+          const isCrimsonSilk = hid === 'zhanghe' || hid === 'sunshangxiang' || hid === 'zhouyu' || hid === 'dianwei' || hid === 'xuchu';
+          const isObsidianSilk = hid === 'xiahouyuan' || hid === 'xiahoudun' || hid === 'baiqi';
+          const isEmeraldSilk = hid === 'guanyu' || hid === 'zhurong' || hid === 'zhaoyun' || hid === 'machao';
+          const isRoyalNavy = hid === 'liubei' || hid === 'zhangliao' || hid === 'zhugeliang' || hid === 'guojia';
+
+          let silkColor = '#1E3A6E';
+          let silkTrim = '#5B5347';
+          let textColor = '#F5F0E6';
+          let textStroke = 'rgba(0,0,0,0.72)';
+
+          if (isWhiteHorseBanner) {
+            silkColor = '#DCD4C0';
+            silkTrim = '#4A4338';
+            textColor = '#1C1917';
+            textStroke = 'rgba(255,255,255,0.45)';
+          } else if (isObsidianSilk || (team === 'ENEMY' && !isBoss)) {
+            silkColor = '#262930';
+            silkTrim = '#4A4D56';
+            textColor = '#E7E0D3';
+          } else if (isImperialOchre) {
+            silkColor = '#8A6320';
+            silkTrim = '#4B3719';
+            textColor = '#FFF8EB';
+          } else if (isCrimsonSilk || isBoss) {
+            silkColor = '#841C1C';
+            silkTrim = '#4A1212';
+            textColor = '#FDF2F2';
+          } else if (isEmeraldSilk) {
+            silkColor = '#1C5638';
+            silkTrim = '#113422';
+            textColor = '#ECFDF5';
+          } else if (isRoyalNavy) {
+            silkColor = '#1C3666';
+            silkTrim = '#10203E';
+            textColor = '#EFF6FF';
+          } else if (team === 'ALLY') {
+            silkColor =
+              faction === 'SHU'
+                ? '#1F5639'
+                : faction === 'WEI'
+                ? '#1C3666'
+                : faction === 'WU'
+                ? '#842020'
+                : '#785722';
+            silkTrim = '#3D352C';
+          }
+
           return (
-            <g data-testid="unit-regiment-banner" transform="translate(36, 6)">
-              {/* Vertical pole & crossbar */}
-              <line x1="10" y1="36" x2="10" y2="2" stroke="#2B1F16" strokeWidth="1.9" strokeLinecap="round" />
-              <line x1="1" y1="5.5" x2="19" y2="5.5" stroke="#2B1F16" strokeWidth="1.8" strokeLinecap="round" />
-              <polygon points="10,-1.2 12.2,2.2 10,4.2 7.8,2.2" fill="#FDE047" stroke="#5C3B0C" strokeWidth="0.45" />
-              {/* Vertical cloth war banner with twin swallowtail bottom cuts */}
+            <g data-testid="unit-regiment-banner" transform="translate(36, 4)">
+              {/* Ground-anchored turned lacquered wooden pole & crossbar */}
+              <line x1="10" y1="40" x2="10" y2="2" stroke="#1F1610" strokeWidth="2.1" strokeLinecap="round" />
+              <line x1="9.4" y1="40" x2="9.4" y2="2" stroke="#523E2D" strokeWidth="0.6" strokeLinecap="round" />
+              <line x1="0.8" y1="5.6" x2="19.2" y2="5.6" stroke="#241912" strokeWidth="2.0" strokeLinecap="round" />
+              <circle cx="0.8" cy="5.6" r="1.0" fill="#6E5D46" stroke="#1C140D" strokeWidth="0.3" />
+              <circle cx="19.2" cy="5.6" r="1.0" fill="#6E5D46" stroke="#1C140D" strokeWidth="0.3" />
+              {/* Antique iron spearhead finial */}
+              <polygon points="10,-1.5 12.1,2.2 10,4.2 7.9,2.2" fill="#94A3B8" stroke="#1E293B" strokeWidth="0.45" />
+              {/* Gently billowing 3D vertical cloth banner */}
               <path
-                d="M2.5 5.8 L17.5 5.8 L17.5 31.5 L13.8 28 L10 31.5 L6.2 28 L2.5 31.5 Z"
+                d="M2.2 5.9 Q10 4.9 17.8 5.9 Q18.6 18 17.6 32.6 L14.0 28.4 Q10 29.8 6.0 28.4 L2.4 32.6 Q1.4 18 2.2 5.9 Z"
                 fill={silkColor}
                 stroke={silkTrim}
-                strokeWidth="0.95"
+                strokeWidth="0.85"
               />
-              {/* Inner stitched border line */}
-              <rect x="4.3" y="7.8" width="11.4" height="19.2" fill="none" stroke={silkTrim} strokeWidth="0.45" opacity="0.58" />
+              {/* Subtle folded silk shade stripes (zero gradient def cost) */}
+              <path
+                d="M2.4 6.2 L6.4 6.2 L6.2 28.4 L2.4 32.2 Z"
+                fill="#000000"
+                opacity="0.16"
+              />
+              <path
+                d="M11.6 5.9 L14.4 5.9 L14.2 28.6 L11.4 29.0 Z"
+                fill="#FFFFFF"
+                opacity="0.12"
+              />
+              {/* Subtle inner stitched thread line */}
+              <path
+                d="M4.0 7.7 L16.0 7.7 L15.8 27.6 L4.2 27.6 Z"
+                fill="none"
+                stroke={textColor}
+                strokeWidth="0.4"
+                opacity="0.24"
+              />
               {/* Bold vertical serif calligraphy emblem */}
               {chars.length === 1 ? (
                 <text
                   x="10"
-                  y="21.5"
+                  y="21.8"
                   textAnchor="middle"
                   fill={textColor}
-                  fontSize="11.5"
+                  fontSize="11.8"
                   fontWeight="900"
                   fontFamily="serif"
-                  stroke="rgba(0,0,0,0.65)"
-                  strokeWidth="0.4"
+                  stroke={textStroke}
+                  strokeWidth="0.38"
                 >
                   {chars[0]}
                 </text>
@@ -1196,24 +1460,24 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
                     y="15.8"
                     textAnchor="middle"
                     fill={textColor}
-                    fontSize="8.6"
+                    fontSize="8.9"
                     fontWeight="900"
                     fontFamily="serif"
-                    stroke="rgba(0,0,0,0.6)"
-                    strokeWidth="0.3"
+                    stroke={textStroke}
+                    strokeWidth="0.32"
                   >
                     {chars[0]}
                   </text>
                   <text
                     x="10"
-                    y="24.6"
+                    y="24.8"
                     textAnchor="middle"
                     fill={textColor}
-                    fontSize="8.6"
+                    fontSize="8.9"
                     fontWeight="900"
                     fontFamily="serif"
-                    stroke="rgba(0,0,0,0.6)"
-                    strokeWidth="0.3"
+                    stroke={textStroke}
+                    strokeWidth="0.32"
                   >
                     {chars[1]}
                   </text>
@@ -1222,19 +1486,18 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
             </g>
           );
         })() : (
-          /* Enemy Subordinate / Regular Unit: Crisp Horizontal Teal-Blue Waving Pennant */
-          <g data-testid="unit-regiment-banner" transform="translate(51, 10)">
-            <line x1="2" y1="36" x2="2" y2="3" stroke="#1E293B" strokeWidth="1.7" strokeLinecap="round" />
-            <circle cx="2" cy="2.5" r="1.4" fill="#94A3B8" stroke="#0F172A" strokeWidth="0.4" />
+          /* Enemy Subordinate / Regular Unit: 3D-shaded Waving Teal-Blue Pennant */
+          <g data-testid="unit-regiment-banner" transform="translate(50, 8)">
+            <line x1="2" y1="39" x2="2" y2="3" stroke="#1E293B" strokeWidth="1.9" strokeLinecap="round" />
+            <circle cx="2" cy="2.4" r="1.4" fill="#64748B" stroke="#0F172A" strokeWidth="0.4" />
             <path
-              d="M2.5 5.2 L22 4.4 L19.2 9.4 L22.5 14.5 L2.5 14.2 Z"
-              fill="#0E7490"
-              stroke="#67E8F9"
+              d="M2.5 5.2 Q12 3.2 23.2 4.6 L19.8 9.6 L23.5 14.8 Q12 13.6 2.5 14.5 Z"
+              fill={gPennantFill}
+              stroke="#083344"
               strokeWidth="0.7"
-              strokeOpacity="0.65"
             />
-            <line x1="4" y1="8.2" x2="18" y2="7.9" stroke="#CFFAFE" strokeWidth="0.6" opacity="0.5" />
-            <line x1="4" y1="11.2" x2="17" y2="11.0" stroke="#CFFAFE" strokeWidth="0.6" opacity="0.35" />
+            <path d="M3.5 8.1 Q11 7.0 18.8 7.8" fill="none" stroke="#BAE6FD" strokeWidth="0.65" opacity="0.5" />
+            <path d="M3.5 11.4 Q10.5 10.6 17.8 11.2" fill="none" stroke="#BAE6FD" strokeWidth="0.55" opacity="0.32" />
           </g>
         )
       )}
