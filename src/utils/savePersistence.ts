@@ -174,6 +174,9 @@ export function shouldFlushSaveImmediately(
   if (prev.sacredRelics !== next.sacredRelics) {
     return true;
   }
+  if (prev.seasonalEvents !== next.seasonalEvents) {
+    return true;
+  }
   return false;
 }
 

@@ -29,6 +29,7 @@ import {
   Wheat,
   Sparkles,
   Gem,
+  Gift,
 } from 'lucide-react';
 import {
   BACKDROP_IMPERIAL_SCROLL,
@@ -112,6 +113,25 @@ import {
   rollSacredRelicEngravingSlots,
 } from './data/sacredRelics';
 import type { RelicRollFeedback } from './components/RelicHallView';
+import {
+  CHRISTMAS_GIFT_POOL,
+  SEASONAL_CHECKINS,
+  SEASONAL_EVENT_META,
+  SEASONAL_MISSIONS,
+  SEASONAL_SHOP_ITEMS,
+  SPECIAL_TROOP_DRAW_POOL,
+  SPECIAL_TROOP_MILESTONES,
+  WELCOME_EVENT_REWARD,
+  applySeasonalRewardToSave,
+  canClaimEventCheckin,
+  countClaimableSeasonalEventBadges,
+  formatRewardBundleSummary,
+  getUnlockedSpecialRegimentCountForEvents,
+  mergeRewardBundles,
+  normalizeSeasonalEventsState,
+  rollNewYearFortune,
+  rollWeightedEntry,
+} from './data/seasonalEvents';
 import {
   FORMATION_GRID_ORDER,
   HERO_STAT_SHOP_ITEMS,
@@ -265,6 +285,8 @@ import {
   SpecialTalismanId,
   SpecialTalismanState,
   SacredRelicId,
+  SeasonalEventId,
+  SeasonalEventRewardBundle,
   StrategicFlagState,
   TaehakCurriculumId,
   ThreeExcellencySeatId,
@@ -618,6 +640,8 @@ import { RpgToastItem, RpgToastStack, RpgToastTone } from './components/RpgToast
 import { WarlordCommandModal } from './components/WarlordCommandModal';
 import { PatchNotesTimelineModal } from './components/PatchNotesTimelineModal';
 import { WarCouncilBriefingModal } from './components/WarCouncilBriefingModal';
+import { SquadReadinessTooltip } from './components/SquadReadinessTooltip';
+import type { EventRewardReveal } from './components/SeasonalEventsModal';
 import {
   getUnreadPatchCount,
   readLastReadPatchWaveId,
@@ -643,6 +667,7 @@ const BattleView = React.lazy(() => import('./components/BattleView').then((m) =
 const RecruitModal = React.lazy(() => import('./components/RecruitModal').then((m) => ({ default: m.RecruitModal })));
 const StarterCampModal = React.lazy(() => import('./components/RecruitModal').then((m) => ({ default: m.StarterCampModal })));
 const QuestsAchievementsModal = React.lazy(() => import('./components/QuestsAchievementsModal').then((m) => ({ default: m.QuestsAchievementsModal })));
+const SeasonalEventsModal = React.lazy(() => import('./components/SeasonalEventsModal').then((m) => ({ default: m.SeasonalEventsModal })));
 const WarLedgerModal = React.lazy(() => import('./components/WarLedgerModal').then((m) => ({ default: m.WarLedgerModal })));
 const StrategyTechModal = React.lazy(() => import('./components/StrategyTechModal').then((m) => ({ default: m.StrategyTechModal })));
 const ImperialEventModal = React.lazy(() => import('./components/ImperialEventModal').then((m) => ({ default: m.ImperialEventModal })));
@@ -925,6 +950,7 @@ function createEmptySave(): GameSaveState {
     masterEmblems: normalizeMasterEmblemsState(undefined),
     specialTalismans: normalizeSpecialTalismansState(undefined),
     sacredRelics: normalizeSacredRelicsState(undefined),
+    seasonalEvents: normalizeSeasonalEventsState(undefined),
     paladinSanctuary: createDefaultPaladinSanctuaryState(),
     horses: [
       createRandomBasicHorse({
@@ -1477,6 +1503,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
       masterEmblems: normalizeMasterEmblemsState(parsed.masterEmblems),
       specialTalismans: normalizeSpecialTalismansState(parsed.specialTalismans),
       sacredRelics: normalizeSacredRelicsState(parsed.sacredRelics),
+      seasonalEvents: normalizeSeasonalEventsState(parsed.seasonalEvents),
       citadelMasterForgeInvestment:
         typeof parsed.citadelMasterForgeInvestment === 'number' &&
         Number.isFinite(parsed.citadelMasterForgeInvestment)
@@ -2095,6 +2122,9 @@ export default function App() {
   const [showCommandModal, setShowCommandModal] = useState(false);
   const [showPatchNotesModal, setShowPatchNotesModal] = useState(false);
   const [showWarCouncilModal, setShowWarCouncilModal] = useState(false);
+  const [showSeasonalEventsModal, setShowSeasonalEventsModal] = useState(false);
+  const [lastEventReveal, setLastEventReveal] = useState<EventRewardReveal | null>(null);
+  const eventRevealSeqRef = useRef(0);
   const [lastReadPatchWaveId, setLastReadPatchWaveId] = useState<string | null>(() =>
     readLastReadPatchWaveId()
   );
@@ -2258,6 +2288,7 @@ export default function App() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.key === 'Escape') {
+        if (showSeasonalEventsModal) { setShowSeasonalEventsModal(false); return; }
         if (showPatchNotesModal) { setShowPatchNotesModal(false); return; }
         if (showWarCouncilModal) { setShowWarCouncilModal(false); return; }
         if (showCommandModal) { setShowCommandModal(false); return; }
@@ -2331,9 +2362,15 @@ export default function App() {
     showPetModal,
     showQuestsModal,
     showRecruit,
+    showSeasonalEventsModal,
     showTechModal,
     showWarCouncilModal,
   ]);
+
+  const unclaimedSeasonalEventCount = useMemo(
+    () => countClaimableSeasonalEventBadges(save),
+    [save]
+  );
 
   const unreadPatchCount = useMemo(
     () => getUnreadPatchCount(lastReadPatchWaveId),
@@ -5371,6 +5408,394 @@ export default function App() {
         : `${def.name} 세공 완료 (${changedIndices.length}개 슬롯 갱신)`,
       hitPlus4Indices.length > 0 ? 'success' : 'info',
       hitPlus4Indices.length > 0 ? 4000 : 2400
+    );
+  };
+
+  const pushEventReveal = (
+    title: string,
+    rarity: 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY',
+    rewards: SeasonalEventRewardBundle,
+    subtitle?: string
+  ) => {
+    eventRevealSeqRef.current += 1;
+    setLastEventReveal({
+      title,
+      rarity,
+      rewards,
+      subtitle,
+      nonce: eventRevealSeqRef.current,
+    });
+  };
+
+  const handleClaimEventWelcome = () => {
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.welcomeClaimed) {
+      playSfx('select');
+      pushToast('이미 이벤트 개막 기념 선물을 수령했습니다.', 'warning');
+      return;
+    }
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.welcomeClaimed) return prev;
+      const rewarded = applySeasonalRewardToSave(prev, WELCOME_EVENT_REWARD);
+      return {
+        ...rewarded,
+        seasonalEvents: {
+          ...normalizeSeasonalEventsState(rewarded.seasonalEvents),
+          welcomeClaimed: true,
+        },
+      };
+    });
+    pushEventReveal(
+      '이벤트 시스템 개막 기념 선물',
+      'LEGENDARY',
+      WELCOME_EVENT_REWARD,
+      '성야의 종·황금 복주머니·사열 훈장 각 60개 및 군자금을 받았습니다!'
+    );
+    playSfx('levelup');
+    pushToast(
+      `개막 선물 수령! ${formatRewardBundleSummary(WELCOME_EVENT_REWARD).slice(0, 3).join(' · ')}`,
+      'loot',
+      3800
+    );
+  };
+
+  const handleClaimEventCheckin = (eventId: SeasonalEventId) => {
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    const meta = SEASONAL_EVENT_META[eventId];
+    const check = canClaimEventCheckin(ev, eventId, save.day);
+    if (!check.canClaim || !check.nextDayIndex) {
+      playSfx('select');
+      pushToast(
+        check.nextDayIndex === null
+          ? `${meta.title} 7일 출석을 모두 완료했습니다.`
+          : '오늘은 이미 출석 보상을 수령했습니다. 다음 날 다시 확인하세요.',
+        'warning'
+      );
+      return;
+    }
+    const dayIndex = check.nextDayIndex;
+    const reward = SEASONAL_CHECKINS[eventId][dayIndex - 1];
+    if (!reward) return;
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      const pCheck = canClaimEventCheckin(pEv, eventId, prev.day);
+      if (!pCheck.canClaim || !pCheck.nextDayIndex) return prev;
+      const pReward = SEASONAL_CHECKINS[eventId][pCheck.nextDayIndex - 1];
+      if (!pReward) return prev;
+      const rewarded = applySeasonalRewardToSave(prev, pReward);
+      const nextEv = normalizeSeasonalEventsState(rewarded.seasonalEvents);
+      return {
+        ...rewarded,
+        seasonalEvents: {
+          ...nextEv,
+          checkinsClaimed: {
+            ...nextEv.checkinsClaimed,
+            [eventId]: [...(nextEv.checkinsClaimed[eventId] ?? []), pCheck.nextDayIndex],
+          },
+          lastCheckinDayByEvent: {
+            ...nextEv.lastCheckinDayByEvent,
+            [eventId]: prev.day,
+          },
+        },
+      };
+    });
+    pushEventReveal(
+      `${meta.title} · ${dayIndex}일차 출석 보상`,
+      dayIndex === 7 ? 'LEGENDARY' : dayIndex >= 5 ? 'EPIC' : 'RARE',
+      reward
+    );
+    playSfx(dayIndex === 7 ? 'levelup' : 'seal_stamp');
+    pushToast(`${dayIndex}일차 출석 보상 수령!`, 'loot', 3000);
+  };
+
+  const handleClaimEventMission = (missionId: string) => {
+    const mission = SEASONAL_MISSIONS.find((m) => m.id === missionId);
+    if (!mission) return;
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.claimedMissionIds.includes(missionId)) {
+      playSfx('select');
+      pushToast('이미 수령한 임무 보상입니다.', 'warning');
+      return;
+    }
+    if (mission.getProgress(save) < mission.target) {
+      playSfx('select');
+      pushToast('아직 임무 목표를 달성하지 못했습니다.', 'warning');
+      return;
+    }
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.claimedMissionIds.includes(missionId)) return prev;
+      if (mission.getProgress(prev) < mission.target) return prev;
+      const rewarded = applySeasonalRewardToSave(prev, mission.rewards);
+      const nextEv = normalizeSeasonalEventsState(rewarded.seasonalEvents);
+      return {
+        ...rewarded,
+        seasonalEvents: {
+          ...nextEv,
+          claimedMissionIds: [...nextEv.claimedMissionIds, missionId],
+        },
+      };
+    });
+    pushEventReveal(`임무 완료 · ${mission.title}`, 'RARE', mission.rewards, mission.description);
+    playSfx('seal_stamp');
+    pushToast(`${mission.title} 보상 수령!`, 'loot', 3000);
+  };
+
+  const handleBuyEventShopItem = (itemId: string) => {
+    const item = SEASONAL_SHOP_ITEMS.find((x) => x.id === itemId);
+    if (!item) return;
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    const meta = SEASONAL_EVENT_META[item.eventId];
+    const bought = ev.shopPurchases[itemId] ?? 0;
+    if (item.maxPurchases > 0 && bought >= item.maxPurchases) {
+      playSfx('select');
+      pushToast('구매 제한 횟수에 도달했습니다.', 'warning');
+      return;
+    }
+    if ((ev.currencies[item.costCurrency] ?? 0) < item.costAmount) {
+      playSfx('select');
+      pushToast(`${meta.currencyLabel}이(가) 부족합니다.`, 'warning');
+      return;
+    }
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      const pBought = pEv.shopPurchases[itemId] ?? 0;
+      if (item.maxPurchases > 0 && pBought >= item.maxPurchases) return prev;
+      if ((pEv.currencies[item.costCurrency] ?? 0) < item.costAmount) return prev;
+      const deducted: GameSaveState = {
+        ...prev,
+        seasonalEvents: {
+          ...pEv,
+          currencies: {
+            ...pEv.currencies,
+            [item.costCurrency]: pEv.currencies[item.costCurrency] - item.costAmount,
+          },
+          shopPurchases: {
+            ...pEv.shopPurchases,
+            [itemId]: pBought + 1,
+          },
+        },
+      };
+      return applySeasonalRewardToSave(deducted, item.rewards);
+    });
+    pushEventReveal(`교환 완료 · ${item.title}`, item.rarity, item.rewards, item.description);
+    playSfx('seal_stamp');
+    pushToast(`${item.title} 교환 완료!`, 'loot', 2800);
+  };
+
+  const RARITY_ORDER: Record<'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY', number> = {
+    COMMON: 0,
+    RARE: 1,
+    EPIC: 2,
+    LEGENDARY: 3,
+  };
+
+  const handleDrawChristmasGift = (count: 1 | 5) => {
+    const meta = SEASONAL_EVENT_META.christmas;
+    const cost = count === 5 ? meta.drawCostFive : meta.drawCostSingle;
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.currencies.bells < cost) {
+      playSfx('select');
+      pushToast(`성야의 종이 부족합니다. (필요 ${cost})`, 'warning');
+      return;
+    }
+    const rolled = Array.from({ length: count }, () => rollWeightedEntry(CHRISTMAS_GIFT_POOL));
+    let merged: SeasonalEventRewardBundle = {};
+    let bestRarity: 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY' = 'COMMON';
+    for (const r of rolled) {
+      merged = mergeRewardBundles(merged, r.rewards);
+      if (RARITY_ORDER[r.rarity] > RARITY_ORDER[bestRarity]) bestRarity = r.rarity;
+    }
+    const summaryLabel =
+      count === 1 ? rolled[0].label : rolled.map((r) => r.label).join(' · ');
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.currencies.bells < cost) return prev;
+      const afterSpend: GameSaveState = {
+        ...prev,
+        seasonalEvents: {
+          ...pEv,
+          currencies: { ...pEv.currencies, bells: pEv.currencies.bells - cost },
+          christmasDrawCount: pEv.christmasDrawCount + count,
+        },
+      };
+      return applySeasonalRewardToSave(afterSpend, merged);
+    });
+    pushEventReveal(
+      count === 1 ? `성야의 선물 · ${rolled[0].label}` : '성야의 선물 5회 뽑기 결과',
+      bestRarity,
+      merged,
+      summaryLabel
+    );
+    playSfx(bestRarity === 'LEGENDARY' ? 'levelup' : 'combo');
+    pushToast(
+      bestRarity === 'LEGENDARY'
+        ? `성탄 대박! ${rolled.find((r) => r.rarity === 'LEGENDARY')?.label ?? '전설 보상'} 획득!`
+        : `성야의 선물 ${count}회 뽑기 완료!`,
+      bestRarity === 'LEGENDARY' ? 'success' : 'loot',
+      3400
+    );
+  };
+
+  const handleDrawNewYearFortune = () => {
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.newYearLastFortuneDay >= save.day) {
+      playSfx('select');
+      pushToast('오늘은 이미 신년 운세 죽통을 뽑았습니다. 다음 날 다시 뽑을 수 있습니다.', 'warning');
+      return;
+    }
+    const fortune = rollNewYearFortune();
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.newYearLastFortuneDay >= prev.day) return prev;
+      const rewarded = applySeasonalRewardToSave(prev, fortune.rewards);
+      const nextEv = normalizeSeasonalEventsState(rewarded.seasonalEvents);
+      return {
+        ...rewarded,
+        seasonalEvents: {
+          ...nextEv,
+          newYearLastFortuneDay: prev.day,
+          newYearLastFortuneId: fortune.id,
+          newYearFortuneCount: pEv.newYearFortuneCount + 1,
+        },
+      };
+    });
+    const rarity =
+      fortune.id === 'DAEGIL'
+        ? 'LEGENDARY'
+        : fortune.id === 'SANGGIL'
+        ? 'EPIC'
+        : fortune.id === 'JUNGGIL'
+        ? 'RARE'
+        : 'COMMON';
+    pushEventReveal(
+      `오늘의 신년 운세 · ${fortune.label} (${fortune.hanja})`,
+      rarity,
+      fortune.rewards,
+      fortune.quote
+    );
+    playSfx(fortune.id === 'DAEGIL' ? 'levelup' : 'seal_stamp');
+    pushToast(`오늘의 운세: [${fortune.label}]! 보상이 지급되었습니다.`, 'loot', 3600);
+  };
+
+  const handleClaimNewYearSebae = () => {
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.newYearLastSebaeDay >= save.day) {
+      playSfx('select');
+      pushToast('오늘은 이미 새해 세배 덕담 포상을 받았습니다.', 'warning');
+      return;
+    }
+    const sebaeReward: SeasonalEventRewardBundle = {
+      luckyBags: 25,
+      gold: 1000,
+      food: 200,
+    };
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.newYearLastSebaeDay >= prev.day) return prev;
+      const rewarded = applySeasonalRewardToSave(prev, sebaeReward);
+      const nextEv = normalizeSeasonalEventsState(rewarded.seasonalEvents);
+      return {
+        ...rewarded,
+        seasonalEvents: {
+          ...nextEv,
+          newYearLastSebaeDay: prev.day,
+        },
+      };
+    });
+    pushEventReveal(
+      '새해 세배 & 덕담 포상',
+      'RARE',
+      sebaeReward,
+      '새해 복 많이 받으세요! 장수들이 군주께 세배를 올리고 축복을 전합니다.'
+    );
+    playSfx('seal_stamp');
+    pushToast('새해 세배 덕담 포상을 수령했습니다!', 'loot', 3000);
+  };
+
+  const handleClaimTroopMilestone = (milestoneCount: number) => {
+    const ms = SPECIAL_TROOP_MILESTONES.find((m) => m.count === milestoneCount);
+    if (!ms) return;
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.claimedTroopMilestones.includes(milestoneCount)) {
+      playSfx('select');
+      pushToast('이미 수령한 특수병종 업적 보상입니다.', 'warning');
+      return;
+    }
+    const unlockedCnt = getUnlockedSpecialRegimentCountForEvents(save);
+    if (unlockedCnt < milestoneCount) {
+      playSfx('select');
+      pushToast(`특수병종 ${milestoneCount}종 해금 후 수령할 수 있습니다.`, 'warning');
+      return;
+    }
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.claimedTroopMilestones.includes(milestoneCount)) return prev;
+      if (getUnlockedSpecialRegimentCountForEvents(prev) < milestoneCount) return prev;
+      const rewarded = applySeasonalRewardToSave(prev, ms.rewards);
+      const nextEv = normalizeSeasonalEventsState(rewarded.seasonalEvents);
+      return {
+        ...rewarded,
+        seasonalEvents: {
+          ...nextEv,
+          claimedTroopMilestones: [...nextEv.claimedTroopMilestones, milestoneCount],
+        },
+      };
+    });
+    pushEventReveal(
+      `특수병종 업적 달성 · ${ms.title}`,
+      milestoneCount >= 6 ? 'LEGENDARY' : milestoneCount >= 4 ? 'EPIC' : 'RARE',
+      ms.rewards
+    );
+    playSfx(milestoneCount >= 6 ? 'levelup' : 'seal_stamp');
+    pushToast(`${ms.title} 보상 수령!`, 'loot', 3200);
+  };
+
+  const handleDrawTroopSupply = (count: 1 | 5) => {
+    const meta = SEASONAL_EVENT_META.special_troop;
+    const cost = count === 5 ? meta.drawCostFive : meta.drawCostSingle;
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.currencies.drillMedals < cost) {
+      playSfx('select');
+      pushToast(`사열 훈장이 부족합니다. (필요 ${cost})`, 'warning');
+      return;
+    }
+    const rolled = Array.from({ length: count }, () => rollWeightedEntry(SPECIAL_TROOP_DRAW_POOL));
+    let merged: SeasonalEventRewardBundle = {};
+    let bestRarity: 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY' = 'COMMON';
+    for (const r of rolled) {
+      merged = mergeRewardBundles(merged, r.rewards);
+      if (RARITY_ORDER[r.rarity] > RARITY_ORDER[bestRarity]) bestRarity = r.rarity;
+    }
+    const summaryLabel =
+      count === 1 ? rolled[0].label : rolled.map((r) => r.label).join(' · ');
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.currencies.drillMedals < cost) return prev;
+      const afterSpend: GameSaveState = {
+        ...prev,
+        seasonalEvents: {
+          ...pEv,
+          currencies: { ...pEv.currencies, drillMedals: pEv.currencies.drillMedals - cost },
+          troopDrawCount: pEv.troopDrawCount + count,
+        },
+      };
+      return applySeasonalRewardToSave(afterSpend, merged);
+    });
+    pushEventReveal(
+      count === 1 ? `정예 보급 · ${rolled[0].label}` : '정예 보급 5회 뽑기 결과',
+      bestRarity,
+      merged,
+      summaryLabel
+    );
+    playSfx(bestRarity === 'LEGENDARY' ? 'levelup' : 'combo');
+    pushToast(
+      bestRarity === 'LEGENDARY'
+        ? `사열 대박! ${rolled.find((r) => r.rarity === 'LEGENDARY')?.label ?? '전설 보급'} 획득!`
+        : `정예 보급 ${count}회 뽑기 완료!`,
+      bestRarity === 'LEGENDARY' ? 'success' : 'loot',
+      3400
     );
   };
 
@@ -12759,8 +13184,40 @@ export default function App() {
                 </div>
               )}
 
-              {/* Zone 3: War Council + Patch Notes + Warlord Hub + Forced Landscape Toggle + Primary Action */}
+              {/* Zone 3: Readiness Overview + Events + War Council + Patch Notes + Warlord Hub + Forced Landscape Toggle + Primary Action */}
               <div className={`shrink-0 flex items-center ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
+                <SquadReadinessTooltip
+                  save={save}
+                  compact={isCompactLandscape}
+                  disabled={Boolean(activeBattle)}
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                />
+                <button
+                  type="button"
+                  data-testid="open-seasonal-events-modal"
+                  onClick={() => {
+                    playSfx('scroll_open');
+                    setShowSeasonalEventsModal(true);
+                  }}
+                  title="이벤트: 크리스마스·신년·특수병종 축전"
+                  className={`rpg-btn-press relative inline-flex items-center gap-1 rounded-lg border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    unclaimedSeasonalEventCount > 0
+                      ? 'bg-[#35181C] border-[#E06C75] text-[#FFE0E3] hover:border-[#FCA5A5]'
+                      : 'bg-[#201811] border-[#6B5030] text-[#F2E0B6] hover:border-[#E5BC66]'
+                  } ${
+                    isCompactLandscape
+                      ? 'px-1.5 py-0.5 text-[10px]'
+                      : 'px-2 py-1.5 text-xs'
+                  }`}
+                >
+                  <Gift className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5 text-[#FCA5A5]'} />
+                  <span>이벤트</span>
+                  {unclaimedSeasonalEventCount > 0 && (
+                    <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white font-mono-num text-[10px] leading-4 text-center font-black">
+                      {unclaimedSeasonalEventCount}
+                    </span>
+                  )}
+                </button>
                 <button
                   type="button"
                   data-testid="open-war-council-modal"
@@ -14152,6 +14609,31 @@ export default function App() {
           setActiveTab('ROSTER');
         }}
       />
+      <Suspense fallback={null}>
+        <SeasonalEventsModal
+          open={showSeasonalEventsModal}
+          save={save}
+          lastReveal={lastEventReveal}
+          onClose={() => setShowSeasonalEventsModal(false)}
+          onClaimWelcome={handleClaimEventWelcome}
+          onClaimCheckin={handleClaimEventCheckin}
+          onClaimMission={handleClaimEventMission}
+          onBuyShopItem={handleBuyEventShopItem}
+          onDrawChristmasGift={handleDrawChristmasGift}
+          onDrawNewYearFortune={handleDrawNewYearFortune}
+          onClaimNewYearSebae={handleClaimNewYearSebae}
+          onClaimTroopMilestone={handleClaimTroopMilestone}
+          onDrawTroopSupply={handleDrawTroopSupply}
+          onOpenTroopHall={() => {
+            setShowSeasonalEventsModal(false);
+            setTroopHallInitialMode('TROOP');
+            setTroopHallModeNonce((n) => n + 1);
+            setTroopHallInitialScope('SPECIAL');
+            setTroopHallScopeNonce((n) => n + 1);
+            setActiveTab('TROOP_HALL');
+          }}
+        />
+      </Suspense>
       <RpgToastStack
         toasts={toasts}
         onDismiss={dismissToast}

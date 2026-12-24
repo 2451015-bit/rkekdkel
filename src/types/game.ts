@@ -2316,6 +2316,7 @@ export interface GameSaveState {
   masterEmblems?: Record<string, MasterEmblemState>;
   specialTalismans?: Record<string, SpecialTalismanState>;
   sacredRelics?: Partial<Record<SacredRelicId, SacredRelicState>>;
+  seasonalEvents?: SeasonalEventsState;
   horses?: HorseInstance[];
   horseItems?: HorseItemBag;
   orbBag?: OrbBag;
@@ -2864,6 +2865,46 @@ export interface SacredRelicState {
   engravingUnlocked: boolean;
   engravingSlots: (SacredRelicEngravingSlot | null)[];
   totalRerolls: number;
+}
+
+export type SeasonalEventId = 'christmas' | 'newyear' | 'special_troop';
+
+export type SeasonalEventCurrencyKey = 'bells' | 'luckyBags' | 'drillMedals';
+
+export interface SeasonalEventRewardBundle {
+  gold?: number;
+  refinementStones?: number;
+  recruitTickets?: number;
+  promotionSeals?: number;
+  masterBooks?: number;
+  classManuals?: number;
+  trainingTokens?: number;
+  formationFragments?: number;
+  iron?: number;
+  wood?: number;
+  stone?: number;
+  food?: number;
+  bells?: number;
+  luckyBags?: number;
+  drillMedals?: number;
+}
+
+export type SeasonalEventFortuneId = 'DAEGIL' | 'SANGGIL' | 'JUNGGIL' | 'SOGIL' | 'PYEONGGIL';
+
+export interface SeasonalEventsState {
+  welcomeClaimed: boolean;
+  currencies: Record<SeasonalEventCurrencyKey, number>;
+  checkinsClaimed: Record<SeasonalEventId, number[]>; // day indices 1..7
+  lastCheckinDayByEvent: Partial<Record<SeasonalEventId, number>>; // save.day
+  claimedMissionIds: string[];
+  shopPurchases: Record<string, number>;
+  christmasDrawCount: number;
+  newYearLastFortuneDay: number;
+  newYearLastFortuneId?: SeasonalEventFortuneId;
+  newYearLastSebaeDay: number;
+  newYearFortuneCount: number;
+  troopDrawCount: number;
+  claimedTroopMilestones: number[];
 }
 
 export type DuelStanceId = 'POWER' | 'STRATAGEM' | 'COUNTER' | 'ULTIMATE';
