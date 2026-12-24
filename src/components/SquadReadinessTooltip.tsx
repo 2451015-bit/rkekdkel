@@ -26,14 +26,22 @@ import { scoreUnitPower } from '../utils/progressionLogic';
 import { playSfx } from '../utils/sound';
 
 interface SquadReadinessTooltipProps {
-  save: GameSaveState;
+  deployedCount: number;
+  targetSlots: number;
+  readinessStatus: 'READY' | 'CAUTION' | 'LOW';
+  day: number;
+  getSave: () => GameSaveState;
   compact?: boolean;
   disabled?: boolean;
   onNavigateTab: (tab: 'ROSTER' | 'TROOP_HALL' | 'RELIC_HALL' | 'EXPEDITION') => void;
 }
 
-export const SquadReadinessTooltip: React.FC<SquadReadinessTooltipProps> = ({
-  save,
+export const SquadReadinessTooltip: React.FC<SquadReadinessTooltipProps> = React.memo(({
+  deployedCount,
+  targetSlots,
+  readinessStatus,
+  day,
+  getSave,
   compact = false,
   disabled = false,
   onNavigateTab,
@@ -59,32 +67,9 @@ export const SquadReadinessTooltip: React.FC<SquadReadinessTooltipProps> = ({
     };
   }, [open]);
 
-  const badgeSummary = useMemo(() => {
-    const deployedSlots = (save.formationSlots ?? []).filter((s) => Boolean(save.roster?.[s.heroId]));
-    const deployedCount = deployedSlots.length;
-    const maxSlots = Math.max(save.formationSlots?.length ?? 0, 5);
-    const targetSlots = Math.min(5, maxSlots);
-    const food = save.food ?? 0;
-    const rationMode = save.expeditionRationMode ?? 'STANDARD';
-    const foodCost = EXPEDITION_RATION_MODES[rationMode]?.foodCostPerBattle ?? 0;
-    const foodEnough = food >= foodCost || foodCost === 0;
-    const hasFront = deployedSlots.some((s) => s.row === 'FRONT');
-    const fillRatio = deployedCount > 0 ? Math.min(1, deployedCount / targetSlots) : 0;
-    const approxScore =
-      deployedCount === 0
-        ? 0
-        : Math.round(fillRatio * 60 + (hasFront ? 20 : 8) + (foodEnough ? 20 : 10));
-    const status: 'READY' | 'CAUTION' | 'LOW' =
-      approxScore >= 85 && deployedCount > 0
-        ? 'READY'
-        : approxScore >= 50 && deployedCount > 0
-        ? 'CAUTION'
-        : 'LOW';
-    return { deployedCount, targetSlots, status };
-  }, [save.formationSlots, save.roster, save.food, save.expeditionRationMode]);
-
   const summary = useMemo(() => {
     if (!open) return null;
+    const save = getSave();
     const formationDef = FORMATIONS[save.formationId];
     const maxSlots = Math.max(save.formationSlots?.length ?? 0, 5);
     const deployedSlots = (save.formationSlots ?? []).filter((s) => Boolean(save.roster?.[s.heroId]));
@@ -216,27 +201,27 @@ export const SquadReadinessTooltip: React.FC<SquadReadinessTooltipProps> = ({
       score,
       status,
     };
-  }, [open, save]);
+  }, [open, getSave, day, deployedCount, targetSlots, readinessStatus]);
 
-  const effectiveStatus = summary?.status ?? badgeSummary.status;
+  const effectiveStatus = summary?.status ?? readinessStatus;
   const statusMeta =
     effectiveStatus === 'READY'
       ? {
           label: '출전 준비 완료',
-          dot: 'bg-[#34D399] shadow-[0_0_8px_#34D399]',
+          dot: 'bg-[#34D399]',
           badge: 'border-[#34D399]/70 bg-[#123328] text-[#8FF5D1]',
           btnBorder: 'border-[#4CA97E]/75 bg-[#152820] text-[#C8FCE4] hover:border-[#6EE7B7]',
         }
       : effectiveStatus === 'CAUTION'
       ? {
           label: '정비 권장',
-          dot: 'bg-[#F5C451] shadow-[0_0_8px_#F5C451]',
+          dot: 'bg-[#F5C451]',
           badge: 'border-[#F5C451]/70 bg-[#3B2A11] text-[#FFE8A3]',
           btnBorder: 'border-[#A68148] bg-[#261D12] text-[#FDE68A] hover:border-[#F5C451]',
         }
       : {
           label: '편성 부족',
-          dot: 'bg-[#F87171] shadow-[0_0_8px_#F87171]',
+          dot: 'bg-[#F87171]',
           badge: 'border-[#F87171]/70 bg-[#3B1618] text-[#FECACA]',
           btnBorder: 'border-[#A84448] bg-[#2A1415] text-[#FECACA] hover:border-[#F87171]',
         };
@@ -254,13 +239,13 @@ export const SquadReadinessTooltip: React.FC<SquadReadinessTooltipProps> = ({
           setOpen((v) => !v);
         }}
         title="현재 부대 출전 준비 현황 상세 보기"
-        className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+        className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
           compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1.5 text-xs'
         } ${disabled ? 'border-[#2B2118] bg-[#18120D] text-[#5D5143] cursor-not-allowed' : statusMeta.btnBorder}`}
       >
         <span className={`w-2 h-2 rounded-full shrink-0 ${statusMeta.dot}`} />
         <span className="font-mono-num">
-          {badgeSummary.deployedCount}/{badgeSummary.targetSlots}
+          {deployedCount}/{targetSlots}
         </span>
         {!compact && <span className="hidden @xl:inline">출전</span>}
         <ChevronDown
@@ -289,7 +274,7 @@ export const SquadReadinessTooltip: React.FC<SquadReadinessTooltipProps> = ({
                   </span>
                 </div>
                 <div className="text-[10px] text-[#B8AA95] truncate">
-                  {summary.formationName} · 제{save.day}일 기준
+                  {summary.formationName} · 제{day}일 기준
                 </div>
               </div>
             </div>
@@ -504,4 +489,4 @@ export const SquadReadinessTooltip: React.FC<SquadReadinessTooltipProps> = ({
       )}
     </div>
   );
-};
+});

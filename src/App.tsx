@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Volume2,
   VolumeX,
@@ -640,7 +640,13 @@ import { RpgToastItem, RpgToastStack, RpgToastTone } from './components/RpgToast
 import { WarlordCommandModal } from './components/WarlordCommandModal';
 import { PatchNotesTimelineModal } from './components/PatchNotesTimelineModal';
 import { WarCouncilBriefingModal } from './components/WarCouncilBriefingModal';
-import { SquadReadinessTooltip } from './components/SquadReadinessTooltip';
+import { AppHeaderBar } from './components/AppHeaderBar';
+import { deduplicateMissionEnemies } from './utils/enemyDeduplication';
+import {
+  loadWarlordGauntletProgress,
+  saveWarlordGauntletProgress,
+  type WarlordGauntletCampaignDef,
+} from './data/warlordGauntletData';
 import type { EventRewardReveal } from './components/SeasonalEventsModal';
 import {
   getUnreadPatchCount,
@@ -2514,8 +2520,11 @@ export default function App() {
   }, [save.roster]);
 
   const missions = useMemo(
-    () => generateSandboxMissions(avgPartyLevel, save.missionsSeed),
-    [avgPartyLevel, save.missionsSeed]
+    () =>
+      generateSandboxMissions(avgPartyLevel, save.missionsSeed).map((m) =>
+        deduplicateMissionEnemies(m, save.roster)
+      ),
+    [avgPartyLevel, save.missionsSeed, save.roster]
   );
 
   // Choose initial 3-hero starter camp (All allies start at C등급 without starter troop flags)
@@ -3116,7 +3125,9 @@ export default function App() {
   const handleStartCitadelDefense = (mission: MissionDef) => {
     if (save.citadelDefenseDoneToday || save.formationSlots.length === 0) return;
     playSfx('skill');
-    setActiveBattle(randomizeMissionTerrainOnEntry(mission));
+    setActiveBattle(
+      deduplicateMissionEnemies(randomizeMissionTerrainOnEntry(mission), save.roster)
+    );
   };
 
   const handleChangeCitadelPolicy = (policyId: CitadelPolicyId) => {
@@ -12510,6 +12521,24 @@ export default function App() {
 
       return advanceDayNow ? applyAdvanceDayState(afterBattle) : afterBattle;
     });
+    if (result.victory && result.mission.id.startsWith('wg_')) {
+      const m = result.mission.id.match(/^wg_(.+)_w(\d+)$/);
+      if (m) {
+        const campId = m[1];
+        const waveIdx = Number(m[2]);
+        const cur = loadWarlordGauntletProgress();
+        const prevCleared = cur.clearedWaves[campId] ?? 0;
+        if (waveIdx + 1 > prevCleared) {
+          saveWarlordGauntletProgress({
+            ...cur,
+            clearedWaves: {
+              ...cur.clearedWaves,
+              [campId]: Math.min(3, waveIdx + 1),
+            },
+          });
+        }
+      }
+    }
     setActiveBattle(null);
     if (advanceDayNow) {
       setShowEventModal(true);
@@ -13011,6 +13040,92 @@ export default function App() {
         height: viewportSize.h ? `${viewportSize.h}px` : '100dvh',
       };
 
+  const handleClaimGauntletReward = useCallback((campaign: WarlordGauntletCampaignDef) => {
+    playSfx('victory');
+    setSave((prev) => ({
+      ...prev,
+      gold: prev.gold + campaign.grandReward.gold,
+      trainingTokens: (prev.trainingTokens ?? 0) + campaign.grandReward.tokens,
+      fame: prev.fame + campaign.grandReward.fame,
+      refinementStones: prev.refinementStones + campaign.grandReward.stones,
+    }));
+  }, []);
+
+  const isInBattleRef = useRef(Boolean(activeBattle));
+  isInBattleRef.current = Boolean(activeBattle);
+  const handleHeaderBrandClick = useCallback(() => {
+    if (!isInBattleRef.current) setActiveTab('CITADEL');
+  }, []);
+
+  const handleHeaderSelectTab = useCallback((tabId: NavTab) => {
+    playSfx('tab_switch');
+    if (tabId === 'EXPEDITION') setExpeditionViewMode(undefined);
+    setActiveTab(tabId);
+  }, []);
+
+  const handleHeaderNavigateReadiness = useCallback(
+    (tab: 'ROSTER' | 'TROOP_HALL' | 'RELIC_HALL' | 'EXPEDITION') => {
+      setActiveTab(tab);
+    },
+    []
+  );
+
+  const handleHeaderOpenEvents = useCallback(() => {
+    playSfx('scroll_open');
+    setShowSeasonalEventsModal(true);
+  }, []);
+
+  const handleHeaderOpenCouncil = useCallback(() => {
+    playSfx('scroll_open');
+    setShowWarCouncilModal(true);
+  }, []);
+
+  const handleHeaderOpenPatch = useCallback(() => {
+    playSfx('scroll_open');
+    setShowPatchNotesModal(true);
+  }, []);
+
+  const handleHeaderOpenCommand = useCallback(() => {
+    playSfx('scroll_open');
+    setShowCommandModal(true);
+  }, []);
+
+  const handleHeaderToggleLandscape = useCallback(() => {
+    setForcedLandscape((v) => !v);
+  }, []);
+
+  const saveRefForHeader = useRef(save);
+  saveRefForHeader.current = save;
+  const getSaveForHeader = useCallback(() => saveRefForHeader.current, []);
+
+  const headerReadiness = useMemo(() => {
+    const deployedSlots = (save.formationSlots ?? []).filter((s) => Boolean(save.roster?.[s.heroId]));
+    const deployedCount = deployedSlots.length;
+    const maxSlots = Math.max(save.formationSlots?.length ?? 0, 5);
+    const targetSlots = Math.min(5, maxSlots);
+    const food = save.food ?? 0;
+    const rationMode = save.expeditionRationMode ?? 'STANDARD';
+    const foodCost = EXPEDITION_RATION_MODES[rationMode]?.foodCostPerBattle ?? 0;
+    const foodEnough = food >= foodCost || foodCost === 0;
+    const hasFront = deployedSlots.some((s) => s.row === 'FRONT');
+    const fillRatio = deployedCount > 0 ? Math.min(1, deployedCount / targetSlots) : 0;
+    const approxScore =
+      deployedCount === 0
+        ? 0
+        : Math.round(fillRatio * 60 + (hasFront ? 20 : 8) + (foodEnough ? 20 : 10));
+    const status: 'READY' | 'CAUTION' | 'LOW' =
+      approxScore >= 85 && deployedCount > 0
+        ? 'READY'
+        : approxScore >= 50 && deployedCount > 0
+        ? 'CAUTION'
+        : 'LOW';
+    return { deployedCount, targetSlots, status };
+  }, [save.formationSlots, save.roster, save.food, save.expeditionRationMode]);
+
+  const handleHeaderOpenRecruit = useCallback(() => {
+    setShowRecruit(true);
+  }, []);
+
   const formationSummaryLabel = useMemo(() => {
     const usedForms = new Set(
       save.formationSlots
@@ -13093,241 +13208,39 @@ export default function App() {
         style={stageStyle}
         className="@container overflow-hidden bg-[#100D0A] text-[#EAE2D6] flex flex-col"
       >
-        {/* Top Bar: Clean Brand + Desktop Nav + Primary Action (hidden during compact landscape battle to maximize tactical map area) */}
+        {/* Top Bar: Memoized Header preventing unnecessary imperial-seal-emblem & nav re-renders */}
         {!(activeBattle && isCompactLandscape) && (
-          <header className="border-b-2 border-[#6B4F2E] bg-gradient-to-r from-[#16100B] via-[#241A12] to-[#16100B] shadow-[0_6px_20px_rgba(0,0,0,0.6)] shrink-0 z-30">
-            <div
-              className={`max-w-[1360px] mx-auto flex items-center justify-between ${
-                isCompactLandscape
-                  ? 'px-1.5 py-0.5 gap-1'
-                  : isPhoneViewport
-                  ? 'px-3 py-1.5 gap-2'
-                  : 'px-5 py-2 gap-4'
-              }`}
-            >
-              {/* Zone 1: Single-line Brand Wordmark */}
-              <button
-                onClick={() => {
-                  if (!activeBattle) setActiveTab('CITADEL');
-                }}
-                className={`group inline-flex items-center ${
-                  isCompactLandscape
-                    ? 'gap-1 text-sm'
-                    : isPhoneViewport
-                    ? 'gap-1.5 text-base'
-                    : 'gap-2 text-xl'
-                } font-bold tracking-tight text-[#F6E8CC] font-display whitespace-nowrap shrink-0 cursor-pointer`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`imperial-seal-emblem inline-flex items-center justify-center rounded border-2 border-[#E7B764]/90 bg-gradient-to-b from-[#B22D25] to-[#6E1713] font-display font-black text-[#FFF1D0] shadow-[0_2px_8px_rgba(0,0,0,0.65)] ${
-                    isPhoneViewport ? 'w-5 h-5 text-[10px]' : 'w-7 h-7 text-xs'
-                  }`}
-                >
-                  漢
-                </span>
-                <span className={isCompactLandscape && logicalW < 820 ? 'hidden' : 'inline'}>
-                  군웅전
-                </span>
-              </button>
-
-              {/* Zone 2: Horizontal Desktop/Tablet/Landscape Framed Game Nav Medallions (Bottom Tab Bar only on portrait phones) */}
-              {!isPortraitPhone ? (
-                <nav
-                  className={`flex-1 min-w-0 flex items-center justify-start @2xl:justify-center font-semibold overflow-x-auto no-scrollbar py-0.5 ${
-                    isCompactLandscape
-                      ? 'gap-0.5 text-[10px]'
-                      : isPhoneViewport
-                      ? 'gap-1 text-[11px]'
-                      : 'gap-1.5 text-xs'
-                  }`}
-                >
-                  {NAV_ITEMS.map((item) => {
-                    const active = !activeBattle && activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        disabled={Boolean(activeBattle)}
-                        aria-current={active ? 'page' : undefined}
-                        onClick={() => {
-                          playSfx('tab_switch');
-                          if (item.id === 'EXPEDITION') setExpeditionViewMode(undefined);
-                          setActiveTab(item.id);
-                        }}
-                        className={`rpg-btn-press inline-flex items-center rounded-lg border transition-all whitespace-nowrap shrink-0 ${
-                          isCompactLandscape
-                            ? 'px-1.5 py-0.5 gap-0.5'
-                            : isPhoneViewport
-                            ? 'px-2 py-1 gap-1'
-                            : 'px-2.5 py-1.5 gap-1.5'
-                        } ${
-                          active
-                            ? 'border-[#E7B963] bg-gradient-to-b from-[#543D23] via-[#3B2A18] to-[#271B0F] text-[#FFF3D2] shadow-[0_3px_10px_rgba(212,168,83,0.28)] font-extrabold'
-                            : activeBattle
-                            ? 'border-[#2B2118] bg-[#18120D] text-[#5D5143] cursor-not-allowed'
-                            : 'border-[#4D3B26]/80 bg-gradient-to-b from-[#2A1F16] to-[#1A130D] text-[#CBBAA0] hover:border-[#A68148] hover:text-[#FFF1D2] cursor-pointer'
-                        }`}
-                      >
-                        <span
-                          className={`${
-                            isCompactLandscape && logicalW < 820 ? 'hidden' : 'inline-flex'
-                          } ${active ? 'text-[#F5CF6E]' : 'text-[#A68C69]'}`}
-                        >
-                          {item.icon}
-                        </span>
-                        <span>{isPhoneViewport ? item.compactLabel : item.label}</span>
-                        {item.id === 'CITADEL' && save.accumulatedSupplyDays > 0 && (
-                          <span className="font-mono-num text-[9.5px] text-[#66E3A6] font-extrabold">
-                            +{save.accumulatedSupplyDays}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </nav>
-              ) : (
-                <div className="flex items-center gap-1.5 text-xs font-mono-num text-[#DFCAA2] min-w-0 truncate">
-                  <strong className="text-[#FAF0DC]">제{save.day}일</strong>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[#D4A853] truncate">{formationSummaryLabel}</span>
-                </div>
-              )}
-
-              {/* Zone 3: Readiness Overview + Events + War Council + Patch Notes + Warlord Hub + Forced Landscape Toggle + Primary Action */}
-              <div className={`shrink-0 flex items-center ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
-                <SquadReadinessTooltip
-                  save={save}
-                  compact={isCompactLandscape}
-                  disabled={Boolean(activeBattle)}
-                  onNavigateTab={(tab) => setActiveTab(tab)}
-                />
-                <button
-                  type="button"
-                  data-testid="open-seasonal-events-modal"
-                  onClick={() => {
-                    playSfx('scroll_open');
-                    setShowSeasonalEventsModal(true);
-                  }}
-                  title="이벤트: 크리스마스·신년·특수병종 축전"
-                  className={`rpg-btn-press relative inline-flex items-center gap-1 rounded-lg border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                    unclaimedSeasonalEventCount > 0
-                      ? 'bg-[#35181C] border-[#E06C75] text-[#FFE0E3] hover:border-[#FCA5A5]'
-                      : 'bg-[#201811] border-[#6B5030] text-[#F2E0B6] hover:border-[#E5BC66]'
-                  } ${
-                    isCompactLandscape
-                      ? 'px-1.5 py-0.5 text-[10px]'
-                      : 'px-2 py-1.5 text-xs'
-                  }`}
-                >
-                  <Gift className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5 text-[#FCA5A5]'} />
-                  <span>이벤트</span>
-                  {unclaimedSeasonalEventCount > 0 && (
-                    <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white font-mono-num text-[10px] leading-4 text-center font-black">
-                      {unclaimedSeasonalEventCount}
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  data-testid="open-war-council-modal"
-                  onClick={() => {
-                    playSfx('scroll_open');
-                    setShowWarCouncilModal(true);
-                  }}
-                  title="군주 참모실: 일일 브리핑·부대 공명·장수 컨디션·세이브 진단 (단축키 B)"
-                  className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors bg-[#201811] border-[#6B5030] text-[#F2E0B6] hover:border-[#E5BC66] ${
-                    isCompactLandscape
-                      ? 'px-1.5 py-0.5 text-[10px]'
-                      : 'px-2 py-1.5 text-xs'
-                  }`}
-                >
-                  <span>참모</span>
-                  {!isPhoneViewport && <span className="hidden xl:inline">실</span>}
-                </button>
-                <button
-                  type="button"
-                  data-testid="open-patch-notes-timeline"
-                  onClick={() => {
-                    playSfx('scroll_open');
-                    setShowPatchNotesModal(true);
-                  }}
-                  title="날짜·시간별 패치노트 연대기 (단축키 N)"
-                  className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                    unreadPatchCount > 0
-                      ? 'bg-[#2B2012] border-[#C99B42] text-[#FDE68A] hover:border-[#FDE047]'
-                      : 'bg-[#201811] border-[#5E472B] text-[#DAC8A4] hover:border-[#C99B42]'
-                  } ${
-                    isCompactLandscape
-                      ? 'px-1.5 py-0.5 text-[10px]'
-                      : 'px-2 py-1.5 text-xs'
-                  }`}
-                >
-                  <span>패치</span>
-                  {unreadPatchCount > 0 && (
-                    <span className="font-mono-num text-[#FDE047]">+{unreadPatchCount}</span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  data-testid="open-warlord-command-hub"
-                  onClick={() => {
-                    playSfx('scroll_open');
-                    setShowCommandModal(true);
-                  }}
-                  title="군주 위명·계절·오늘의 군점·오디오·단축키 (단축키 P)"
-                  className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors bg-[#221912] border-[#6E5331] text-[#F5D689] hover:border-[#E5BC66] ${
-                    isCompactLandscape
-                      ? 'px-1.5 py-0.5 text-[10px]'
-                      : 'px-2.5 py-1.5 text-xs'
-                  }`}
-                >
-                  <span style={{ color: seasonInfo.accentColor }}>{seasonInfo.label}</span>
-                  {!isPhoneViewport && (
-                    <>
-                      <span aria-hidden="true" className="text-[#6E5D46]">·</span>
-                      <span>{warlordRank.current.title}</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  data-testid="toggle-forced-landscape"
-                  onClick={() => setForcedLandscape((v) => !v)}
-                  title="화면 비율이 세로일 때도 강제 가로모드로 전환합니다"
-                  className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                    isCompactLandscape
-                      ? 'px-1.5 py-0.5 text-[10px]'
-                      : 'px-2.5 py-1.5 text-xs'
-                  } ${
-                    forcedLandscape
-                      ? 'bg-[#1D352B] border-[#4CA97E]/80 text-[#9CF0C4]'
-                      : 'bg-[#221912] border-[#5D472E] text-[#CBB89C] hover:text-[#FAF0DC]'
-                  }`}
-                >
-                  <RotateCw className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-                  <span>{forcedLandscape ? '가로고정' : '자동화면'}</span>
-                </button>
-                <button
-                  disabled={Boolean(activeBattle)}
-                  onClick={() => setShowRecruit(true)}
-                  className={`inline-flex items-center rounded-lg font-extrabold transition-all whitespace-nowrap shrink-0 ${
-                    isCompactLandscape
-                      ? 'gap-0.5 px-1.5 py-0.5 text-[10px]'
-                      : isPhoneViewport
-                      ? 'gap-1 px-3 py-1.5 text-xs'
-                      : 'gap-1.5 px-3.5 py-1.5 text-xs'
-                  } ${
-                    activeBattle
-                      ? 'bg-[#28211A] text-[#6E604F] cursor-not-allowed'
-                      : 'bg-gradient-to-b from-[#E5B85C] to-[#AD7E2B] hover:brightness-110 text-[#17110A] border border-[#FFE199]/75 cursor-pointer shadow-[0_3px_12px_rgba(212,168,83,0.3)]'
-                  }`}
-                >
-                  <UserPlus className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-                  {isCompactLandscape ? '등용' : '명장 등용'}
-                </button>
-              </div>
-            </div>
-          </header>
+          <AppHeaderBar
+            navItems={NAV_ITEMS}
+            activeTab={activeTab}
+            activeBattle={Boolean(activeBattle)}
+            isCompactLandscape={isCompactLandscape}
+            isPhoneViewport={isPhoneViewport}
+            isPortraitPhone={isPortraitPhone}
+            hideCompactBrandDetails={isCompactLandscape && logicalW < 820}
+            day={save.day}
+            accumulatedSupplyDays={save.accumulatedSupplyDays}
+            formationSummaryLabel={formationSummaryLabel}
+            unclaimedSeasonalEventCount={unclaimedSeasonalEventCount}
+            unreadPatchCount={unreadPatchCount}
+            seasonLabel={seasonInfo.label}
+            seasonAccentColor={seasonInfo.accentColor}
+            warlordRankTitle={warlordRank.current.title}
+            forcedLandscape={forcedLandscape}
+            readinessDeployedCount={headerReadiness.deployedCount}
+            readinessTargetSlots={headerReadiness.targetSlots}
+            readinessStatus={headerReadiness.status}
+            getSave={getSaveForHeader}
+            onBrandClick={handleHeaderBrandClick}
+            onSelectTab={handleHeaderSelectTab}
+            onNavigateReadinessTab={handleHeaderNavigateReadiness}
+            onOpenSeasonalEvents={handleHeaderOpenEvents}
+            onOpenWarCouncil={handleHeaderOpenCouncil}
+            onOpenPatchNotes={handleHeaderOpenPatch}
+            onOpenCommandHub={handleHeaderOpenCommand}
+            onToggleForcedLandscape={handleHeaderToggleLandscape}
+            onOpenRecruit={handleHeaderOpenRecruit}
+          />
         )}
 
       {/* Clean Economy & Utility Sub-bar (Shown only on 치소/상점; wraps cleanly in compact landscape so zero buttons clip) */}
@@ -13850,7 +13763,9 @@ export default function App() {
                       food: Math.max(0, (prev.food ?? 0) - (rationDef?.foodCostPerBattle ?? 0)),
                     }));
                     playSfx('skill');
-                    setActiveBattle(randomizeMissionTerrainOnEntry(m));
+                    setActiveBattle(
+                      deduplicateMissionEnemies(randomizeMissionTerrainOnEntry(m), save.roster)
+                    );
                   }}
                   onSweepMission={handleSweepMission}
                   onPatrolProvince={handlePatrolProvince}
@@ -14263,6 +14178,7 @@ export default function App() {
                   }}
                   onClaimWorldBossMilestone={handleClaimWorldBossMilestone}
                   onRecordDuelResult={handleRecordDuelResult}
+                  onClaimGauntletReward={handleClaimGauntletReward}
                   onBuyTrainingMarketBox={handleBuyTrainingMarketBox}
                   onExchangeTrainingMarketCurrency={handleExchangeTrainingMarketCurrency}
                   initialSubTab={trainingInitialSubTab}

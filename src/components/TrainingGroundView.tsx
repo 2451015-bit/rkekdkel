@@ -89,9 +89,8 @@ import { CitadelCraftSubTab } from './CitadelView';
 import type { HeroInfoTabId } from './training/TrainingHeroInfoModal';
 import type { NurtureTabId } from './training/TrainingNurtureModal';
 
-const TrainingSparringArena = React.lazy(() =>
-  import('./TrainingSparringArena').then((m) => ({ default: m.TrainingSparringArena }))
-);
+import type { WarlordGauntletCampaignDef } from '../data/warlordGauntletData';
+
 const TrainingHeroInfoModal = React.lazy(() =>
   import('./training/TrainingHeroInfoModal').then((m) => ({ default: m.TrainingHeroInfoModal }))
 );
@@ -226,6 +225,7 @@ interface TrainingGroundViewProps {
   onLaunchWorldBossMission?: (mission: MissionDef) => void;
   onClaimWorldBossMilestone?: (milestoneId: string) => string;
   onRecordDuelResult?: (payload: DuelRewardPayload) => void;
+  onClaimGauntletReward?: (campaign: WarlordGauntletCampaignDef) => void;
   onBuyTrainingMarketBox?: (
     boxId: TrainingMarketBoxId,
     targetHeroId?: string
@@ -238,10 +238,10 @@ interface TrainingGroundViewProps {
   onOpenHeroRoster?: () => void;
   onOpenMarket?: () => void;
   onOpenExpedition?: () => void;
-  onOpenScenario?: (subTab?: 'SPECIAL_BATTLEFIELD' | 'WORLD_BOSS' | 'DUEL') => void;
+  onOpenScenario?: (subTab?: 'SPECIAL_BATTLEFIELD' | 'WARLORD_GAUNTLET' | 'WORLD_BOSS' | 'DUEL') => void;
 }
 
-export type TrainingSubTab = 'COURTYARD' | 'SPARRING' | 'SCENARIO';
+export type TrainingSubTab = 'COURTYARD' | 'SCENARIO';
 
 const TRAINING_DEFAULT_BF_ID = TRAINING_BATTLEFIELDS[0]?.id ?? 'tb_baekma_blitz';
 
@@ -319,6 +319,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
   onLaunchWorldBossMission,
   onClaimWorldBossMilestone,
   onRecordDuelResult,
+  onClaimGauntletReward,
   onBuyTrainingMarketBox,
   onExchangeTrainingMarketCurrency,
   onBackToCitadel,
@@ -499,7 +500,6 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             [
               { id: 'COURTYARD', label: '연무장 본영', icon: Swords },
               { id: 'SCENARIO', label: '시나리오 · 특수전장', icon: MapIcon },
-              { id: 'SPARRING', label: '목인장', icon: Crosshair },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -1143,7 +1143,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
                   <div className="flex items-center justify-between text-xs font-extrabold text-[#FFE5A8]">
                     <span>연무 총사범 단위 승급 포상</span>
                     <span className="text-[10.5px] font-mono-num text-[#C4B5DC]">
-                      돌파·특성·진형·목인장 합산
+                      돌파·특성·진형 합산
                     </span>
                   </div>
                   <div className="grid grid-cols-1 @sm:grid-cols-2 gap-1.5 max-h-[210px] overflow-y-auto pr-1">
@@ -1216,27 +1216,7 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
         </div>
       )}
 
-      {/* TAB: INTERACTIVE WOODEN DUMMY & SQUAD SIMULATOR */}
-      {subTab === 'SPARRING' && (
-        <div data-testid="training-sparring-panel">
-          <Suspense fallback={null}>
-          <TrainingSparringArena
-            roster={roster}
-            activeHero={activeHero}
-            onSelectHero={setSelectedHeroId}
-            saveSnapshot={saveSnapshot}
-            activeTrainingSupplyId={activeTrainingSupplyId}
-            dummyRecords={trainingDummyRecords}
-            initialBattlefieldId={TRAINING_DEFAULT_BF_ID}
-            onRecordDummyStrike={(dmg, knockedDown) => onRecordDummyStrike?.(dmg, knockedDown)}
-            onRecordSimRun={() => onRecordSimRun?.()}
-            onLaunchTrainingBattle={onLaunchTrainingBattle}
-          />
-          </Suspense>
-        </div>
-      )}
-
-      {/* TAB: SCENARIO (시나리오 · 특수전장 · 월드보스 · 일기토 — 연무장 통합) */}
+      {/* TAB: SCENARIO (시나리오 · 특수전장 · 군웅쟁패전 · 패왕토벌 · 일기토 — 연무장 통합) */}
       {subTab === 'SCENARIO' && (
         <div data-testid="training-scenario-panel">
           <ScenarioView
@@ -1258,9 +1238,8 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
             onLaunchWorldBossMission={onLaunchWorldBossMission}
             onClaimWorldBossMilestone={onClaimWorldBossMilestone}
             onRecordDuelResult={onRecordDuelResult}
-            onOpenTrainingGround={(sub) =>
-              setSubTab(sub === 'SPARRING' ? 'SPARRING' : 'COURTYARD')
-            }
+            onClaimGauntletReward={onClaimGauntletReward}
+            onOpenTrainingGround={() => setSubTab('COURTYARD')}
           />
         </div>
       )}
@@ -1316,14 +1295,6 @@ export const TrainingGroundView: React.FC<TrainingGroundViewProps> = ({
               <span>치소 공방·극살</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setSubTab('SPARRING')}
-            className="inline-flex items-center gap-1.5 px-3 min-h-[40px] py-2 rounded-lg bg-gradient-to-b from-[#453322] to-[#2B1F14] hover:brightness-110 border border-[#9E7B48] text-xs font-extrabold text-[#FFF0CE] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Crosshair className="w-3.5 h-3.5 text-[#F5B041]" />
-            <span>목인장 · 모의전</span>
-          </button>
         </div>
 
         <button

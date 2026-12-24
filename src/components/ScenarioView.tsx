@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Crosshair,
   Flame,
   Play,
   Skull,
   Swords,
+  Trophy,
 } from 'lucide-react';
 import {
   ENEMY_TEMPLATES,
@@ -31,8 +31,10 @@ import { getPortraitImgStyle } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 import { WorldBossPanel } from './WorldBossPanel';
 import { DuelArenaPanel } from './DuelArenaPanel';
+import { WarlordGauntletPanel } from './WarlordGauntletPanel';
+import type { WarlordGauntletCampaignDef } from '../data/warlordGauntletData';
 
-export type ScenarioSubTab = 'SPECIAL_BATTLEFIELD' | 'WORLD_BOSS' | 'DUEL';
+export type ScenarioSubTab = 'SPECIAL_BATTLEFIELD' | 'WARLORD_GAUNTLET' | 'WORLD_BOSS' | 'DUEL';
 
 interface ScenarioViewProps {
   roster: Record<string, HeroInstance>;
@@ -59,7 +61,8 @@ interface ScenarioViewProps {
   onLaunchWorldBossMission?: (mission: MissionDef) => void;
   onClaimWorldBossMilestone?: (milestoneId: string) => string;
   onRecordDuelResult?: (payload: DuelRewardPayload) => void;
-  onOpenTrainingGround?: (subTab?: 'COURTYARD' | 'SPARRING') => void;
+  onClaimGauntletReward?: (campaign: WarlordGauntletCampaignDef) => void;
+  onOpenTrainingGround?: (subTab?: 'COURTYARD') => void;
 }
 
 const TRAINING_SUPPLY_IDS = Object.keys(TRAINING_SUPPLIES) as TrainingSupplyId[];
@@ -83,6 +86,7 @@ export const ScenarioView: React.FC<ScenarioViewProps> = ({
   onLaunchWorldBossMission,
   onClaimWorldBossMilestone,
   onRecordDuelResult,
+  onClaimGauntletReward,
   onOpenTrainingGround,
 }) => {
   const { inspectEnemy, inspectSupply, inspectBattlefield, inspectGeneric } = useDetailInspect();
@@ -144,6 +148,11 @@ export const ScenarioView: React.FC<ScenarioViewProps> = ({
                     ? `특수 전장 (${unclaimedBfMilestoneCount})`
                     : '특수 전장',
                 icon: Flame,
+              },
+              {
+                id: 'WARLORD_GAUNTLET',
+                label: '군웅 쟁패전',
+                icon: Trophy,
               },
               {
                 id: 'WORLD_BOSS',
@@ -718,21 +727,6 @@ export const ScenarioView: React.FC<ScenarioViewProps> = ({
                         )}
 
                         <div className="flex items-center gap-2">
-                          {onOpenTrainingGround && (
-                            <button
-                              type="button"
-                              data-testid={`sim-tb-${bf.id}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedBattlefieldId(bf.id);
-                                onOpenTrainingGround('SPARRING');
-                              }}
-                              className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#241A12] hover:bg-[#35261A] border border-[#8E6A3D] text-xs font-extrabold text-[#FFE5A8] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                            >
-                              <Crosshair className="w-3.5 h-3.5 text-[#7BE3B0]" />
-                              <span>모의전</span>
-                            </button>
-                          )}
                           <button
                             type="button"
                             data-testid={`launch-tb-${bf.id}`}
@@ -755,6 +749,16 @@ export const ScenarioView: React.FC<ScenarioViewProps> = ({
                 })}
               </div>
             </div>
+          </div>
+        )}
+
+        {subTab === 'WARLORD_GAUNTLET' && (
+          <div data-testid="scenario-warlord-gauntlet-panel">
+            <WarlordGauntletPanel
+              avgPartyLv={partyAvgLv}
+              onStartBattle={(m) => onLaunchWorldBossMission?.(m)}
+              onClaimGrandReward={(camp) => onClaimGauntletReward?.(camp)}
+            />
           </div>
         )}
 
