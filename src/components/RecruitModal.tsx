@@ -586,12 +586,9 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
       >
         {/* === Full-bleed Gacha Splash Artwork Background === */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden bg-[#120D09]">
-          <SmartImg
-            src={splashFailed[activeBanner] ? banner.fallbackUrl : banner.splashUrl}
-            alt=""
+          <div
             aria-hidden="true"
-            loading="lazy"
-            className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-45 scale-110 @md:hidden"
+            className="absolute inset-0 bg-gradient-to-br from-[#21170E] via-[#120D09] to-[#0B0907] @md:hidden"
           />
           <SmartImg
             src={splashFailed[activeBanner] ? banner.fallbackUrl : banner.splashUrl}

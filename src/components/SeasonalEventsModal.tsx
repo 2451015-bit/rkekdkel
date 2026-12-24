@@ -153,7 +153,7 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-2 @md:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-2 @md:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="시즌 및 특수 이벤트 센터"
@@ -296,7 +296,7 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
                 </h3>
                 <p className="text-xs text-[#E4DAC8] drop-shadow max-w-xl">{meta.subtitle}</p>
               </div>
-              <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-white/20 bg-black/65 backdrop-blur-sm shrink-0">
+              <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-white/20 bg-black/75 shrink-0">
                 <span className="text-lg">{meta.currencyEmoji}</span>
                 <div>
                   <div className="text-[10px] text-[#BEB3A2] leading-none">{meta.currencyLabel}</div>

@@ -2369,7 +2369,16 @@ export default function App() {
 
   const unclaimedSeasonalEventCount = useMemo(
     () => countClaimableSeasonalEventBadges(save),
-    [save]
+    [
+      save.seasonalEvents,
+      save.day,
+      save.totalVictories,
+      save.totalBattles,
+      save.roster,
+      save.conqueredProvinceIds,
+      save.specialRegiments,
+      save.sacredRelics,
+    ]
   );
 
   const unreadPatchCount = useMemo(

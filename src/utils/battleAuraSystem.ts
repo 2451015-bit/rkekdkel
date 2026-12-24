@@ -329,45 +329,66 @@ export interface FactionNameplateTheme {
 /**
  * Resolves Three Kingdoms faction-tinted nameplate theme (Screenshots 2, 3, 7).
  */
+const THEME_ALLY_SHU: FactionNameplateTheme = {
+  headerBg: 'linear-gradient(180deg, #1E7E53 0%, #0F4B30 100%)',
+  headerBorder: '#6EE7B7',
+  nameText: '#ECFDF5',
+  cardBg: 'rgba(10, 26, 19, 0.9)',
+  hpBarGradient: 'linear-gradient(90deg, #10B981, #6EE7B7)',
+  bannerFill: '#14532D',
+  bannerBorder: '#86EFAC',
+};
+
+const THEME_ALLY_DEFAULT: FactionNameplateTheme = {
+  headerBg: 'linear-gradient(180deg, #2563EB 0%, #1E3A8A 100%)',
+  headerBorder: '#7DD3FC',
+  nameText: '#EFF6FF',
+  cardBg: 'rgba(12, 20, 42, 0.9)',
+  hpBarGradient: 'linear-gradient(90deg, #2563EB, #38BDF8)',
+  bannerFill: '#1D4ED8',
+  bannerBorder: '#BAE6FD',
+};
+
+const THEME_ENEMY_BOSS: FactionNameplateTheme = {
+  headerBg: 'linear-gradient(180deg, #B45309 0%, #78350F 100%)',
+  headerBorder: '#FACC15',
+  nameText: '#FEF9C3',
+  cardBg: 'rgba(38, 22, 10, 0.92)',
+  hpBarGradient: 'linear-gradient(90deg, #DC2626, #FACC15)',
+  bannerFill: '#B45309',
+  bannerBorder: '#FDE047',
+};
+
+const THEME_ENEMY_OCHRE: FactionNameplateTheme = {
+  headerBg: 'linear-gradient(180deg, #A16207 0%, #713F12 100%)',
+  headerBorder: '#F59E0B',
+  nameText: '#FEF3C7',
+  cardBg: 'rgba(36, 25, 11, 0.9)',
+  hpBarGradient: 'linear-gradient(90deg, #D97706, #FBBF24)',
+  bannerFill: '#92400E',
+  bannerBorder: '#FCD34D',
+};
+
+const THEME_ENEMY_CRIMSON: FactionNameplateTheme = {
+  headerBg: 'linear-gradient(180deg, #B91C1C 0%, #7F1D1D 100%)',
+  headerBorder: '#F87171',
+  nameText: '#FEE2E2',
+  cardBg: 'rgba(38, 12, 12, 0.9)',
+  hpBarGradient: 'linear-gradient(90deg, #B91C1C, #F87171)',
+  bannerFill: '#991B1B',
+  bannerBorder: '#FDE68A',
+};
+
 export function resolveFactionNameplateTheme(
   unit: BattleUnit,
   faction?: Faction
 ): FactionNameplateTheme {
   if (unit.team === 'ALLY') {
-    if (faction === 'SHU') {
-      return {
-        headerBg: 'linear-gradient(180deg, #1E7E53 0%, #0F4B30 100%)',
-        headerBorder: '#6EE7B7',
-        nameText: '#ECFDF5',
-        cardBg: 'rgba(10, 26, 19, 0.9)',
-        hpBarGradient: 'linear-gradient(90deg, #10B981, #6EE7B7)',
-        bannerFill: '#14532D',
-        bannerBorder: '#86EFAC',
-      };
-    }
-    return {
-      headerBg: 'linear-gradient(180deg, #2563EB 0%, #1E3A8A 100%)',
-      headerBorder: '#7DD3FC',
-      nameText: '#EFF6FF',
-      cardBg: 'rgba(12, 20, 42, 0.9)',
-      hpBarGradient: 'linear-gradient(90deg, #2563EB, #38BDF8)',
-      bannerFill: '#1D4ED8',
-      bannerBorder: '#BAE6FD',
-    };
+    return faction === 'SHU' ? THEME_ALLY_SHU : THEME_ALLY_DEFAULT;
   }
 
-  // Enemies: Boss -> golden-amber, Namman/Warlord/Yellow -> warm ochre (Screenshot 7), regular -> crimson (Screenshot 3)
-  if (unit.isBoss) {
-    return {
-      headerBg: 'linear-gradient(180deg, #B45309 0%, #78350F 100%)',
-      headerBorder: '#FACC15',
-      nameText: '#FEF9C3',
-      cardBg: 'rgba(38, 22, 10, 0.92)',
-      hpBarGradient: 'linear-gradient(90deg, #DC2626, #FACC15)',
-      bannerFill: '#B45309',
-      bannerBorder: '#FDE047',
-    };
-  }
+  // Enemies: Boss -> golden-amber, Namman/Warlord/Yellow -> warm ochre, regular -> crimson
+  if (unit.isBoss) return THEME_ENEMY_BOSS;
 
   if (
     unit.name.includes('원') ||
@@ -380,26 +401,10 @@ export function resolveFactionNameplateTheme(
     unit.element === 'EARTH' ||
     unit.element === 'METAL'
   ) {
-    return {
-      headerBg: 'linear-gradient(180deg, #A16207 0%, #713F12 100%)',
-      headerBorder: '#F59E0B',
-      nameText: '#FEF3C7',
-      cardBg: 'rgba(36, 25, 11, 0.9)',
-      hpBarGradient: 'linear-gradient(90deg, #D97706, #FBBF24)',
-      bannerFill: '#92400E',
-      bannerBorder: '#FCD34D',
-    };
+    return THEME_ENEMY_OCHRE;
   }
 
-  return {
-    headerBg: 'linear-gradient(180deg, #B91C1C 0%, #7F1D1D 100%)',
-    headerBorder: '#F87171',
-    nameText: '#FEE2E2',
-    cardBg: 'rgba(38, 12, 12, 0.9)',
-    hpBarGradient: 'linear-gradient(90deg, #B91C1C, #F87171)',
-    bannerFill: '#991B1B',
-    bannerBorder: '#FDE68A',
-  };
+  return THEME_ENEMY_CRIMSON;
 }
 
 /**

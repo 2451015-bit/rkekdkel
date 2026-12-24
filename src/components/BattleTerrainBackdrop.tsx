@@ -139,10 +139,10 @@ export const BattleTerrainBackdrop: React.FC<BattleTerrainBackdropProps> = React
             key: `b_${x}_${y}`,
             cx,
             cy,
-            rx: cw * 0.92,
-            ry: ch * 0.92,
-            fill: '#4A2116',
-            opacity: 0.78,
+            rx: cw * 0.88,
+            ry: ch * 0.88,
+            fill: '#3B2B23',
+            opacity: 0.62,
           });
         }
       }
@@ -363,18 +363,18 @@ export const BattleTerrainBackdrop: React.FC<BattleTerrainBackdropProps> = React
         </g>
       </svg>
 
-      {/* Isolated GPU-composited atmosphere layer (keeps terrain SVG 100% static/cached) */}
+      {/* Static lightweight atmosphere layer (keeps terrain SVG 100% cached, zero per-frame repaints) */}
       {!isNavalMap ? (
         <>
           <div
-            className="anim-sunbeam-breathe pointer-events-none absolute inset-0"
+            className="pointer-events-none absolute inset-0 opacity-35"
             style={{
               background:
                 'linear-gradient(118deg, transparent 10%, rgba(255,242,196,0.085) 22%, transparent 34%, transparent 56%, rgba(255,235,175,0.065) 64%, transparent 76%)',
             }}
           />
           <div
-            className="anim-cloud-drift pointer-events-none absolute inset-x-0 top-0 h-[28%]"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[28%] opacity-40"
             style={{
               background:
                 'radial-gradient(ellipse 32% 45% at 18% 36%, rgba(232,230,214,0.16) 0%, transparent 72%), radial-gradient(ellipse 28% 40% at 84% 48%, rgba(230,228,210,0.14) 0%, transparent 72%)',
@@ -383,7 +383,7 @@ export const BattleTerrainBackdrop: React.FC<BattleTerrainBackdropProps> = React
         </>
       ) : (
         <div
-          className="anim-cloud-drift pointer-events-none absolute inset-0"
+          className="pointer-events-none absolute inset-0 opacity-40"
           style={{
             background:
               'radial-gradient(ellipse 30% 18% at 22% 14%, rgba(220,242,240,0.15) 0%, transparent 72%), radial-gradient(ellipse 32% 20% at 78% 82%, rgba(210,236,236,0.14) 0%, transparent 72%)',

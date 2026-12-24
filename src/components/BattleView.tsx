@@ -630,21 +630,21 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType }> = React.memo(({ terrain
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 overflow-visible"
+      className="pointer-events-none absolute inset-0 overflow-hidden"
       style={{
-        background: 'radial-gradient(ellipse at 50% 62%, rgba(239, 68, 68, 0.34) 0%, rgba(124, 45, 18, 0.24) 58%, transparent 88%)',
+        background: 'rgba(42, 31, 25, 0.42)',
+        boxShadow: 'inset 0 0 0 1px rgba(138, 90, 62, 0.38)',
       }}
     >
-      <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full opacity-92">
-        {/* Authentic billowing orange-gold battlefield flames (Photo 5) */}
-        <g>
-          <path d="M12 54 Q14 30 25 36 Q18 16 32 10 Q38 28 36 50 Z" fill="rgba(249, 115, 22, 0.62)" />
-          <path d="M40 56 Q46 28 56 35 Q56 14 67 14 Q74 30 68 54 Z" fill="rgba(234, 88, 12, 0.58)" />
-          <path d="M22 54 Q26 36 33 40 Q32 24 39 20 Q43 34 41 52 Z" fill="rgba(253, 224, 71, 0.66)" />
-          <path d="M48 54 Q52 38 58 42 Q58 28 64 25 Q66 39 62 52 Z" fill="rgba(254, 240, 138, 0.55)" />
-        </g>
-        <circle cx="28" cy="36" r="2.2" fill="#FEF08A" opacity="0.82" />
-        <circle cx="58" cy="32" r="2.0" fill="#FDBA74" opacity="0.82" />
+      <svg viewBox="0 0 80 60" preserveAspectRatio="xMidYMid slice" className="w-full h-full opacity-80">
+        {/* Plain scorched earth patch with subtle soot and ground cracks */}
+        <ellipse cx="40" cy="36" rx="28" ry="15" fill="#2A1F19" opacity="0.46" />
+        <ellipse cx="26" cy="32" rx="12" ry="7" fill="#3A2920" opacity="0.34" />
+        <ellipse cx="55" cy="40" rx="13" ry="6.5" fill="#1F1713" opacity="0.34" />
+        <path d="M18 42 L29 36 L38 40 L51 33 L62 39" fill="none" stroke="#1A120E" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
+        <path d="M29 36 L26 27" fill="none" stroke="#1A120E" strokeWidth="0.9" strokeLinecap="round" opacity="0.45" />
+        <path d="M46 36 L52 46" fill="none" stroke="#1A120E" strokeWidth="0.9" strokeLinecap="round" opacity="0.45" />
+        <path d="M35 39 L40 31 L45 37" fill="none" stroke="#8C4F32" strokeWidth="0.9" strokeLinecap="round" opacity="0.4" />
       </svg>
     </div>
   );
@@ -1187,38 +1187,38 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
   const isCoopLinkedUnit = Boolean(unit && coopRole && coopTone);
 
   let borderClass = isHoveredCell ? 'border-[#F0D99B]/65' : 'border-transparent';
-  if (isSelected) borderClass = 'border-[#FFE08A] ring-2 ring-[#E5B85B]';
-  else if (isInspectedEnemyTile) borderClass = 'border-[#FFE08A] ring-2 ring-[#FF5E4D]';
-  else if (isAoePreview) borderClass = 'border-[#F5B041] ring-1 ring-[#F5B041]';
-  else if (isAttackable) borderClass = 'border-[#FF6B57] ring-2 ring-[#E05A47]/85';
+  if (isSelected) borderClass = 'border-[#FDE047] rounded-[3px] ring-2 ring-[#EAB308]';
+  else if (isInspectedEnemyTile) borderClass = 'border-[#FFE08A] rounded-[3px] ring-2 ring-[#FF5E4D]';
+  else if (isAoePreview) borderClass = 'border-[#F5C451] rounded-[3px] ring-2 ring-[#F5C451]/85';
+  else if (isAttackable) borderClass = 'border-[#F5C451] rounded-[3px] ring-2 ring-[#EAB308]/85';
   else if (coopTone) {
-    borderClass = 'border-[#5ED098] ring-1 ring-[#5ED098]/75';
-  } else if (isSkillRange) borderClass = 'border-[#D4A853]/70';
-  else if (isEnemyDirectRange) borderClass = 'border-[#FF5745]/85 ring-1 ring-[#FF5745]/65';
+    borderClass = 'border-[#5ED098] rounded-[3px] ring-1 ring-[#5ED098]/75';
+  } else if (isSkillRange) borderClass = 'border-[#F5C451]/80 rounded-[3px]';
+  else if (isEnemyDirectRange) borderClass = 'border-[#FF5745]/85 rounded-[3px] ring-1 ring-[#FF5745]/65';
   else if (isEnemyMoveThreat) borderClass = 'border-dashed border-[#FB923C]/80';
   else if (isEnemyMoveOnly) borderClass = 'border-[#F5B041]/65';
-  else if (isReachable) borderClass = 'border-[#5ED098]/75';
+  else if (isReachable) borderClass = 'border-[#34D399] rounded-[3px] ring-1 ring-[#34D399]/75';
   else if (isGlobalThreat) borderClass = 'border-[#E05A47]/60';
   else if (isBossDangerTile) borderClass = 'border-[#F97316]/75';
 
   const isCriticalLow = Boolean(unit && unit.hp > 0 && unit.hp <= unit.stats.maxHp * 0.35);
 
   const cellBg = isAoePreview
-    ? 'rgba(212, 168, 83, 0.28)'
+    ? 'rgba(245, 196, 81, 0.24)'
     : isReachable
-    ? 'rgba(46, 139, 110, 0.24)'
+    ? 'rgba(34, 197, 94, 0.17)'
     : isEnemyDirectRange
-    ? 'rgba(220, 38, 38, 0.26)'
+    ? 'rgba(220, 38, 38, 0.22)'
     : isEnemyMoveThreat
-    ? 'rgba(234, 88, 12, 0.20)'
+    ? 'rgba(234, 88, 12, 0.18)'
     : isEnemyMoveOnly
-    ? 'rgba(245, 176, 65, 0.14)'
+    ? 'rgba(245, 176, 65, 0.13)'
     : isGlobalThreat
-    ? 'rgba(201, 59, 59, 0.16)'
+    ? 'rgba(201, 59, 59, 0.14)'
     : isBossDangerTile
-    ? 'rgba(234, 88, 12, 0.12)'
+    ? 'rgba(234, 88, 12, 0.11)'
     : isSkillRange
-    ? 'rgba(212, 168, 83, 0.12)'
+    ? 'rgba(245, 196, 81, 0.14)'
     : 'transparent';
 
   const elemColor = unit ? ELEMENT_INFO[unit.element].color : '#D4A853';
@@ -1255,8 +1255,8 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
       onMouseLeave={onCellLeave}
       style={{ backgroundColor: cellBg }}
       className={`relative border flex flex-col justify-between text-left transition-[border-color,transform] duration-150 cursor-pointer touch-manipulation min-w-0 min-h-0 overflow-visible rounded-none p-0 hover:z-[8] ${borderClass} ${
-        isFlashing ? 'brightness-150 scale-[1.03] z-[15]' : ''
-      } ${isCriticalLow ? 'shadow-[inset_0_0_12px_rgba(224,90,71,0.42)]' : ''} ${unit ? 'z-[2]' : 'z-[1]'}`}
+        isFlashing ? 'scale-[1.03] z-[15]' : ''
+      } ${isCriticalLow ? 'shadow-[inset_0_0_10px_rgba(224,90,71,0.38)]' : ''} ${unit ? 'z-[2]' : 'z-[1]'}`}
     >
       {/* Terrain Atmospheric Feature Overlay */}
       <TerrainTileArt terrain={terrain} />
@@ -1389,7 +1389,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
       {( (terrain === 'SCORCHED' && fireTurnsLeft && fireTurnsLeft > 0) || primaryStatus ) && (
         <div className="pointer-events-none absolute top-0.5 right-0.5 z-[6] flex items-center gap-0.5 leading-none">
           {terrain === 'SCORCHED' && fireTurnsLeft && fireTurnsLeft > 0 && (
-            <span className="inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-[#4A170D]/90 border border-[#FB923C]/80 text-[7.5px] font-bold text-[#FDE68A]">
+            <span className="inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-[#2B1F19]/90 border border-[#8C5B40]/75 text-[7.5px] font-bold text-[#E6C7A8]">
               화계{fireTurnsLeft}
             </span>
           )}
@@ -1410,7 +1410,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
       )}
 
       {unit ? (
-        /* Classic Three Kingdoms Floating Portrait Nameplate Card ABOVE Diamond Formation (Photos 3, 4, 6, 7) */
+        /* Video-Authentic Tactical Formation Squad + Tall War Banner + Clean Outlined Name & Troop Count */
         <div
           className={`relative z-[2] flex-1 min-h-0 w-full min-w-0 flex flex-col justify-end overflow-visible ${unitAnimClass}`}
         >
@@ -1418,7 +1418,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
           {chevronTone !== 'NONE' && !isVeryDenseBoard && (
             <span
               aria-hidden="true"
-              className="anim-tactic-chevron pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-[12] leading-none text-[10px] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]"
+              className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-[12] leading-none text-[10px]"
               style={{
                 color:
                   chevronTone === 'DANGER_TARGET'
@@ -1428,164 +1428,25 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                     : chevronTone === 'BUFFED'
                     ? '#4ADE80'
                     : '#FB923C',
+                textShadow: '0 1px 2px rgba(0,0,0,0.95)',
               }}
             >
               ▼
             </span>
           )}
 
-          {/* Classic Nameplate Card with Enlarged Crisp Hero Portrait + Faction Header + Circular Rank Orb */}
-          <div className={`pointer-events-none absolute -top-[24%] left-1/2 -translate-x-1/2 flex items-center gap-[2px] ${isUnitFocused ? 'z-[20]' : 'z-[10]'}`}>
-            {rankOrb !== null && !isVeryDenseBoard && (
-              <span
-                data-testid="unit-rank-orb"
-                className={`battle-rank-orb shrink-0 rounded-full inline-flex items-center justify-center font-mono-num font-black text-[#FEF08A] leading-none mt-2 ${
-                  unit.team === 'ALLY' && !unitHasActedVisual ? 'anim-ready-orb' : ''
-                } ${
-                  compact || compactLandscape || isDenseBoard
-                    ? 'w-[15px] h-[15px] text-[7.5px]'
-                    : 'w-[18px] h-[18px] text-[9px]'
-                }`}
-                title={`부대 위상 ${rankOrb}${unit.team === 'ALLY' && !unitHasActedVisual ? ' (행동 가능)' : ''}`}
-              >
-                {rankOrb}
-              </span>
-            )}
-
-            <div
-              data-testid={isUnitFocused ? 'clicked-unit-name-badge' : undefined}
-              className={`classic-nameplate-card flex flex-col rounded-[3px] border overflow-hidden leading-none transition-transform duration-150 ${
-                isUnitFocused
-                  ? 'scale-[1.12] border-[#FEF08A] outline outline-[1.5px] outline-dashed outline-[#FEF08A] outline-offset-[-2px] shadow-[0_4px_14px_rgba(250,204,21,0.45)]'
-                  : ''
-              } ${
-                compact || compactLandscape || isVeryDenseBoard
-                  ? 'min-w-[54px] max-w-[74px]'
-                  : isDenseBoard
-                  ? 'min-w-[66px] max-w-[88px]'
-                  : 'min-w-[80px] max-w-[104px]'
-              }`}
-              style={{
-                background: factionTheme?.cardBg ?? 'rgba(18, 22, 28, 0.94)',
-                borderColor: isUnitFocused
-                  ? '#FEF08A'
-                  : auraDef && showAuraInViewport
-                  ? auraDef.primaryHex
-                  : factionTheme?.headerBorder ?? '#B8C4D4',
-              }}
+          {/* Small Blue '+' Buff/Ready Icon & Red Debuff Badge (tucked on banner upper-right like videos) */}
+          {!isVeryDenseBoard && (unit.team === 'ALLY' && !unitHasActedVisual || unit.statuses.some((s) => !NEGATIVE_STATUS_TYPES.includes(s.type))) && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-[6%] right-[8%] z-[11] w-[12px] h-[12px] rounded-[2px] bg-[#2563EB] border border-[#BFDBFE]/90 flex items-center justify-center text-[9px] font-black text-white leading-none"
             >
-              {/* Solid Faction Header Bar */}
-              <div
-                className={`classic-nameplate-header px-1 py-[1.5px] font-bold truncate text-center ${
-                  compact || compactLandscape || isVeryDenseBoard
-                    ? 'text-[7.5px]'
-                    : isDenseBoard
-                    ? 'text-[9px]'
-                    : 'text-[10px]'
-                }`}
-                style={{
-                  background: factionTheme?.headerBg ?? 'linear-gradient(180deg, #2563EB 0%, #1E3A8A 100%)',
-                  color: factionTheme?.nameText ?? '#FFFFFF',
-                }}
-              >
-                {unit.isBoss ? `♛${unit.name}` : unit.name}
-              </div>
+              +
+            </span>
+          )}
 
-              {/* Body: Enlarged Crisp Framed Portrait + Tactic Pills + Troop Count */}
-              {!(compact && isVeryDenseBoard) && (
-                <div className="flex items-stretch gap-[3px] p-[2px]">
-                  {unit.portraitUrl ? (
-                    <img
-                      src={resolveOptimizedAssetUrl(unit.portraitUrl)}
-                      alt=""
-                      decoding="async"
-                      onError={(e) => {
-                        const img = e.currentTarget;
-                        if (unit.portraitUrl && img.getAttribute('data-failed-src') !== unit.portraitUrl) {
-                          img.setAttribute('data-failed-src', unit.portraitUrl);
-                          img.src = unit.portraitUrl;
-                        }
-                      }}
-                      className={`battle-portrait-crisp shrink-0 rounded-[2px] object-cover object-[50%_18%] border border-[#E5D3A8]/90 ${
-                        compact || compactLandscape || isVeryDenseBoard
-                          ? 'w-[20px] h-[20px]'
-                          : isDenseBoard
-                          ? 'w-[26px] h-[26px]'
-                          : 'w-[34px] h-[34px]'
-                      }`}
-                      draggable={false}
-                    />
-                  ) : (
-                    <span
-                      className={`battle-portrait-crisp shrink-0 rounded-[2px] bg-[#1F2937] border border-[#E5D3A8]/85 flex items-center justify-center font-bold text-[#F3EDE2] ${
-                        compact || compactLandscape || isVeryDenseBoard
-                          ? 'w-[20px] h-[20px] text-[8.5px]'
-                          : isDenseBoard
-                          ? 'w-[26px] h-[26px] text-[10px]'
-                          : 'w-[34px] h-[34px] text-[12px]'
-                      }`}
-                    >
-                      {troopFamChar || '병'}
-                    </span>
-                  )}
-
-                  <div className="flex-1 min-w-0 flex flex-col justify-between py-[1px]">
-                    <div className="flex items-center justify-between gap-[1px]">
-                      <span
-                        className="px-[2.5px] rounded-[1px] font-bold text-[7px] leading-[1.2] border"
-                        style={{
-                          backgroundColor: unitHasActedVisual ? '#374151' : unit.team === 'ALLY' ? '#1E3A5F' : '#3B2818',
-                          borderColor: unitHasActedVisual ? '#9CA3AF' : '#D4C29A',
-                          color: unitHasActedVisual ? '#D1D5DB' : '#FEF3C7',
-                        }}
-                      >
-                        {unitHasActedVisual ? '완' : troopFamChar || '종'}
-                      </span>
-                      <span
-                        className="w-[6.5px] h-[6.5px] rounded-full shrink-0 border border-[#4D3816]"
-                        style={{ backgroundColor: elemColor }}
-                      />
-                    </div>
-                    <span
-                      className={`font-mono-num text-[#FFFDF5] font-extrabold text-right leading-none tracking-tighter ${
-                        compact || compactLandscape || isDenseBoard ? 'text-[7.5px]' : 'text-[9.5px]'
-                      }`}
-                    >
-                      {unit.hp}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Dual Thin Bottom Bars: HP (green/amber/crimson) + Crisp White Morale/SP Bar (Photos 3, 4, 6, 7) */}
-              <div className="w-full h-[2.5px] bg-[#0B0D11] overflow-hidden">
-                <div
-                  className="w-full h-full origin-left transition-transform duration-150"
-                  style={{
-                    transform: `scaleX(${Math.max(0.03, Math.min(1, unit.hp / Math.max(1, unit.stats.maxHp)))})`,
-                    background:
-                      factionTheme?.hpBarGradient ??
-                      (unit.team === 'ALLY'
-                        ? 'linear-gradient(90deg, #16A34A, #86EFAC)'
-                        : unit.isBoss
-                        ? 'linear-gradient(90deg, #D97706, #FACC15)'
-                        : 'linear-gradient(90deg, #B91C1C, #F87171)'),
-                  }}
-                />
-              </div>
-              <div className="w-full h-[1.5px] bg-[#1F2937]">
-                <div
-                  className="h-full bg-[#F8FAFC]"
-                  style={{
-                    width: `${Math.max(6, Math.min(100, Math.round((unit.sp / Math.max(1, unit.stats.maxSp)) * 100)))}%`,
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Diamond Troop Cluster / Naval Warship anchored cleanly at ground center */}
-          <div className="pointer-events-none absolute -inset-x-[12%] top-[10%] -bottom-[10%] flex items-center justify-center">
+          {/* Grounded Armored Soldier Cluster & Tall Vertical War Banner */}
+          <div className="pointer-events-none absolute -inset-x-[14%] -top-[14%] bottom-[8%] flex items-center justify-center">
             <BattleFormationSprite
               formationId={unitFormIdForTile}
               team={unit.team}
@@ -1622,15 +1483,78 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
             />
           </div>
 
+          {/* Crisp Outlined Name & Exact Troop Count Directly Over Terrain (No Bulky Card Box) */}
+          <div
+            data-testid={isUnitFocused ? 'clicked-unit-name-badge' : undefined}
+            className={`pointer-events-none relative z-[14] w-full flex flex-col items-center justify-end leading-[1.08] pb-[1px] ${
+              isUnitFocused ? 'scale-[1.08]' : ''
+            }`}
+          >
+            <span
+              className={`max-w-[116%] truncate font-bold tracking-tight ${
+                compact || compactLandscape || isVeryDenseBoard
+                  ? 'text-[8.5px]'
+                  : isDenseBoard
+                  ? 'text-[9.5px]'
+                  : 'text-[10.5px]'
+              }`}
+              style={{
+                color: unit.isBoss
+                  ? '#FDE047'
+                  : unit.team === 'ALLY'
+                  ? unitHasActedVisual
+                    ? '#CBD5E1'
+                    : '#7BF3FF'
+                  : '#93E5F8',
+                textShadow:
+                  '0 1px 0 #000, 0 -1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 2px 3px rgba(0,0,0,0.9)',
+              }}
+            >
+              {unit.isBoss ? `♛${unit.name}` : unit.name}
+            </span>
+            <span
+              className={`font-mono-num font-black tracking-tight text-white ${
+                compact || compactLandscape || isVeryDenseBoard
+                  ? 'text-[8px]'
+                  : isDenseBoard
+                  ? 'text-[9px]'
+                  : 'text-[10px]'
+              }`}
+              style={{
+                textShadow:
+                  '0 1px 0 #000, 0 -1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 2px 3px rgba(0,0,0,0.95)',
+              }}
+            >
+              {unit.hp}
+            </span>
+            {/* Thin Green/Amber/Red HP Bar ONLY when damaged or selected */}
+            {(unit.hp < unit.stats.maxHp || isUnitFocused || isAttackable) && (
+              <span className="mt-[1px] w-[72%] max-w-[54px] h-[3px] rounded-[1px] bg-[#0B0D11]/90 border border-black/80 overflow-hidden">
+                <span
+                  className="block w-full h-full origin-left"
+                  style={{
+                    transform: `scaleX(${Math.max(0.04, Math.min(1, unit.hp / Math.max(1, unit.stats.maxHp)))})`,
+                    backgroundColor:
+                      unit.hp / Math.max(1, unit.stats.maxHp) > 0.5
+                        ? '#22C55E'
+                        : unit.hp / Math.max(1, unit.stats.maxHp) > 0.28
+                        ? '#F59E0B'
+                        : '#EF4444',
+                  }}
+                />
+              </span>
+            )}
+          </div>
+
           {/* Adjacent Bond / Attackable Tag tucked cleanly */}
           {isCoopLinkedUnit && coopRole && coopTone && (
-            <div className="pointer-events-none absolute bottom-0 left-0.5 z-[6] px-1 py-[0.5px] rounded-[2px] border font-bold text-[7.5px] leading-none shadow bg-[#123A28]/92 border-[#5ED098] text-[#DCFCE7]">
+            <div className="pointer-events-none absolute top-0.5 left-0.5 z-[15] px-1 py-[0.5px] rounded-[2px] border font-bold text-[7.5px] leading-none bg-[#123A28]/92 border-[#5ED098] text-[#DCFCE7]">
               {coopRole}
             </div>
           )}
 
           {isAttackable && !coopTone && (
-            <div className="pointer-events-none absolute bottom-0 right-0.5 z-[6] px-1 py-[0.5px] rounded-[2px] bg-[#7A1D16]/94 border border-[#FF8C7A] font-bold text-[7.5px] text-[#FFE8E4] leading-none">
+            <div className="pointer-events-none absolute top-0.5 left-0.5 z-[15] px-1 py-[0.5px] rounded-[2px] bg-[#7A1D16]/94 border border-[#F5C451] font-bold text-[7.5px] text-[#FEF08A] leading-none">
               공격
             </div>
           )}
@@ -2634,6 +2558,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const warStrengthSummary = useMemo(() => {
     let allyTotal = 0;
     let aliveAlliesCount = 0;
+    let aliveEnemiesCount = 0;
     let allyTroops = 0;
     let lowHpAlliesCount = 0;
     let enemyTroops = 0;
@@ -2648,6 +2573,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           if (u.hp / Math.max(1, u.stats.maxHp) < 0.35) lowHpAlliesCount++;
         }
       } else if (u.hp > 0) {
+        aliveEnemiesCount++;
         enemyTroops += u.hp;
         if (u.isBoss) enemyBossPresent = true;
       }
@@ -2673,6 +2599,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     return {
       allyTroops,
       enemyTroops,
+      aliveAlliesCount,
+      aliveEnemiesCount,
       allySharePct,
       verdict,
       lowHpAlliesCount,
@@ -2868,7 +2796,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     } catch {
       // ignore storage access issues
     }
-    return 'HIGH';
+    return 'LOW';
   });
   const skillVfxIntensityRef = useRef<SkillVfxIntensity>(skillVfxIntensity);
   skillVfxIntensityRef.current = skillVfxIntensity;
@@ -2978,7 +2906,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [showLogModal, setShowLogModal] = useState(false);
   const [showFieldGuideModal, setShowFieldGuideModal] = useState(false);
   const [auraEnabled, setAuraEnabled] = useState<boolean>(() =>
-    readBattleBooleanSetting(AURA_SYSTEM_STORAGE_KEY, true)
+    readBattleBooleanSetting(AURA_SYSTEM_STORAGE_KEY, false)
   );
   const [showAuraLegendModal, setShowAuraLegendModal] = useState(false);
   const [minimapVisible, setMinimapVisible] = useState<boolean>(() =>
@@ -3374,7 +3302,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         tone,
         turn: t ?? turn,
       },
-      ...prev.slice(0, 44),
+      ...prev.slice(0, 23),
     ]);
   };
 
@@ -3382,7 +3310,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (endedRef.current) return;
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setFloatingPopups((prev) => {
-      const next = [...prev.slice(-14), { id, x, y, text, tone }];
+      const next = [...prev.slice(-7), { id, x, y, text, tone }];
       const evictedCount = prev.length + 1 - next.length;
       if (evictedCount > 0) {
         for (let i = 0; i < evictedCount; i++) {
@@ -3438,7 +3366,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (endedRef.current) return;
     const id = `vfx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setCellVfx((prev) => {
-      const next = [...prev.slice(-11), { id, x, y, kind, color }];
+      const next = [...prev.slice(-4), { id, x, y, kind, color }];
       const evictedCount = prev.length + 1 - next.length;
       if (evictedCount > 0) {
         for (let i = 0; i < evictedCount; i++) {
@@ -3462,7 +3390,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (endedRef.current || skillVfxIntensityRef.current === 'LOW') return;
     const id = `cpb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setCritParticleBursts((prev) => {
-      const next = [...prev.slice(-2), { id, x, y, color, isKill }];
+      const next = [{ id, x, y, color, isKill }];
       const evictedCount = prev.length + 1 - next.length;
       if (evictedCount > 0) {
         for (let i = 0; i < evictedCount; i++) {
@@ -3494,7 +3422,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (endedRef.current || (fromX === toX && fromY === toY)) return;
     const id = `traj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setTrajectories((prev) => {
-      const next = [...prev.slice(-6), { id, fromX, fromY, toX, toY, kind, color, isCrit }];
+      const next = [...prev.slice(-2), { id, fromX, fromY, toX, toY, kind, color, isCrit }];
       const evictedCount = prev.length + 1 - next.length;
       if (evictedCount > 0) {
         for (let i = 0; i < evictedCount; i++) {
@@ -3514,52 +3442,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
     trajTimersRef.current.set(id, tId);
   };
 
-  const triggerBoardShake = (kindOrHeavy: boolean | Exclude<BoardShakeKind, 'NONE'> = false) => {
-    if (endedRef.current) return;
-    const intensity = skillVfxIntensityRef.current;
-    let shakeKind: Exclude<BoardShakeKind, 'NONE'> =
-      typeof kindOrHeavy === 'boolean' ? (kindOrHeavy ? 'HEAVY' : 'LIGHT') : kindOrHeavy;
-    if (intensity === 'LOW') {
-      if (
-        shakeKind === 'CRIT_CATACLYSM' ||
-        shakeKind === 'SUPER_QUAKE' ||
-        shakeKind === 'ULTIMATE' ||
-        shakeKind === 'SKILL_BURST'
-      ) {
-        shakeKind = 'LIGHT';
-      } else if (shakeKind === 'HEAVY' || shakeKind === 'QUAKE' || shakeKind === 'SLASH_JOLT') {
-        return;
-      }
-    }
-    const durationMs =
-      shakeKind === 'CRIT_CATACLYSM'
-        ? 740
-        : shakeKind === 'SUPER_QUAKE'
-        ? 680
-        : shakeKind === 'ULTIMATE' || shakeKind === 'QUAKE' || shakeKind === 'SKILL_BURST'
-        ? 540
-        : shakeKind === 'HEAVY'
-        ? 440
-        : shakeKind === 'SLASH_JOLT'
-        ? 340
-        : 380;
-    if (shakeTimerRef.current !== null) {
-      cancelTrackedTimeout(shakeTimerRef.current);
-    }
-    if (shakeRafRef.current !== null) {
-      cancelAnimationFrame(shakeRafRef.current);
-      shakeRafRef.current = null;
-    }
-    // Brief reset allows re-triggering identical consecutive shakes smoothly
-    setBoardShake('NONE');
-    shakeRafRef.current = window.requestAnimationFrame(() => {
-      shakeRafRef.current = null;
-      if (!endedRef.current) setBoardShake(shakeKind);
-    });
-    shakeTimerRef.current = scheduleTimeout(() => {
-      shakeTimerRef.current = null;
-      setBoardShake('NONE');
-    }, durationMs + 30);
+  const triggerBoardShake = (_kindOrHeavy: boolean | Exclude<BoardShakeKind, 'NONE'> = false) => {
+    // Screen shake fully disabled to eliminate motion jitter and layout/compositor lag.
+    return;
   };
 
   const triggerSkillSpectacle = (opts: {
@@ -3591,42 +3476,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     skillBurstTimerRef.current = scheduleTimeout(() => {
       skillBurstTimerRef.current = null;
       setSkillBurstOverlay((cur) => (cur?.id === id ? null : cur));
-    }, 790);
-
-    if (intensity === 'HIGH') {
-      const slId = `sl_${Date.now()}`;
-      if (speedlineTimerRef.current !== null) cancelTrackedTimeout(speedlineTimerRef.current);
-      setSpeedlineBurst({ id: slId, color: opts.color });
-      speedlineTimerRef.current = scheduleTimeout(() => {
-        speedlineTimerRef.current = null;
-        setSpeedlineBurst((cur) => (cur?.id === slId ? null : cur));
-      }, 550);
-    }
-
-    const wfId = `wf_${Date.now()}`;
-    if (hitWhiteFlashTimerRef.current !== null) cancelTrackedTimeout(hitWhiteFlashTimerRef.current);
-    setHitWhiteFlash({ id: wfId, tint: opts.isBig ? '#FFF7DE' : opts.color });
-    hitWhiteFlashTimerRef.current = scheduleTimeout(() => {
-      hitWhiteFlashTimerRef.current = null;
-      setHitWhiteFlash((cur) => (cur?.id === wfId ? null : cur));
-    }, 220);
-
-    if (opts.isBig || intensity === 'HIGH') {
-      if (hitStopTimerRef.current !== null) cancelTrackedTimeout(hitStopTimerRef.current);
-      setHitStopActive(true);
-      hitStopTimerRef.current = scheduleTimeout(() => {
-        hitStopTimerRef.current = null;
-        setHitStopActive(false);
-      }, 155);
-    }
-
-    if (opts.isBig && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      try {
-        navigator.vibrate([18, 20, 28]);
-      } catch {
-        // ignore unsupported vibration errors
-      }
-    }
+    }, 620);
   };
 
   const triggerComboToast = (title: string, subtitle: string, color: string) => {
@@ -3689,6 +3539,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   };
 
   const triggerScreenFlash = (kind: ScreenFlashKind) => {
+    if (endedRef.current || skillVfxIntensityRef.current === 'LOW') return;
     const id = `flash_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     setScreenFlash({ id, kind });
     scheduleTimeout(() => {
@@ -10947,6 +10798,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             const {
               allyTroops,
               enemyTroops,
+              aliveAlliesCount,
+              aliveEnemiesCount,
               allySharePct,
               verdict,
               lowHpAlliesCount,
@@ -10956,70 +10809,84 @@ export const BattleView: React.FC<BattleViewProps> = ({
             return (
               <div
                 data-testid="battle-war-strength-bar"
-                className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-2.5 py-1 rounded-md classic-lacquer-panel text-[10.5px] text-[#E3D4B8]"
+                className="min-w-0 flex flex-col gap-0.5 px-2 py-1 rounded-md border border-[#8D6B42]/90 bg-[#231811]/95 text-[10.5px] text-[#E6D5B8]"
               >
-                {/* Live Three Kingdoms Troop Balance Tug-of-War Gauge */}
-                <div className="flex items-center gap-1.5 shrink-0 min-w-[210px] @lg:min-w-[260px]">
-                  <span className="font-mono-num font-black text-[#86EFAC] whitespace-nowrap">
-                    아군 {allyTroops.toLocaleString()}
-                  </span>
-                  <div className="relative flex-1 h-2 rounded-full bg-[#1C120E] border border-[#8D6B42]/80 overflow-hidden shadow-inner min-w-[68px]">
+                {/* Classic Two-Faction Bronze War Ledger (matches reference videos) */}
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
+                    <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                      <span className="px-2 py-[1px] rounded-[2px] bg-[#7F1D1D] border border-[#DC2626]/70 text-[10px] font-black text-[#FFF7ED]">
+                        아군
+                      </span>
+                      <span className="text-[#D4B895]">총병력</span>
+                      <strong className="font-mono-num text-[#FFF7ED]">{allyTroops.toLocaleString()}</strong>
+                      <span className="text-[#D4B895]">부대</span>
+                      <strong className="font-mono-num text-[#86EFAC]">{aliveAlliesCount}</strong>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                      <span className="px-2 py-[1px] rounded-[2px] bg-[#1E3A5F] border border-[#3B82F6]/65 text-[10px] font-black text-[#EFF6FF]">
+                        적군
+                      </span>
+                      <span className="text-[#D4B895]">총병력</span>
+                      <strong className="font-mono-num text-[#FFF7ED]">{enemyTroops.toLocaleString()}</strong>
+                      <span className="text-[#D4B895]">부대</span>
+                      <strong className="font-mono-num text-[#FFA598]">{aliveEnemiesCount}</strong>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 text-[10px]">
+                    <span
+                      className="px-1.5 py-[1px] rounded-sm font-black border whitespace-nowrap"
+                      style={{
+                        color: verdict.color,
+                        borderColor: `${verdict.color}77`,
+                        backgroundColor: 'rgba(12, 10, 8, 0.85)',
+                      }}
+                    >
+                      전세 {verdict.label}
+                    </span>
+                    <span className="font-bold text-[#F5D689] whitespace-nowrap">
+                      {WEATHER_INFO[currentWeather]?.name ?? '맑음'}
+                    </span>
+                    <span
+                      className="font-mono-num font-black whitespace-nowrap"
+                      style={{ color: liveGrade.accentColor }}
+                      title={`생존율 ${liveGrade.survivalRatePct}% · ${liveGrade.turnEfficiencyLabel}`}
+                    >
+                      예상 {liveGrade.grade}
+                    </span>
+                    {campaignMods.isModified && (
+                      <span
+                        className="hidden @md:inline font-mono-num whitespace-nowrap text-[#E5B85C]"
+                        title={campaignMods.mutators.map((m) => m.name).join(', ') || campaignMods.difficulty.description}
+                      >
+                        · {formatCampaignModifierBadge(campaignMods)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Slim Tug-of-War Gauge + Contextual Tip */}
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="relative w-32 sm:w-44 h-1.5 rounded-full bg-[#1C120E] border border-[#6E5132] overflow-hidden shrink-0">
                     <div
-                      className="absolute inset-y-0 left-0 w-full origin-left bg-gradient-to-r from-[#1D4E89] via-[#2563EB] to-[#34D399] transition-transform duration-300"
+                      className="absolute inset-y-0 left-0 w-full origin-left bg-[#B91C1C]"
                       style={{ transform: `scaleX(${Math.max(0, Math.min(1, allySharePct / 100))})` }}
                     />
                     <div
-                      className="absolute inset-y-0 right-0 w-full origin-right bg-gradient-to-l from-[#7F1D1D] via-[#DC2626] to-[#F97316] transition-transform duration-300"
+                      className="absolute inset-y-0 right-0 w-full origin-right bg-[#1D4E89]"
                       style={{ transform: `scaleX(${Math.max(0, Math.min(1, (100 - allySharePct) / 100))})` }}
                     />
-                    <span
-                      aria-hidden="true"
-                      className="anim-clash-glow absolute top-1/2 w-2.5 h-2.5 rotate-45 bg-[#FFFBEB] border border-[#92400E]"
-                      style={{ left: `${allySharePct}%` }}
-                    />
                   </div>
-                  <span className="font-mono-num font-black text-[#FFA598] whitespace-nowrap">
-                    적 {enemyTroops.toLocaleString()}
-                  </span>
-                  <span
-                    className="px-1.5 py-[1px] rounded-sm text-[9.5px] font-black border whitespace-nowrap"
-                    style={{
-                      color: verdict.color,
-                      borderColor: `${verdict.color}88`,
-                      backgroundColor: 'rgba(12, 10, 8, 0.85)',
-                    }}
-                  >
-                    전세 {verdict.label}
+                  <span className="truncate flex-1 min-w-0 text-[9.5px] text-[#CFC0A6]">
+                    {getContextBattleTip({
+                      turn,
+                      lowHpAlliesCount,
+                      enemyBossPresent,
+                      weatherLabel: WEATHER_INFO[currentWeather]?.name,
+                      autoBattle: continuousAuto,
+                    })}
                   </span>
                 </div>
-
-                {/* Weather + Contextual Tip */}
-                <span className="truncate flex-1 min-w-0 text-[10px] text-[#CFC0A6]">
-                  <strong className="text-[#F5D689] mr-1">[{WEATHER_INFO[currentWeather]?.name ?? '맑음'}]</strong>
-                  {getContextBattleTip({
-                    turn,
-                    lowHpAlliesCount,
-                    enemyBossPresent,
-                    weatherLabel: WEATHER_INFO[currentWeather]?.name,
-                    autoBattle: continuousAuto,
-                  })}
-                </span>
-
-                <span
-                  className="font-mono-num font-black whitespace-nowrap shrink-0"
-                  style={{ color: liveGrade.accentColor }}
-                  title={`생존율 ${liveGrade.survivalRatePct}% · ${liveGrade.turnEfficiencyLabel}`}
-                >
-                  예상 {liveGrade.grade}
-                </span>
-                {campaignMods.isModified && (
-                  <span
-                    className="hidden @md:inline font-mono-num whitespace-nowrap shrink-0 text-[#E5B85C]"
-                    title={campaignMods.mutators.map((m) => m.name).join(', ') || campaignMods.difficulty.description}
-                  >
-                    · {formatCampaignModifierBadge(campaignMods)}
-                  </span>
-                )}
               </div>
             );
           })() : null}
@@ -11171,38 +11038,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 suppressCellClickRef.current = false;
               }
             }}
-            className={`relative flex-1 min-w-0 min-h-0 overflow-hidden touch-none select-none rounded-xl border-2 border-[#8D6B42] border-b-[5px] border-b-[#3C2B18] bg-[#110D08]/72 shadow-[inset_0_2px_18px_rgba(0,0,0,0.78),0_16px_38px_rgba(0,0,0,0.72)] ${
-              hitStopActive ? 'anim-battle-hitstop-pulse' : ''
-            } ${boardShake !== 'NONE' ? 'quilt-board-impact-frame' : ''}`}
+            className="relative flex-1 min-w-0 min-h-0 overflow-hidden touch-none select-none rounded-xl border-2 border-[#8D6B42] border-b-[5px] border-b-[#3C2B18] bg-[#110D08]/72 shadow-[inset_0_2px_18px_rgba(0,0,0,0.78),0_16px_38px_rgba(0,0,0,0.72)]"
           >
-            {/* Board Frame Quilt Corner Tack Knots */}
-            <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute top-1 left-1 w-2 h-2 z-[32] bg-[#F5D689] border border-[#5A3A14]" style={{ animationDelay: '0ms' }} />
-            <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute top-1 right-1 w-2 h-2 z-[32] bg-[#F5D689] border border-[#5A3A14]" style={{ animationDelay: '520ms' }} />
-            <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute bottom-1 left-1 w-2 h-2 z-[32] bg-[#F5D689] border border-[#5A3A14]" style={{ animationDelay: '1040ms' }} />
-            <span aria-hidden="true" className="quilt-tack-knot pointer-events-none absolute bottom-1 right-1 w-2 h-2 z-[32] bg-[#F5D689] border border-[#5A3A14]" style={{ animationDelay: '1560ms' }} />
-
-            {/* Dedicated Shake Wrapper: prevents inline camera pan/zoom transform from overriding keyframe shakes */}
-            <div
-              className={`w-full h-full ${
-                boardShake === 'CRIT_CATACLYSM'
-                  ? 'anim-battle-board-crit-cataclysm'
-                  : boardShake === 'SUPER_QUAKE'
-                  ? 'anim-battle-board-super-quake'
-                  : boardShake === 'SKILL_BURST'
-                  ? 'anim-battle-board-skill-burst-shake'
-                  : boardShake === 'ULTIMATE'
-                  ? 'anim-battle-board-ultimate-shake'
-                  : boardShake === 'QUAKE'
-                  ? 'anim-battle-board-quake-shake'
-                  : boardShake === 'SLASH_JOLT'
-                  ? 'anim-battle-board-slash-jolt'
-                  : boardShake === 'HEAVY'
-                  ? 'anim-battle-board-heavy-shake'
-                  : boardShake === 'LIGHT'
-                  ? 'anim-battle-board-shake'
-                  : ''
-              }`}
-            >
+            {/* Board wrapper (screen shake disabled for zero-jitter, lag-free rendering) */}
+            <div className="w-full h-full">
             <div
               data-testid="battle-board-grid"
               className="relative grid gap-0 p-0"
@@ -11215,7 +11054,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
                       transform: `translate3d(${boardCameraLayout.panX}px, ${boardCameraLayout.panY}px, 0) scale(${boardCameraLayout.renderScale})`,
                       transformOrigin: '0 0',
-                      willChange: 'transform',
                     }
                   : {
                       width: '100%',
@@ -11223,7 +11061,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
                       gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
                       transform: 'translate3d(0, 0, 0)',
-                      willChange: 'transform',
                     }
               }
             >
@@ -11412,8 +11249,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }}
           />
 
-          {/* AMBIENT WAR EMBERS & WEATHER ATMOSPHERE OVERLAYS */}
-          <BattleAmbientOverlay weather={currentWeather} />
+          {/* AMBIENT WAR EMBERS & WEATHER ATMOSPHERE OVERLAYS (skipped in LOW VFX mode) */}
+          {skillVfxIntensity !== 'LOW' && <BattleAmbientOverlay weather={currentWeather} />}
 
           {/* RADIAL COMMAND RING AROUND CLICKED UNIT */}
           {ringUnit && ringPos && phase === 'ALLY' && !autoRunning && (
@@ -11715,6 +11552,93 @@ export const BattleView: React.FC<BattleViewProps> = ({
           )}
             </div>
             </div>
+
+          {/* Video-Accurate Crimson Ink-Brush Action Announcement Ribbon */}
+          {(() => {
+            const latestBannerText =
+              phase === 'ENEMY'
+                ? '적군 부대가 진격하고 있습니다...'
+                : autoRunning
+                ? '자동 전투가 진행 중입니다.'
+                : battleLogs.length > 0 && battleLogs[0].turn === turn
+                ? battleLogs[0].text.replace(/^\[[^\]]+\]\s*/, '').slice(0, 44)
+                : '주군, 부대에 명령을 내려주십시오.';
+            return (
+              <div
+                aria-live="polite"
+                className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-[29] max-w-[66%] px-5 py-1 text-center"
+                style={{
+                  background: 'linear-gradient(90deg, transparent 0%, rgba(112, 22, 18, 0.90) 14%, rgba(124, 24, 18, 0.93) 50%, rgba(112, 22, 18, 0.90) 86%, transparent 100%)',
+                }}
+              >
+                <span
+                  className="block truncate text-[11.5px] sm:text-[13px] font-black tracking-wide text-[#FFF7ED]"
+                  style={{ textShadow: '0 1px 2px rgba(0,0,0,0.9)' }}
+                >
+                  {latestBannerText}
+                </span>
+              </div>
+            );
+          })()}
+
+          {/* Bottom-Left Ready Allied Portrait Quick-Select Strip (matches reference video) */}
+          {!compact && (
+            <div className="pointer-events-auto absolute bottom-8 left-2 z-[31] flex items-end gap-1.5">
+              {units
+                .filter((u) => u.team === 'ALLY' && u.hp > 0)
+                .slice(0, 5)
+                .map((u) => {
+                  const isActive = u.uid === selectedUid;
+                  const hpPct = Math.max(0, Math.min(100, Math.round((u.hp / Math.max(1, u.stats.maxHp)) * 100)));
+                  return (
+                    <button
+                      key={u.uid}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedUid(u.uid);
+                        setRingUnitUid(u.uid);
+                        handleMinimapJump((u.x + 0.5) / Math.max(1, cols), (u.y + 0.5) / Math.max(1, rows));
+                      }}
+                      title={`${u.name} (${u.hp}/${u.stats.maxHp})`}
+                      className={`group flex flex-col items-center cursor-pointer transition-transform ${
+                        isActive ? 'scale-[1.06]' : 'hover:scale-[1.04]'
+                      }`}
+                    >
+                      <span
+                        className={`relative block w-10 h-10 rounded-full overflow-hidden border-2 bg-[#1A1410] ${
+                          isActive
+                            ? 'border-[#FDE047]'
+                            : u.hasActed
+                            ? 'border-[#6B7280] opacity-75'
+                            : 'border-[#D4A853]'
+                        }`}
+                      >
+                        {u.portraitUrl ? (
+                          <img
+                            src={resolveOptimizedAssetUrl(u.portraitUrl)}
+                            alt={u.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-cover object-[50%_18%]"
+                            draggable={false}
+                          />
+                        ) : (
+                          <span className="w-full h-full flex items-center justify-center text-[11px] font-bold text-[#FDE68A]">
+                            {u.name.slice(0, 1)}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className="mt-[1px] px-1 rounded-[2px] bg-[#140E0A]/90 font-mono-num text-[8.5px] font-bold leading-[1.15] text-[#FDE68A]"
+                      >
+                        {hpPct}%
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          )}
 
           {/* Screenshot 6: Top-Right Status Strip (종합순위 / 경과턴 / 부대격파 / 오라·일기토) */}
           {(() => {
@@ -12105,7 +12029,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               className="pointer-events-none absolute inset-x-4 top-1/2 z-40 anim-battle-horse-cutin"
             >
               <div className="relative mx-auto max-w-sm flex flex-col items-center justify-center">
-                <svg viewBox="0 0 240 150" className="w-56 h-36 drop-shadow-[0_0_22px_rgba(250,204,21,0.85)]" aria-hidden="true">
+                <svg viewBox="0 0 240 150" className="w-56 h-36" aria-hidden="true">
                   <defs>
                     <radialGradient id="horse-aura" cx="50%" cy="55%" r="50%">
                       <stop offset="0%" stopColor="rgba(254,240,138,0.85)" />

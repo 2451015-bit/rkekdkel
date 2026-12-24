@@ -378,7 +378,7 @@ export const HistoricalBondUnionHub: React.FC<HistoricalBondUnionHubProps> = ({
               <div className="flex items-center justify-between gap-1">
                 <span className="text-xs font-extrabold">{t.label}</span>
                 {t.badge > 0 && (
-                  <span className="px-1.5 py-0.5 rounded bg-[#DC2626] text-white text-[10px] font-black leading-none animate-pulse">
+                  <span className="px-1.5 py-0.5 rounded bg-[#DC2626] text-white text-[10px] font-black leading-none">
                     {t.badge}
                   </span>
                 )}
@@ -647,7 +647,7 @@ export const HistoricalBondUnionHub: React.FC<HistoricalBondUnionHubProps> = ({
                             registered
                               ? 'border-[#34D399] bg-[#13261E] shadow-[0_0_10px_rgba(52,211,153,0.28)]'
                               : canRegister
-                              ? 'border-[#F5D689] bg-[#2D2114] ring-2 ring-[#F5D689]/40 animate-pulse'
+                              ? 'border-[#F5D689] bg-[#2D2114] ring-2 ring-[#F5D689]/40'
                               : acquired
                               ? 'border-[#6B5439] bg-[#1A130D]'
                               : 'border-[#382B1E] bg-[#120D0A] opacity-60 grayscale'

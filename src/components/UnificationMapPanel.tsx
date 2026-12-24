@@ -313,7 +313,7 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
                 {(rebel || (open && !owned) || isSel) && (
                   <span
                     aria-hidden="true"
-                    className={`pointer-events-none absolute -inset-1.5 rounded-full blur-[5px] ${
+                    className={`pointer-events-none absolute -inset-1 rounded-full ${
                       rebel
                         ? 'bg-[#FF5A47]/45'
                         : isSel
@@ -328,7 +328,7 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
                     isCompactView ? 'w-6 h-6' : 'w-7 h-7 sm:w-8 sm:h-8'
                   } ${
                     rebel
-                      ? 'bg-[#4E1414] border-[#FF6B5B] text-[#FFE0DB] animate-pulse'
+                      ? 'bg-[#4E1414] border-[#FF6B5B] text-[#FFE0DB]'
                       : isSel
                       ? 'bg-[#3D2812] border-[#F6CF72] text-[#FFF4D1]'
                       : owned

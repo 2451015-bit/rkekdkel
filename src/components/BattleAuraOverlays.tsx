@@ -171,7 +171,7 @@ export const BattleTopRightStatusStrip: React.FC<BattleTopRightStatusStripProps>
   >
     <div className="px-2 py-1 border-r border-[#5D4930]/80 flex flex-col items-center justify-between min-w-[52px]">
       <span className="text-[8.5px] font-bold text-[#E6D4B2] border-b border-[#5D4930]/65 w-full text-center pb-0.5 leading-tight tracking-wide">종합순위</span>
-      <span className="font-mono-num text-[14px] font-black leading-tight my-auto drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]" style={{ color: gradeColor }}>
+      <span className="font-mono-num text-[14px] font-black leading-tight my-auto" style={{ color: gradeColor }}>
         {gradeLabel}
       </span>
       <span className="text-[8px] font-mono-num text-[#B5A48A] leading-none">{turn}턴</span>
@@ -185,6 +185,7 @@ export const BattleTopRightStatusStrip: React.FC<BattleTopRightStatusStripProps>
             <img
               src={resolveOptimizedAssetUrl(featuredUnit.portraitUrl)}
               alt={featuredUnit.name}
+              loading="lazy"
               decoding="async"
               onError={(e) => {
                 const raw = featuredUnit.portraitUrl;

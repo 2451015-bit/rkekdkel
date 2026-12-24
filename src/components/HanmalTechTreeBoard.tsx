@@ -354,7 +354,7 @@ const DiamondMedallion: React.FC<{
         {selected && (
           <span
             aria-hidden="true"
-            className="absolute inset-[-5px] rounded-md rotate-45 bg-[#FDE047]/35 blur-[4px] pointer-events-none"
+            className="absolute inset-[-4px] rounded-md rotate-45 bg-[#FDE047]/22 border border-[#FDE047]/55 pointer-events-none"
           />
         )}
         {/* 8-Point Star Outer Plates */}
@@ -779,7 +779,7 @@ export const HanmalTechTreeBoard: React.FC<HanmalTechTreeBoardProps> = ({
           src={BACKDROP_CITADEL}
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-22 saturate-50 blur-[1px]"
+          className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20"
         />
         <div
           aria-hidden="true"

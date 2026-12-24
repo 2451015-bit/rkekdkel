@@ -59,7 +59,32 @@ export const SquadReadinessTooltip: React.FC<SquadReadinessTooltipProps> = ({
     };
   }, [open]);
 
+  const badgeSummary = useMemo(() => {
+    const deployedSlots = (save.formationSlots ?? []).filter((s) => Boolean(save.roster?.[s.heroId]));
+    const deployedCount = deployedSlots.length;
+    const maxSlots = Math.max(save.formationSlots?.length ?? 0, 5);
+    const targetSlots = Math.min(5, maxSlots);
+    const food = save.food ?? 0;
+    const rationMode = save.expeditionRationMode ?? 'STANDARD';
+    const foodCost = EXPEDITION_RATION_MODES[rationMode]?.foodCostPerBattle ?? 0;
+    const foodEnough = food >= foodCost || foodCost === 0;
+    const hasFront = deployedSlots.some((s) => s.row === 'FRONT');
+    const fillRatio = deployedCount > 0 ? Math.min(1, deployedCount / targetSlots) : 0;
+    const approxScore =
+      deployedCount === 0
+        ? 0
+        : Math.round(fillRatio * 60 + (hasFront ? 20 : 8) + (foodEnough ? 20 : 10));
+    const status: 'READY' | 'CAUTION' | 'LOW' =
+      approxScore >= 85 && deployedCount > 0
+        ? 'READY'
+        : approxScore >= 50 && deployedCount > 0
+        ? 'CAUTION'
+        : 'LOW';
+    return { deployedCount, targetSlots, status };
+  }, [save.formationSlots, save.roster, save.food, save.expeditionRationMode]);
+
   const summary = useMemo(() => {
+    if (!open) return null;
     const formationDef = FORMATIONS[save.formationId];
     const maxSlots = Math.max(save.formationSlots?.length ?? 0, 5);
     const deployedSlots = (save.formationSlots ?? []).filter((s) => Boolean(save.roster?.[s.heroId]));
@@ -191,17 +216,18 @@ export const SquadReadinessTooltip: React.FC<SquadReadinessTooltipProps> = ({
       score,
       status,
     };
-  }, [save]);
+  }, [open, save]);
 
+  const effectiveStatus = summary?.status ?? badgeSummary.status;
   const statusMeta =
-    summary.status === 'READY'
+    effectiveStatus === 'READY'
       ? {
           label: '출전 준비 완료',
           dot: 'bg-[#34D399] shadow-[0_0_8px_#34D399]',
           badge: 'border-[#34D399]/70 bg-[#123328] text-[#8FF5D1]',
           btnBorder: 'border-[#4CA97E]/75 bg-[#152820] text-[#C8FCE4] hover:border-[#6EE7B7]',
         }
-      : summary.status === 'CAUTION'
+      : effectiveStatus === 'CAUTION'
       ? {
           label: '정비 권장',
           dot: 'bg-[#F5C451] shadow-[0_0_8px_#F5C451]',
@@ -234,7 +260,7 @@ export const SquadReadinessTooltip: React.FC<SquadReadinessTooltipProps> = ({
       >
         <span className={`w-2 h-2 rounded-full shrink-0 ${statusMeta.dot}`} />
         <span className="font-mono-num">
-          {summary.deployedCount}/{summary.targetSlots}
+          {badgeSummary.deployedCount}/{badgeSummary.targetSlots}
         </span>
         {!compact && <span className="hidden @xl:inline">출전</span>}
         <ChevronDown
@@ -242,7 +268,7 @@ export const SquadReadinessTooltip: React.FC<SquadReadinessTooltipProps> = ({
         />
       </button>
 
-      {open && (
+      {open && summary && (
         <div
           role="dialog"
           aria-label="부대 출전 준비 현황"

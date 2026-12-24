@@ -61,7 +61,7 @@ let bgmStep = 0;
 let cachedNoiseBuffer: AudioBuffer | null = null;
 let cachedNoiseSampleRate = 0;
 let activeSfxVoices = 0;
-const MAX_CONCURRENT_SFX_VOICES = 16;
+const MAX_CONCURRENT_SFX_VOICES = 8;
 
 let isMuted = readBoolPref(STORAGE_MUTE_KEY, false);
 let sfxVolume = readNumPref(STORAGE_SFX_VOL_KEY, 0.8);

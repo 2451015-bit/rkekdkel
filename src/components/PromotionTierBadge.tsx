@@ -170,14 +170,7 @@ const PromotionStarPip: React.FC<StarPipProps> = ({
     viewBox="0 0 20 20"
     aria-hidden="true"
     className={`shrink-0 ${lit && animate ? 'anim-promo-star' : ''}`}
-    style={
-      lit
-        ? {
-            animationDelay: `${delayMs}ms`,
-            filter: `drop-shadow(0 0 4px ${color})`,
-          }
-        : undefined
-    }
+    style={lit && animate ? { animationDelay: `${delayMs}ms` } : undefined}
   >
     <polygon
       points="10,1.5 12.6,6.8 18.5,7.6 14.2,11.7 15.2,17.5 10,14.7 4.8,17.5 5.8,11.7 1.5,7.6 7.4,6.8"
@@ -403,7 +396,7 @@ export const PromotionTierBadge: React.FC<PromotionTierBadgeProps> = ({
                   : isReached
                   ? 'bg-black/35 opacity-90'
                   : isNextTarget && canPromote
-                  ? 'bg-[#292014] border-dashed animate-pulse'
+                  ? 'bg-[#292014] border-dashed'
                   : 'bg-[#120E0A]/75 border-[#3A2D21] opacity-55'
               }`}
               style={

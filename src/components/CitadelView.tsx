@@ -2208,7 +2208,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowGovDetails(true)}
-                  className="px-2 py-0.5 rounded bg-[#5A2D18] border border-[#E7BC66] text-[#FFE9B8] font-sans font-bold cursor-pointer whitespace-nowrap animate-pulse"
+                  className="px-2 py-0.5 rounded bg-[#5A2D18] border border-[#E7BC66] text-[#FFE9B8] font-sans font-bold cursor-pointer whitespace-nowrap"
                 >
                   ! 돌발 사건 결재
                 </button>
