@@ -352,8 +352,14 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = React.memo(({
                         inspectEnemy({
                           enemyId: spec.bossId,
                           customName: spec.bossCustomName,
-                          level: spec.recommendedLevel,
+                          customTitle: spec.bossCustomTitle,
+                          overridePortraitUrl: spec.bossCustomPortraitUrl ?? tpl.portraitUrl,
+                          troopClass: spec.bossCustomClass ?? tpl.defaultClass,
+                          element: spec.bossCustomElement ?? tpl.element,
+                          level: spec.recommendedLevel + activeDiffDef.levelBonus,
+                          difficulty: Math.min(15, Math.max(1, Math.ceil(spec.floor / 3.5))),
                           isBoss: isBossFloor,
+                          bossMechanicId: spec.bossSkillMechanicId,
                         });
                       }}
                       title={`${spec.bossCustomName ?? tpl.name} 상세정보`}
@@ -422,8 +428,14 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = React.memo(({
                   inspectEnemy({
                     enemyId: selectedSpec.bossId,
                     customName: selectedSpec.bossCustomName,
-                    level: selectedSpec.recommendedLevel,
+                    customTitle: selectedSpec.bossCustomTitle,
+                    overridePortraitUrl: selectedSpec.bossCustomPortraitUrl ?? bossTpl.portraitUrl,
+                    troopClass: selectedSpec.bossCustomClass ?? bossTpl.defaultClass,
+                    element: selectedSpec.bossCustomElement ?? bossTpl.element,
+                    level: selectedMission.recommendedLevel,
+                    difficulty: selectedMission.difficulty,
                     isBoss: selectedSpec.floor % 5 === 0,
+                    bossMechanicId: selectedSpec.bossSkillMechanicId,
                   })
                 }
                 title={`${selectedSpec.bossCustomName ?? bossTpl.name} 전체 상세정보`}

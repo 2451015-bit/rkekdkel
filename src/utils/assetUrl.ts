@@ -42,6 +42,12 @@ const ASSETS_WITHOUT_WEBP = new Set<string>([
   'hero_huangyueying_manhwa_1798208643900.jpg',
   'hero_lvlingqi_manhwa_1798208660181.jpg',
   'hero_wangyuanji_manhwa_1798208641935.jpg',
+  'hero_sunquan_manhwa_1798209737233.jpg',
+  'hero_zhangliao_manhwa_1798209738673.jpg',
+  'hero_luxun_manhwa_1798209737850.jpg',
+  'hero_xunyu_manhwa_1798209738841.jpg',
+  'hero_guojia_manhwa_1798209739151.jpg',
+  'hero_machao_manhwa_1798209742371.jpg',
 ]);
 
 export function resolveOptimizedAssetUrl(src?: string): string {

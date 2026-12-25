@@ -473,16 +473,40 @@ export const ScenarioView: React.FC<ScenarioViewProps> = ({
                   const readiness = evaluateBattlefieldReadiness(bf, selectedDiff, partyAvgLv);
                   const recommendedLv = readiness.recommendedLv;
                   const isSelectedCard = selectedBattlefieldId === bf.id;
-                  const enemyRosterItems = [bf.bossId, ...bf.escortIds].map((eid, idx) => ({
-                    id: eid,
-                    isBoss: idx === 0,
-                    name:
-                      idx === 0
-                        ? bf.bossCustomName ?? (ENEMY_TEMPLATES[eid]?.name ?? eid)
-                        : bf.escortOverrides?.[idx - 1]?.name ??
-                          bf.escortCustomNames?.[idx - 1] ??
-                          (ENEMY_TEMPLATES[eid]?.name ?? eid),
-                  }));
+                  const enemyRosterItems = [bf.bossId, ...bf.escortIds].map((eid, idx) => {
+                    const ov = idx > 0 ? bf.escortOverrides?.[idx - 1] : undefined;
+                    const tpl = ENEMY_TEMPLATES[eid];
+                    return {
+                      id: eid,
+                      isBoss: idx === 0,
+                      name:
+                        idx === 0
+                          ? bf.bossCustomName ?? (tpl?.name ?? eid)
+                          : ov?.name ??
+                            bf.escortCustomNames?.[idx - 1] ??
+                            (tpl?.name ?? eid),
+                      title: idx === 0 ? bf.bossCustomTitle ?? bf.eraLabel : bf.eraLabel,
+                      portraitUrl:
+                        idx === 0
+                          ? bf.bossCustomPortraitUrl ?? tpl?.portraitUrl
+                          : ov?.portraitUrl ?? tpl?.portraitUrl,
+                      troopClass:
+                        idx === 0 ? bf.bossCustomClass ?? tpl?.defaultClass : ov?.troopClass ?? tpl?.defaultClass,
+                      element:
+                        idx === 0 ? bf.bossCustomElement ?? tpl?.element : ov?.element ?? tpl?.element,
+                      bossMechanicId:
+                        idx === 0
+                          ? bf.bossSkillMechanicId ??
+                            (selectedDiff >= 11
+                              ? 'INFERNO_DOMAIN'
+                              : selectedDiff >= 7
+                              ? 'THUNDER_JUDGMENT'
+                              : selectedDiff >= 5
+                              ? 'HEGEMON_BARRIER'
+                              : undefined)
+                          : undefined,
+                    };
+                  });
                   const diffOptions = Array.from(
                     new Set<MissionDifficulty>([bf.difficulty, 11, 12, 13, 14, 15].filter((d) => d >= bf.difficulty) as MissionDifficulty[])
                   );
@@ -610,8 +634,13 @@ export const ScenarioView: React.FC<ScenarioViewProps> = ({
                                   inspectEnemy({
                                     enemyId: enItem.id,
                                     customName: enItem.name,
+                                    customTitle: enItem.title,
+                                    overridePortraitUrl: enItem.portraitUrl,
+                                    troopClass: enItem.troopClass,
+                                    element: enItem.element,
                                     isBoss: enItem.isBoss,
-                                    level: recommendedLv,
+                                    bossMechanicId: enItem.bossMechanicId,
+                                    level: recommendedLv + (enItem.isBoss ? (bf.isExtremeApex ? 6 : 2) : 0),
                                     difficulty: selectedDiff,
                                   });
                                 }}

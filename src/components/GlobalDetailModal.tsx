@@ -1786,50 +1786,69 @@ export const GlobalDetailModal: React.FC = () => {
                 {/* Clickable Boss + Escorts */}
                 <div className="rounded-lg border border-[#6E3C34] bg-[#1A110F] p-2.5 space-y-2">
                   <div className="font-bold text-[#FCA5A5]">출전 적 총수 & 호위군 (클릭 시 상세정보)</div>
-                  {bossTpl && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        inspectTarget({
-                          kind: 'ENEMY',
-                          enemyId: bossTpl.id,
-                          customName: bf.bossCustomName ?? bossTpl.name,
-                          customTitle: bf.eraLabel,
-                          level: bf.recommendedLv + 2,
-                          difficulty: diff,
-                          isBoss: true,
-                          bossMechanicId:
-                            diff >= 11
-                              ? 'INFERNO_DOMAIN'
-                              : diff >= 7
-                              ? 'THUNDER_JUDGMENT'
-                              : diff >= 5
-                              ? 'HEGEMON_BARRIER'
-                              : undefined,
-                        })
-                      }
-                      className="w-full flex items-center gap-2.5 p-2 rounded-lg bg-[#291412] hover:bg-[#3A1C18] border border-[#E05A47] text-left cursor-pointer"
-                    >
-                      <HeroPortrait
-                        src={bossTpl.portraitUrl}
-                        name={bf.bossCustomName ?? bossTpl.name}
-                        element={bossTpl.element}
-                        isEnemy
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[10px] font-black text-[#FCA5A5]">★ 적 총수</div>
-                        <div className="font-bold text-[#FFF3EC] truncate">
-                          {bf.bossCustomName ?? bossTpl.name}
+                  {bossTpl && (() => {
+                    const bossPortrait = bf.bossCustomPortraitUrl ?? bossTpl.portraitUrl;
+                    const bossClassId = bf.bossCustomClass ?? bossTpl.defaultClass;
+                    const bossElemId = bf.bossCustomElement ?? bossTpl.element;
+                    const bossTitle = bf.bossCustomTitle ?? bf.eraLabel;
+                    const bossMechId =
+                      bf.bossSkillMechanicId ??
+                      (diff >= 11
+                        ? 'INFERNO_DOMAIN'
+                        : diff >= 7
+                        ? 'THUNDER_JUDGMENT'
+                        : diff >= 5
+                        ? 'HEGEMON_BARRIER'
+                        : undefined);
+                    const bossLevel = (bf.fixedTargetLv ?? bf.recommendedLv) + (bf.isExtremeApex ? 6 : diff >= 11 ? 4 : 2);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          inspectTarget({
+                            kind: 'ENEMY',
+                            enemyId: bossTpl.id,
+                            customName: bf.bossCustomName ?? bossTpl.name,
+                            customTitle: bossTitle,
+                            overridePortraitUrl: bossPortrait,
+                            troopClass: bossClassId,
+                            element: bossElemId,
+                            level: bossLevel,
+                            difficulty: diff,
+                            isBoss: true,
+                            bossMechanicId: bossMechId,
+                          })
+                        }
+                        className="w-full flex items-center gap-2.5 p-2 rounded-lg bg-[#291412] hover:bg-[#3A1C18] border border-[#E05A47] text-left cursor-pointer"
+                      >
+                        <HeroPortrait
+                          src={bossPortrait}
+                          name={bf.bossCustomName ?? bossTpl.name}
+                          element={bossElemId}
+                          isEnemy
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[10px] font-black text-[#FCA5A5]">
+                            ★ 적 총수 · {TROOP_CLASSES[bossClassId]?.name} · Lv.{bossLevel}
+                          </div>
+                          <div className="font-bold text-[#FFF3EC] truncate">
+                            {bf.bossCustomName ?? bossTpl.name}
+                          </div>
                         </div>
-                      </div>
-                    </button>
-                  )}
+                      </button>
+                    );
+                  })()}
                   <div className="grid grid-cols-2 gap-1.5">
                     {bf.escortIds.map((eid, idx) => {
                       const eTpl = ENEMY_TEMPLATES[eid];
                       if (!eTpl) return null;
-                      const customName = bf.escortCustomNames?.[idx] ?? eTpl.name;
+                      const ov = bf.escortOverrides?.[idx];
+                      const customName = ov?.name ?? bf.escortCustomNames?.[idx] ?? eTpl.name;
+                      const escortPortrait = ov?.portraitUrl ?? eTpl.portraitUrl;
+                      const escortClassId = ov?.troopClass ?? eTpl.defaultClass;
+                      const escortElemId = ov?.element ?? eTpl.element;
+                      const escortLevel = (bf.fixedTargetLv ?? bf.recommendedLv) + (bf.isExtremeApex ? 2 : 0);
                       return (
                         <button
                           key={`${eid}_${idx}`}
@@ -1840,7 +1859,10 @@ export const GlobalDetailModal: React.FC = () => {
                               enemyId: eTpl.id,
                               customName,
                               customTitle: bf.eraLabel,
-                              level: bf.recommendedLv,
+                              overridePortraitUrl: escortPortrait,
+                              troopClass: escortClassId,
+                              element: escortElemId,
+                              level: escortLevel,
                               difficulty: diff,
                               isBoss: false,
                             })
@@ -1848,16 +1870,16 @@ export const GlobalDetailModal: React.FC = () => {
                           className="flex items-center gap-2 p-1.5 rounded bg-[#140E0C] hover:bg-[#241815] border border-[#54322B] text-left cursor-pointer"
                         >
                           <HeroPortrait
-                            src={eTpl.portraitUrl}
+                            src={escortPortrait}
                             name={customName}
-                            element={eTpl.element}
+                            element={escortElemId}
                             isEnemy
                             size="xs"
                           />
                           <div className="min-w-0">
                             <div className="font-bold text-[#FAF0DC] truncate">{customName}</div>
                             <div className="text-[10px] text-[#B8A68C]">
-                              {TROOP_CLASSES[eTpl.defaultClass]?.name}
+                              {TROOP_CLASSES[escortClassId]?.name}
                             </div>
                           </div>
                         </button>

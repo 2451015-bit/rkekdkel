@@ -3586,7 +3586,7 @@ test('Wang Yuanji wudang_flying grants reg_cheonroe_nakroe exclusively and scale
 test('Updated recruit and Wang Yuanji hero portraits use bespoke jpg assets', () => {
   const expectedPortraits: Record<string, string> = {
     wangyun: '/src/assets/images/hero_wangyun_1795974371180.jpg',
-    machao: '/src/assets/images/hero_machao_1795974372973.jpg',
+    machao: '/src/assets/images/hero_machao_manhwa_1798209742371.jpg',
     zhanghe: '/src/assets/images/hero_zhanghe_1795974373406.jpg',
     zhangxingcai: '/src/assets/images/hero_zhangxingcai_1795974373206.jpg',
     guanyinping: '/src/assets/images/hero_guanyinping_1795974374408.jpg',

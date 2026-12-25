@@ -1033,7 +1033,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                         }`}
                       >
                         <HeroPortrait
-                          src={enTpl?.portraitUrl ?? ''}
+                          src={en.portraitUrl ?? enTpl?.portraitUrl ?? ''}
                           name={en.name}
                           element={en.element}
                           size="xs"
@@ -1045,6 +1045,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                               enemyId: en.enemyTemplateId,
                               customName: en.name,
                               customTitle: en.title,
+                              overridePortraitUrl: en.portraitUrl ?? enTpl?.portraitUrl,
                               level: en.level,
                               difficulty: selectedMission.difficulty,
                               isBoss: en.isBoss,
@@ -1068,9 +1069,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                 {/* Inspected Enemy Vital Stats */}
                 <div className="flex items-center gap-2 pt-0.5 border-t border-[#342619]">
                   <HeroPortrait
-                    src={inspectedTpl.portraitUrl}
+                    src={inspectedEnemy.portraitUrl ?? inspectedTpl.portraitUrl}
                     name={inspectedEnemy.name}
-                    element={inspectedTpl.element}
+                    element={inspectedEnemy.element ?? inspectedTpl.element}
                     size={isCompactMode ? 'xs' : 'sm'}
                     isEnemy
                     onClick={() =>
@@ -1078,6 +1079,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                         enemyId: inspectedEnemy.enemyTemplateId,
                         customName: inspectedEnemy.name,
                         customTitle: inspectedEnemy.title,
+                        overridePortraitUrl: inspectedEnemy.portraitUrl ?? inspectedTpl.portraitUrl,
                         level: inspectedEnemy.level,
                         difficulty: selectedMission.difficulty,
                         isBoss: inspectedEnemy.isBoss,
@@ -1547,7 +1549,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                               {enemyAt && enTpl ? (
                                 <div className="flex flex-col items-center min-w-0 w-full">
                                   <HeroPortrait
-                                    src={enTpl.portraitUrl}
+                                    src={enemyAt.portraitUrl ?? enTpl.portraitUrl}
                                     name={enemyAt.name}
                                     element={enemyAt.element}
                                     size="xs"
@@ -1560,6 +1562,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                                         enemyId: enemyAt.enemyTemplateId,
                                         customName: enemyAt.name,
                                         customTitle: enemyAt.title,
+                                        overridePortraitUrl: enemyAt.portraitUrl ?? enTpl.portraitUrl,
                                         level: enemyAt.level,
                                         difficulty: selectedMission.difficulty,
                                         isBoss: enemyAt.isBoss,
@@ -1683,7 +1686,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                           }`}
                         >
                           <HeroPortrait
-                            src={tpl?.portraitUrl ?? ''}
+                            src={en.portraitUrl ?? tpl?.portraitUrl ?? ''}
                             name={en.name}
                             element={en.element}
                             size="xs"
@@ -1695,6 +1698,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                                 enemyId: en.enemyTemplateId,
                                 customName: en.name,
                                 customTitle: en.title,
+                                overridePortraitUrl: en.portraitUrl ?? tpl?.portraitUrl,
                                 level: en.level,
                                 difficulty: selectedMission.difficulty,
                                 isBoss: en.isBoss,
@@ -1729,9 +1733,9 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                   <div className="rounded-lg border border-[#6E4F32] bg-[#16110C] p-3 space-y-2.5 text-xs">
                     <div className="flex items-center gap-3 border-b border-[#3D2E20] pb-2">
                       <HeroPortrait
-                        src={inspectedTpl.portraitUrl}
+                        src={inspectedEnemy.portraitUrl ?? inspectedTpl.portraitUrl}
                         name={inspectedEnemy.name}
-                        element={inspectedTpl.element}
+                        element={inspectedEnemy.element ?? inspectedTpl.element}
                         size="md"
                         isEnemy
                         onClick={() =>
@@ -1739,6 +1743,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                             enemyId: inspectedEnemy.enemyTemplateId,
                             customName: inspectedEnemy.name,
                             customTitle: inspectedEnemy.title,
+                            overridePortraitUrl: inspectedEnemy.portraitUrl ?? inspectedTpl.portraitUrl,
                             level: inspectedEnemy.level,
                             difficulty: selectedMission.difficulty,
                             isBoss: inspectedEnemy.isBoss,

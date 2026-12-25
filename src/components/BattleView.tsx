@@ -3615,14 +3615,20 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const enemies: BattleUnit[] = mission.enemies.map((e, idx) => {
       const directTpl = ENEMY_TEMPLATES[e.enemyTemplateId];
       const tpl = directTpl ?? fallbackEnemy;
-      const assignedPortraitUrl = pickDistinctEnemyPortrait(
-        directTpl,
-        e.name,
-        e.enemyTemplateId,
-        e.era ?? tpl.era,
-        e.troopClass,
-        idx
-      );
+      const assignedPortraitUrl = (() => {
+        if (e.portraitUrl) {
+          usedEnemyPortraitUrls.add(e.portraitUrl);
+          return e.portraitUrl;
+        }
+        return pickDistinctEnemyPortrait(
+          directTpl,
+          e.name,
+          e.enemyTemplateId,
+          e.era ?? tpl.era,
+          e.troopClass,
+          idx
+        );
+      })();
       const spawnPos = spawnPositions.enemyCoords[idx] ?? {
         x: e.x,
         y: Math.min(initRows - 1, Math.max(0, e.y + 1)),
@@ -14934,6 +14940,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           inspectEnemy({
                             enemyId: dEnemy.heroId,
                             customName: dEnemy.name,
+                            overridePortraitUrl: dEnemy.portraitUrl,
                             level: dEnemy.level,
                             isBoss: dEnemy.isBoss,
                           });
