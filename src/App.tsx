@@ -323,7 +323,14 @@ import {
   PaladinVowId,
   StableFeedStorageState,
   StableFeedType,
+  LegendarySecretArtId,
 } from './types/game';
+import {
+  LEGENDARY_SECRET_ART_MAP,
+  MAX_LEGENDARY_SECRET_ART_LEVEL,
+  createDefaultLegendarySecretArtsState,
+  normalizeLegendarySecretArtsState,
+} from './data/legendarySecretArts';
 import {
   ensureThreeSuppressionAffixes,
   evaluateFlagOrSealExtremeAwakening,
@@ -958,6 +965,7 @@ function createEmptySave(): GameSaveState {
     sacredRelics: normalizeSacredRelicsState(undefined),
     seasonalEvents: normalizeSeasonalEventsState(undefined),
     paladinSanctuary: createDefaultPaladinSanctuaryState(),
+    legendarySecretArts: createDefaultLegendarySecretArtsState(),
     horses: [
       createRandomBasicHorse({
         id: 'horse_starter_1',
@@ -2062,6 +2070,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         : [],
       lastDailyLedger: parsed.lastDailyLedger,
       paladinSanctuary: normalizePaladinSanctuaryState(parsed.paladinSanctuary),
+      legendarySecretArts: normalizeLegendarySecretArtsState(parsed.legendarySecretArts),
       pets: normalizePetSystemState(parsed.pets),
       gukgiBenefitLevels: parsed.gukgiBenefitLevels ?? {},
       caravanGuild: normalizeCaravanGuildState(parsed.caravanGuild, parsed.day ?? 1),
@@ -4612,6 +4621,102 @@ export default function App() {
       };
     });
     return result;
+  };
+
+  // ============================================================
+  // 비기(秘技) · 사대 전설 습득 / 연마 / 전장 발동 기록 핸들러
+  // ============================================================
+  const handleUnlockSecretArt = (id: LegendarySecretArtId): { ok: boolean; message: string } => {
+    const def = LEGENDARY_SECRET_ART_MAP[id];
+    const cur = normalizeLegendarySecretArtsState(save.legendarySecretArts);
+    if (cur[id]?.unlocked) {
+      return { ok: false, message: `${def.name}의 비기는 이미 습득했습니다.` };
+    }
+    if (save.gold < def.unlockCostGold) {
+      return { ok: false, message: `은화가 부족합니다. (${def.unlockCostGold.toLocaleString()} 필요)` };
+    }
+    if (save.classManuals < def.unlockCostManuals) {
+      return { ok: false, message: `병종 교본이 부족합니다. (${def.unlockCostManuals} 필요)` };
+    }
+    if (save.refinementStones < def.unlockCostStones) {
+      return { ok: false, message: `연마석이 부족합니다. (${def.unlockCostStones} 필요)` };
+    }
+    setSave((prev) => {
+      const latest = normalizeLegendarySecretArtsState(prev.legendarySecretArts);
+      if (latest[id]?.unlocked) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - def.unlockCostGold,
+        classManuals: prev.classManuals - def.unlockCostManuals,
+        refinementStones: prev.refinementStones - def.unlockCostStones,
+        legendarySecretArts: {
+          ...latest,
+          [id]: { ...latest[id], id, unlocked: true, level: 1, totalActivations: 0 },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `${def.title} ${def.name}의 [${def.secretArtName}] 비기를 습득했습니다! 전장 좌하단에서 발동 가능합니다.`,
+    };
+  };
+
+  const handleUpgradeSecretArt = (id: LegendarySecretArtId): { ok: boolean; message: string } => {
+    const def = LEGENDARY_SECRET_ART_MAP[id];
+    const cur = normalizeLegendarySecretArtsState(save.legendarySecretArts);
+    const st = cur[id];
+    if (!st?.unlocked) {
+      return { ok: false, message: '먼저 해당 전설의 비기를 습득해야 합니다.' };
+    }
+    if (st.level >= MAX_LEGENDARY_SECRET_ART_LEVEL) {
+      return { ok: false, message: '이미 최고 경지(Lv.5)에 도달했습니다.' };
+    }
+    const nextLv = st.level + 1;
+    const cost = def.upgradeCosts[nextLv];
+    if (!cost) return { ok: false, message: '연마 비용 정보를 찾을 수 없습니다.' };
+    if (save.gold < cost.gold) {
+      return { ok: false, message: `은화가 부족합니다. (${cost.gold.toLocaleString()} 필요)` };
+    }
+    if (save.classManuals < cost.manuals) {
+      return { ok: false, message: `병종 교본이 부족합니다. (${cost.manuals} 필요)` };
+    }
+    if (save.refinementStones < cost.stones) {
+      return { ok: false, message: `연마석이 부족합니다. (${cost.stones} 필요)` };
+    }
+    setSave((prev) => {
+      const latest = normalizeLegendarySecretArtsState(prev.legendarySecretArts);
+      const latestSt = latest[id];
+      if (!latestSt?.unlocked || latestSt.level >= MAX_LEGENDARY_SECRET_ART_LEVEL) return prev;
+      return {
+        ...prev,
+        gold: prev.gold - cost.gold,
+        classManuals: prev.classManuals - cost.manuals,
+        refinementStones: prev.refinementStones - cost.stones,
+        legendarySecretArts: {
+          ...latest,
+          [id]: { ...latestSt, level: latestSt.level + 1 },
+        },
+      };
+    });
+    return {
+      ok: true,
+      message: `${def.title} ${def.name}의 비기가 Lv.${nextLv}로 연마되어 특수 기능이 개방되었습니다!`,
+    };
+  };
+
+  const handleRecordSecretArtActivation = (id: LegendarySecretArtId) => {
+    setSave((prev) => {
+      const latest = normalizeLegendarySecretArtsState(prev.legendarySecretArts);
+      const cur = latest[id];
+      if (!cur?.unlocked) return prev;
+      return {
+        ...prev,
+        legendarySecretArts: {
+          ...latest,
+          [id]: { ...cur, totalActivations: (cur.totalActivations ?? 0) + 1 },
+        },
+      };
+    });
   };
 
   // ============================================================
@@ -13502,6 +13607,8 @@ export default function App() {
               nationalPolicyId={save.nationalPolicyId}
               nationalMilitary={save.nationalMilitary}
               paladinSanctuary={save.paladinSanctuary}
+              legendarySecretArts={save.legendarySecretArts}
+              onRecordSecretArtActivation={handleRecordSecretArtActivation}
               pets={save.pets}
               jinhaeChangryongUpgraded={Boolean(save.jinhaeChangryongUpgraded)}
               compact={isPhoneViewport}
@@ -14070,6 +14177,9 @@ export default function App() {
                   onUpgradePaladinSanctuary={handleUpgradePaladinSanctuary}
                   onSelectPaladinVow={handleSelectPaladinVow}
                   onForgePaladinRelic={handleForgePaladinRelic}
+                  legendarySecretArts={save.legendarySecretArts}
+                  onUnlockSecretArt={handleUnlockSecretArt}
+                  onUpgradeSecretArt={handleUpgradeSecretArt}
                 />
               )}
 

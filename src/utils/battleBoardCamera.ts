@@ -1,6 +1,6 @@
 export const DEFAULT_BATTLE_ZOOM = 0.45;
-export const INITIAL_TACTICAL_ZOOM = 0.68;
-export const INITIAL_COMPACT_ZOOM = 0.56;
+export const INITIAL_TACTICAL_ZOOM = 0.45;
+export const INITIAL_COMPACT_ZOOM = 0.45;
 export const MIN_BATTLE_ZOOM = 0.45;
 export const MAX_BATTLE_ZOOM = 2.2;
 export const BATTLE_ZOOM_STEP = 0.15;

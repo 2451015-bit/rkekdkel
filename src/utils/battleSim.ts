@@ -2740,6 +2740,16 @@ export function simulateBattle(
             ? 18
             : t === 'FOREST'
             ? 14
+            : t === 'WATERSIDE'
+            ? enemy.element === 'WATER'
+              ? 12
+              : 6
+            : t === 'SWAMP'
+            ? TROOP_CLASSES[enemy.troopClass].family === 'CAVALRY'
+              ? -38
+              : enemy.element === 'WATER'
+              ? 2
+              : -26
             : t === 'SCORCHED'
             ? enemy.hp / Math.max(1, enemy.stats.maxHp) < 0.5
               ? -42
@@ -2892,7 +2902,17 @@ export function simulateBattle(
       let hp = u.hp;
       const tile = tiles[u.y]?.[u.x] ?? 'PLAIN';
       if (tile === 'FORTRESS') hp = Math.min(u.stats.maxHp, hp + Math.round(u.stats.maxHp * 0.06));
-      else if (tile === 'SCORCHED') {
+      else if (tile === 'WATERSIDE') {
+        const isShip = Boolean(u.equippedShipTemplateId || u.specialRegimentId === 'geumbum');
+        if (u.element === 'WATER' || isShip) {
+          hp = Math.min(u.stats.maxHp, hp + Math.round(u.stats.maxHp * 0.03));
+        }
+      } else if (tile === 'SWAMP') {
+        const isShip = Boolean(u.equippedShipTemplateId || u.specialRegimentId === 'geumbum');
+        if (u.element !== 'WATER' && !isShip) {
+          hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.03));
+        }
+      } else if (tile === 'SCORCHED') {
         const scorchScale = u.team === 'ALLY' ? (u.debuffMitigation?.scorchedDmgMult ?? 1) : 1;
         const wScale =
           currentWeather === 'WIND'
@@ -2929,6 +2949,16 @@ export function simulateBattle(
       for (const [k, v] of Object.entries(u.cooldowns)) if (v > 1) nextCd[k] = v - 1;
       const prevStatuses = u.statuses;
       const nextStatuses = u.statuses.map((s) => ({ ...s, turns: s.turns - 1 })).filter((s) => s.turns > 0);
+      if (
+        tile === 'SWAMP' &&
+        hp > 0 &&
+        TROOP_CLASSES[u.troopClass].family === 'CAVALRY' &&
+        !u.equippedShipTemplateId &&
+        u.specialRegimentId !== 'geumbum' &&
+        !nextStatuses.some((s) => s.type === 'SLOW')
+      ) {
+        nextStatuses.push({ type: 'SLOW', turns: 1 });
+      }
       const ccTick = tickUnitCcStateOnTurnEnd({ unit: u, prevStatuses, nextStatuses });
       const baseRegen = TROOP_CLASSES[u.troopClass].family === 'STRATEGIST' ? 18 : 12;
       const formRegen = u.team === 'ALLY' ? getFormationRowBonus(formationId, u.row, preset.formationLevel).spPerTurn : 0;

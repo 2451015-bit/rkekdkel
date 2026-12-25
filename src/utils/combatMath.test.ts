@@ -377,6 +377,7 @@ import {
   retrainHorseSkills,
   rollOrbGacha,
   upgradeHorseHoof,
+  getHaebeonTansuBeopDamage,
   isSpecialRegimentHeirloomHero,
   makeSkillBookKey,
   normalizeSpecialRegiments,
@@ -1128,8 +1129,8 @@ test('Gongsun Zan exclusive 명장 system: 삭풍열진 Lv.1~90, Rank 1~8 promot
   assert.ok(rank7Calc.derived.def > baseCalc.derived.def);
   assert.ok(rank7Calc.derived.maxHp > baseCalc.derived.maxHp);
 
-  // Universal heirloom effect: gongsunzan activates 주장 on any special regiment, whereas zhaoyun only on his own
-  assert.equal(isSpecialRegimentHeirloomHero('hamjin', 'gongsunzan'), true);
+  // Strict single-heirloom rule: even master heroes only activate 주장 on their own assigned regiment
+  assert.equal(isSpecialRegimentHeirloomHero('hamjin', 'gongsunzan'), false);
   assert.equal(isSpecialRegimentHeirloomHero('baekma', 'gongsunzan'), true);
   assert.equal(isSpecialRegimentHeirloomHero('hamjin', 'zhaoyun'), false);
 
@@ -1470,7 +1471,8 @@ test('all 80 heroes, classic basic skills, new collections, and legendary flag e
   assert.ok(HISTORICAL_BONDS[makePairKey('liuxue', 'liubei')]);
   assert.ok(HISTORICAL_BONDS[makePairKey('liuxue', 'lyujun')]);
   const gongyaoji = SPECIAL_REGIMENTS.find((r) => r.id === 'gongyaoji_guard');
-  assert.ok(gongyaoji?.heirloomHeroIds?.includes('liuxue'), 'liuxue should be an heirloom commander of gongyaoji_guard');
+  assert.deepEqual(gongyaoji?.heirloomHeroIds, ['sunshangxiang'], 'gongyaoji_guard has strictly 1 heirloom commander (sunshangxiang)');
+  assert.equal(gongyaoji?.heirloomHeroIds?.includes('liuxue'), false, 'liuxue cannot share gongyaoji_guard heirloom slot');
   const liuxueSynergies = getSquadSynergySummary(['sunshangxiang', 'liuxue', 'lyujun']);
   assert.ok(liuxueSynergies.some((s) => s.id === 'syn_hidden_minggong_duo'));
   assert.ok(liuxueSynergies.some((s) => s.id === 'syn_shu_unification_rumor'));
@@ -1988,13 +1990,13 @@ test('Special Regiment heirloom mechanics impact movement, range, damage, pierce
   // With moveRange 2 and fixed terrain cost 1, (2,0) past MOUNTAIN(1,0) is reachable
   assert.equal(baekmaReach.has('2,0'), true);
 
-  // 2. 무당비군 전승 (여걸 지력 특화: 왕원희·황월영·견희·대교, 제갈량·법정 제외): 순수 지력/책략 스탯 + 숲/산악 사거리 +1 & 책략 피해 +28%(만렙 +35%) + 지력차 비례 증폭 + 책략 치명타 개방
+  // 2. 천뢰여군 (무당비군) 단독 전승: 왕원희 1명 전용
   assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'zhugeliang'), false);
   assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'fazheng'), false);
   assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'wangyuanji'), true);
-  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'huangyueying'), true);
-  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'zhenji'), true);
-  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'daqiao'), true);
+  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'huangyueying'), false);
+  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'zhenji'), false);
+  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'daqiao'), false);
   const wudangLv10 = getSpecialRegimentBonusesForLevel('wudang_flying', 10, true).totals;
   assert.equal(wudangLv10.atkPct ?? 0, 0);
   assert.ok((wudangLv10.magPct ?? 0) >= 35);
@@ -6235,9 +6237,9 @@ test('Skill integrity audit: valid ELEMENT_INFO keys, rebalanced ratios, tg_ambu
   assert.ok(simOutcome.turns >= 1 && simOutcome.turns <= 30);
 });
 
-test('Unified 21-family skill taxonomy covers all 237 SKILLS and builds complete shared effect groups', () => {
+test('Unified 21-family skill taxonomy covers all 238 SKILLS and builds complete shared effect groups', () => {
   const allSkills = Object.values(SKILLS);
-  assert.equal(allSkills.length, 237);
+  assert.equal(allSkills.length, 238);
   assert.equal(SKILL_EFFECT_FAMILY_ORDER.length, 21);
 
   const familySet = new Set(SKILL_EFFECT_FAMILY_ORDER);
@@ -6438,12 +6440,12 @@ test('Rebalanced STRATAGEM attack skills stay tuned while protected regiments, f
   assert.equal(STRATEGIC_FLAGS.length, 12);
   assert.equal(WAR_ARTS.length, 12);
   assert.equal(COMMAND_SEALS.length, 12);
-  assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 35);
+  assert.equal(Object.values(SKILLS).filter((s) => s.id.startsWith('reg_')).length, 36);
 });
 
-test('Skill duplication audit verifies zero exact-identical skills across all categories and 237-skill accounting', () => {
+test('Skill duplication audit verifies zero exact-identical skills across all categories and 238-skill accounting', () => {
   const audit = auditSkillDuplicationSummary(SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 237);
+  assert.equal(audit.totalSkillsRecordCount, 238);
 
   // 모든 카테고리에서 완전 중복 스킬 0건
   assert.equal(audit.exactIdenticalTotalCount, 0);
@@ -6455,7 +6457,7 @@ test('Skill duplication audit verifies zero exact-identical skills across all ca
 
   // 고유/보호 스킬 보존 수치 정확성 검증 (고유기 80종, 각성기 전면 삭제)
   assert.equal(audit.heroUniquePreservedCount, 80);
-  assert.equal(audit.regimentPreservedCount, 35);
+  assert.equal(audit.regimentPreservedCount, 36);
 });
 
 test('Centralized legacy skill ID migration safely preserves books, skill levels, and learned/equipped lists', () => {
@@ -7628,3 +7630,54 @@ test('Auto-patch regressions: Lyujun Master derived bonuses & spent table, diaoc
   assert.ok(!HERO_TEMPLATES.zhangliang.bio.includes('황건 태평군'));
 });
 
+test('Turn 6: Single unique heirloom hero per regiment, locked-by-default purchase rule, and Haebeon Zhou Yu Lv.10 Tansu-beop', () => {
+  const seenHeirlooms = new Map<string, string>();
+  for (const reg of SPECIAL_REGIMENTS) {
+    assert.equal(reg.defaultUnlocked, false, `${reg.id} must be locked by default`);
+    assert.equal(
+      reg.heirloomHeroIds?.length ?? 0,
+      1,
+      `${reg.id} must have strictly 1 heirloom hero`
+    );
+    assert.ok(reg.heirloomReason && reg.heirloomReason.trim().length > 0, `${reg.id} must define heirloomReason`);
+    const hid = reg.heirloomHeroIds![0];
+    assert.ok(HERO_TEMPLATES[hid], `${reg.id} heirloom hero ${hid} must exist in HERO_TEMPLATES`);
+    assert.equal(
+      seenHeirlooms.has(hid),
+      false,
+      `Heirloom hero ${hid} is duplicated across ${seenHeirlooms.get(hid)} and ${reg.id}`
+    );
+    seenHeirlooms.set(hid, reg.id);
+    // Master heroes cannot bypass single-heirloom check
+    if (hid !== 'gongsunzan') {
+      assert.equal(isSpecialRegimentHeirloomHero(reg.id, 'gongsunzan'), false);
+    }
+  }
+
+  // Cheonroe (wudang_flying) -> wangyuanji only, Haebeon (haebeon) -> zhouyu only
+  assert.equal(isSpecialRegimentHeirloomHero('wudang_flying', 'wangyuanji'), true);
+  assert.equal(isSpecialRegimentHeirloomHero('haebeon', 'zhouyu'), true);
+  assert.equal(isSpecialRegimentHeirloomHero('haebeon', 'ganning'), false);
+  assert.equal(isSpecialRegimentHeirloomHero('geumbum', 'ganning'), true);
+
+  // Haebeon rain water strike skill exists
+  assert.ok(SKILLS.reg_haebeon_water_strike);
+  assert.equal(SKILLS.reg_haebeon_water_strike.element, 'WATER');
+
+  // Zhou Yu Lv.10 Tansu-beop damage check
+  const zhouyuBase = makeBattleUnitFixture('zhouyu', 'CRANE', 'ALLY', 2, 2);
+  const zhouyuHaebeonLv10: BattleUnit = {
+    ...zhouyuBase,
+    stats: { ...zhouyuBase.stats, mag: 200 },
+    specialRegimentId: 'haebeon',
+    specialRegimentLevel: 10,
+    specialRegimentHeirloomActive: true,
+  };
+  const clearDmg = getHaebeonTansuBeopDamage(zhouyuHaebeonLv10, 'CLEAR');
+  const rainDmg = getHaebeonTansuBeopDamage(zhouyuHaebeonLv10, 'RAIN');
+  assert.ok(clearDmg > 0);
+  assert.ok(rainDmg > clearDmg);
+  assert.equal(getHaebeonTansuBeopDamage({ ...zhouyuHaebeonLv10, specialRegimentLevel: 9 }, 'RAIN'), 0);
+  assert.equal(getHaebeonTansuBeopDamage({ ...zhouyuHaebeonLv10, specialRegimentHeirloomActive: false }, 'RAIN'), 0);
+  assert.equal(getHaebeonTansuBeopDamage({ ...zhouyuHaebeonLv10, heroId: 'ganning' }, 'RAIN'), 0);
+});

@@ -1122,20 +1122,279 @@ export const IMPERIAL_EVENT_DEFS: ImperialEventDef[] = [
   },
 ];
 
+export interface EnemyDifficultyMilitiaInfo {
+  pct: number;
+  label: string;
+}
+
+/**
+ * Smart difficulty-scaled militia curve for enemy armies across difficulties 1–15.
+ * Early/standard tiers (1–3) stay clean (0%) so players aren't penalized on step-up difficulties.
+ */
+export function getEnemyDifficultyMilitiaInfo(
+  difficulty: number,
+  isBoss = false
+): EnemyDifficultyMilitiaInfo {
+  if (difficulty <= 3) return { pct: 0, label: '' };
+  if (difficulty <= 5) {
+    return isBoss ? { pct: 14, label: '관군 의병' } : { pct: 8, label: '관군 의병' };
+  }
+  if (difficulty <= 8) {
+    return isBoss ? { pct: 24, label: '향토 의병' } : { pct: 15, label: '향토 의병' };
+  }
+  if (difficulty <= 11) {
+    return isBoss ? { pct: 32, label: '결사 의병' } : { pct: 22, label: '결사 의병' };
+  }
+  return isBoss ? { pct: 40, label: '총동원 의병' } : { pct: 28, label: '총동원 의병' };
+}
+
+export interface ProvinceCampaignAct {
+  act: 1 | 2 | 3 | 4;
+  title: string;
+  subtitle: string;
+  provinceIds: string[];
+  accent: string;
+}
+
+export const PROVINCE_CAMPAIGN_ACTS: ProvinceCampaignAct[] = [
+  {
+    act: 1,
+    title: '제1장 · 하북 평정',
+    subtitle: '유주·기주·청주 요충 장악',
+    provinceIds: ['youzhou', 'jizhou', 'qingzhou'],
+    accent: '#5ED098',
+  },
+  {
+    act: 2,
+    title: '제2장 · 중원 쟁패',
+    subtitle: '연주·서주·예주 격전',
+    provinceIds: ['yanzhou', 'xuzhou', 'yuzhou'],
+    accent: '#F2C15A',
+  },
+  {
+    act: 3,
+    title: '제3장 · 황도·강남',
+    subtitle: '사예·옹주·형주 관문 돌파',
+    provinceIds: ['sili', 'yongzhou', 'jingzhou'],
+    accent: '#7DD3FC',
+  },
+  {
+    act: 4,
+    title: '제4장 · 천하 결전',
+    subtitle: '양주·익주·교주 삼분 종결',
+    provinceIds: ['yangzhou', 'yizhou', 'jiaozhou'],
+    accent: '#FB7185',
+  },
+];
+
+export interface ProvinceScenarioLore {
+  act: 1 | 2 | 3 | 4;
+  chapterTitle: string;
+  quote: string;
+  tacticalHint: string;
+}
+
+export const PROVINCE_SCENARIO_LORE: Record<string, ProvinceScenarioLore> = {
+  youzhou: {
+    act: 1,
+    chapterTitle: '황건 잔당 소탕 · 북방 거병',
+    quote: '“창천이 기울었으니 백성을 지킬 기치를 세워라!”',
+    tacticalHint: '초원 중앙 돌파와 좌우 숲 매복을 활용해 선봉을 각개격파하세요.',
+  },
+  jizhou: {
+    act: 1,
+    chapterTitle: '업성 대회전 · 하북 평야',
+    quote: '“하북을 얻는 자가 천하의 곡창과 명마를 얻으리라.”',
+    tacticalHint: '여울(물가)과 강줄기를 끼고 기병 돌격 경로를 차단하세요.',
+  },
+  qingzhou: {
+    act: 1,
+    chapterTitle: '동해 연안 상륙 · 임치 공략',
+    quote: '“바다와 강이 맞닿은 땅, 수전을 제압하는 자가 이긴다.”',
+    tacticalHint: '넓은 물가와 강 지형에서는 수공·수군 적응 부대가 크게 유리합니다.',
+  },
+  yanzhou: {
+    act: 2,
+    chapterTitle: '복양 화공전 · 조조 선봉 저지',
+    quote: '“성채를 등진 철벽 방진, 측면을 흔들어 균열을 내라.”',
+    tacticalHint: '늪지대를 우회해 성채 정면과 숲 우회로를 동시에 압박하세요.',
+  },
+  xuzhou: {
+    act: 2,
+    chapterTitle: '하비성 수공전 · 함진영 격파',
+    quote: '“물길이 성벽을 감싸니 적의 중장 보병이 움직일 수 없으리.”',
+    tacticalHint: '물가와 늪을 활용해 적 방진의 기동력을 묶은 뒤 원거리로 제압하세요.',
+  },
+  yuzhou: {
+    act: 2,
+    chapterTitle: '허창 쟁탈전 · 천자를 향한 진군',
+    quote: '“중원의 심장을 장악하면 천하의 대의가 자연히 따른다.”',
+    tacticalHint: '초원 기동전과 남측 늪지 우회 기습을 결합해 초승달진을 무너뜨리세요.',
+  },
+  sili: {
+    act: 3,
+    chapterTitle: '황도 낙양 탈환 · 서량 철기 격돌',
+    quote: '“낙양의 종소리가 다시 울리는 날, 난세의 주인이 정해진다.”',
+    tacticalHint: '적 기병은 늪·물가에서 약화됩니다. 수변 거점을 선점해 반격하세요.',
+  },
+  yongzhou: {
+    act: 3,
+    chapterTitle: '기산 출병 · 서북 험로 돌파',
+    quote: '“깎아지른 산맥과 깊은 숲을 지나야 관중의 평야가 열린다.”',
+    tacticalHint: '산악 고지와 숲의 방어 보정을 확보하고 매복 책략을 전개하세요.',
+  },
+  jingzhou: {
+    act: 3,
+    chapterTitle: '장강 적벽 회랑 · 형남 수륙 결전',
+    quote: '“동남풍이 불고 장강이 붉게 물드니 천하가 셋으로 갈리리라.”',
+    tacticalHint: '장강·물가·늪이 교차합니다. 수군·화공 연계를 적극 활용하세요.',
+  },
+  yangzhou: {
+    act: 4,
+    chapterTitle: '강동 건업 총공세 · 삼각주 돌파',
+    quote: '“강동의 거센 물살조차 천하를 품은 대군을 막지 못하리라!”',
+    tacticalHint: '강과 늪이 얽힌 삼각주에서 적 의병 증원을 고려해 화력을 집중하세요.',
+  },
+  yizhou: {
+    act: 4,
+    chapterTitle: '천부지국 성도 · 남만 비경 정벌',
+    quote: '“촉도의 험난함도 백성의 뜻과 지략 앞에서는 평지가 된다.”',
+    tacticalHint: '산악·밀림·독늪이 연속됩니다. 둔화 대비와 원거리 책략이 핵심입니다.',
+  },
+  jiaozhou: {
+    act: 4,
+    chapterTitle: '패왕 최후의 전장 · 천하통일 완성',
+    quote: '“모든 강과 산을 건너 마침내 12주 일통의 대업을 이루라!”',
+    tacticalHint: '밀림·늪·수변이 어우러진 최종전입니다. 총력 진형과 명장 버프를 총동원하세요.',
+  },
+};
+
+function buildProvinceTerrainMap(prov: ProvinceDef): TerrainType[][] {
+  const tiles: TerrainType[][] = Array.from({ length: 6 }, () =>
+    Array.from({ length: 14 }, () => 'PLAIN' as TerrainType)
+  );
+  const set = (x: number, y: number, t: TerrainType) => {
+    if (y >= 0 && y < 6 && x >= 0 && x < 14) tiles[y][x] = t;
+  };
+
+  // Classic ally flank cover & enemy stronghold battlements
+  set(0, 0, 'FOREST');
+  set(0, 5, 'FOREST');
+  set(1, 0, 'FOREST');
+  set(1, 5, 'FOREST');
+  set(11, 1, 'FORTRESS');
+  set(11, 4, 'FORTRESS');
+
+  switch (prov.id) {
+    case 'youzhou':
+      // Open northern meadow with twin forest ambush pockets & a shallow ford
+      set(4, 0, 'FOREST'); set(5, 0, 'FOREST'); set(4, 5, 'FOREST'); set(5, 5, 'FOREST');
+      set(7, 1, 'WATERSIDE'); set(7, 2, 'RIVER'); set(7, 3, 'WATERSIDE');
+      set(8, 2, 'WATERSIDE'); set(6, 4, 'FOREST'); set(9, 4, 'SWAMP');
+      break;
+    case 'jizhou':
+      // Hebei plains split by Yellow River ford & flanking wetlands
+      for (let y = 0; y < 6; y++) {
+        if (y === 2 || y === 3) { set(6, y, 'WATERSIDE'); set(7, y, 'WATERSIDE'); }
+        else { set(6, y, 'RIVER'); set(7, y, 'WATERSIDE'); }
+      }
+      set(5, 0, 'SWAMP'); set(5, 5, 'SWAMP');
+      set(9, 1, 'FOREST'); set(9, 4, 'FOREST');
+      break;
+    case 'qingzhou':
+      // Coastal East Sea bay with sandy waterside & reed marshes
+      for (let y = 0; y < 6; y++) {
+        set(6, y, 'WATERSIDE');
+        set(7, y, y === 1 || y === 4 ? 'WATERSIDE' : 'RIVER');
+        set(8, y, 'WATERSIDE');
+      }
+      set(4, 0, 'SWAMP'); set(5, 0, 'SWAMP'); set(5, 5, 'FOREST'); set(9, 5, 'SWAMP');
+      set(3, 2, 'FOREST');
+      break;
+    case 'yanzhou':
+      // Puyang siege with swamps guarding the south approach & forests north
+      set(4, 0, 'FOREST'); set(5, 1, 'FOREST'); set(6, 0, 'FOREST');
+      set(5, 4, 'SWAMP'); set(6, 4, 'SWAMP'); set(6, 5, 'SWAMP'); set(7, 5, 'SWAMP');
+      set(8, 2, 'FORTRESS'); set(8, 3, 'WATERSIDE'); set(9, 3, 'RIVER'); set(9, 4, 'WATERSIDE');
+      break;
+    case 'xuzhou':
+      // Xiapi flooded valley — waterside moats + heavy swamp flanks
+      for (let y = 1; y <= 4; y++) {
+        set(6, y, 'RIVER');
+        set(5, y, 'WATERSIDE');
+        set(7, y, 'WATERSIDE');
+      }
+      set(4, 0, 'SWAMP'); set(5, 0, 'SWAMP'); set(8, 5, 'SWAMP'); set(7, 5, 'SWAMP');
+      set(9, 0, 'FOREST'); set(10, 2, 'FORTRESS'); set(10, 3, 'FORTRESS');
+      break;
+    case 'yuzhou':
+      // Xuchang royal plains with twin swamps & forest ridge
+      set(4, 2, 'FOREST'); set(4, 3, 'FOREST');
+      set(6, 0, 'SWAMP'); set(7, 0, 'SWAMP'); set(6, 5, 'SWAMP'); set(7, 5, 'SWAMP');
+      set(8, 1, 'WATERSIDE'); set(8, 2, 'WATERSIDE'); set(9, 2, 'RIVER');
+      set(9, 4, 'FOREST'); set(10, 1, 'FORTRESS');
+      break;
+    case 'sili':
+      // Luoyang imperial approach — mountain ridges + river moat + fortress
+      set(4, 0, 'MOUNTAIN'); set(5, 0, 'MOUNTAIN'); set(4, 5, 'MOUNTAIN'); set(5, 5, 'MOUNTAIN');
+      set(7, 1, 'RIVER'); set(7, 2, 'WATERSIDE'); set(7, 3, 'WATERSIDE'); set(7, 4, 'RIVER');
+      set(6, 2, 'WATERSIDE'); set(8, 4, 'SWAMP'); set(9, 1, 'FORTRESS'); set(10, 4, 'FORTRESS');
+      break;
+    case 'yongzhou':
+      // Mount Qi rugged alpine pass & ambush woods
+      set(4, 0, 'MOUNTAIN'); set(5, 0, 'MOUNTAIN'); set(6, 1, 'MOUNTAIN');
+      set(4, 5, 'MOUNTAIN'); set(5, 5, 'MOUNTAIN'); set(6, 4, 'MOUNTAIN');
+      set(7, 2, 'FOREST'); set(8, 3, 'FOREST'); set(8, 0, 'FOREST'); set(8, 5, 'FOREST');
+      set(9, 2, 'WATERSIDE'); set(9, 3, 'SWAMP');
+      break;
+    case 'jingzhou':
+      // Yangtze / Red Cliffs wide waterway + wetlands
+      for (let y = 0; y < 6; y++) {
+        set(5, y, 'WATERSIDE');
+        set(6, y, y === 2 ? 'WATERSIDE' : 'RIVER');
+        set(7, y, y === 3 ? 'WATERSIDE' : 'RIVER');
+        set(8, y, 'WATERSIDE');
+      }
+      set(4, 1, 'SWAMP'); set(4, 4, 'SWAMP'); set(9, 0, 'FOREST'); set(9, 5, 'SWAMP');
+      break;
+    case 'yangzhou':
+      // Jiangdong delta — meandering river, broad waterside, deep bog
+      for (let y = 0; y < 6; y++) {
+        set(6, y, y === 1 || y === 4 ? 'WATERSIDE' : 'RIVER');
+        set(7, y, 'WATERSIDE');
+      }
+      set(4, 0, 'SWAMP'); set(5, 0, 'SWAMP'); set(5, 5, 'SWAMP');
+      set(8, 1, 'SWAMP'); set(8, 4, 'SWAMP'); set(9, 2, 'FOREST'); set(9, 3, 'FOREST');
+      break;
+    case 'yizhou':
+      // Chengdu & Nanman highlands — mountain passes, jungle, poison bog
+      set(4, 0, 'MOUNTAIN'); set(4, 1, 'FOREST'); set(5, 0, 'MOUNTAIN');
+      set(4, 5, 'MOUNTAIN'); set(5, 5, 'SWAMP'); set(6, 4, 'SWAMP'); set(6, 5, 'SWAMP');
+      set(7, 1, 'FOREST'); set(7, 2, 'SWAMP'); set(8, 2, 'FOREST'); set(8, 3, 'MOUNTAIN');
+      set(9, 0, 'MOUNTAIN'); set(9, 4, 'WATERSIDE'); set(9, 5, 'RIVER');
+      break;
+    case 'jiaozhou':
+    default:
+      // Southern finale — dense jungle, tropical swamp, river crossing & citadel
+      for (let x = 3; x <= 9; x++) {
+        if ((x + 0) % 2 === 0) set(x, 0, 'FOREST');
+        if ((x + 1) % 2 === 0) set(x, 5, 'FOREST');
+      }
+      set(4, 2, 'SWAMP'); set(5, 2, 'SWAMP'); set(5, 3, 'SWAMP');
+      set(6, 1, 'WATERSIDE'); set(6, 2, 'RIVER'); set(6, 3, 'RIVER'); set(6, 4, 'WATERSIDE');
+      set(7, 2, 'WATERSIDE'); set(7, 3, 'SWAMP');
+      set(8, 1, 'FOREST'); set(8, 4, 'FOREST'); set(9, 2, 'FORTRESS'); set(9, 3, 'FORTRESS');
+      break;
+  }
+
+  return tiles;
+}
+
 export function buildProvinceSiegeMission(provinceId: string): MissionDef {
   const prov = PROVINCE_DEFS.find((p) => p.id === provinceId) ?? PROVINCE_DEFS[0];
   const bossTpl = ENEMY_TEMPLATES[prov.governorBossId] ?? Object.values(ENEMY_TEMPLATES)[0];
-
-  const tiles: TerrainType[][] = Array.from({ length: 6 }, (_, y) =>
-    Array.from({ length: 14 }, (_, x) => {
-      if (x <= 1) return y === 1 || y === 4 ? 'PLAIN' : 'FOREST';
-      if (x >= 11 && (y === 1 || y === 4)) return 'FORTRESS';
-      if (prov.terrainFocus === 'RIVER' && x === 6 && y >= 1 && y <= 4) return 'RIVER';
-      if (prov.terrainFocus === 'MOUNTAIN' && (x === 7 || x === 8) && (y === 0 || y === 5)) return 'MOUNTAIN';
-      if (prov.terrainFocus === 'FOREST' && (x + y) % 3 === 0) return 'FOREST';
-      return 'PLAIN';
-    })
-  );
+  const lore = PROVINCE_SCENARIO_LORE[prov.id];
+  const tiles = buildProvinceTerrainMap(prov);
 
   const coords = [
     { x: 13, y: 2 },
@@ -1181,6 +1440,8 @@ export function buildProvinceSiegeMission(provinceId: string): MissionDef {
     };
   });
 
+  const enemyMilitia = getEnemyDifficultyMilitiaInfo(prov.difficulty, false);
+
   return {
     id: `province_siege_${prov.id}`,
     title: `${prov.name}(${prov.hanja}) 공성전`,
@@ -1193,10 +1454,12 @@ export function buildProvinceSiegeMission(provinceId: string): MissionDef {
     terrainFocus: prov.terrainFocus,
     provinceId: prov.id,
     enemyFormationId: prov.enemyFormationId,
-    tacticalDoctrine: `${prov.factionName} · 영지 쟁탈전`,
-    tacticalDoctrineDesc: `${prov.name}를 점령하면 매일 ${prov.dailyTributeLabel} 조공이 자동 입금됩니다.`,
+    tacticalDoctrine: `${prov.factionName} · ${lore?.chapterTitle ?? '영지 쟁탈전'}`,
+    tacticalDoctrineDesc: `${prov.name}를 점령하면 매일 ${prov.dailyTributeLabel} 조공이 자동 입금됩니다.${
+      enemyMilitia.pct > 0 ? ` (난이도 의병: 적 +${enemyMilitia.pct}%)` : ''
+    }`,
     bonusDropHint: `첫 점령 특전 · ${prov.dailyTributeLabel}`,
-    description: `${prov.regionLabel}을 장악한 ${prov.factionName} 총수 ${bossTpl.name}을 격파하고 ${prov.name}를 아군 영토로 복속시키세요.`,
+    description: `${lore ? `${lore.quote} ` : ''}${prov.regionLabel}을 장악한 ${prov.factionName} 총수 ${bossTpl.name}을 격파하고 ${prov.name}를 아군 영토로 복속시키세요.`,
     rewardsPreview: {
       gold: 300 + prov.difficulty * 120,
       fame: 45 + prov.difficulty * 15,

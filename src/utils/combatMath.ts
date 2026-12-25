@@ -766,7 +766,7 @@ export function isTerrainAdaptiveForTroop(troopClass: TroopClassId, terrain: Ter
   if (fam === 'CAVALRY') return terrain === 'PLAIN';
   if (fam === 'ARCHER') return terrain === 'MOUNTAIN' || terrain === 'FOREST' || terrain === 'PLAIN';
   if (fam === 'SPEAR') return terrain === 'MOUNTAIN' || terrain === 'FOREST';
-  if (fam === 'STRATEGIST') return terrain === 'FOREST' || terrain === 'RIVER';
+  if (fam === 'STRATEGIST') return terrain === 'FOREST' || terrain === 'RIVER' || terrain === 'WATERSIDE';
   if (fam === 'GUARDIAN') return terrain === 'FORTRESS' || terrain === 'FOREST';
   return terrain === 'PLAIN';
 }
@@ -5140,9 +5140,8 @@ export function isSpecialRegimentHeirloomHero(regimentId?: string, heroId?: stri
   if (!regimentId || !heroId) return false;
   const def = SPECIAL_REGIMENT_MAP[regimentId];
   if (!def) return false;
-  // 명장(공손찬·장량) 기본 특성: 임의의 병부를 장착해도 주장 효과를 획득합니다.
-  if (isMasterEligibleHero(heroId)) return true;
-  return Boolean(def.heirloomHeroIds.includes(heroId));
+  // 전승 장수 단일 지정 원칙: 병종당 단 1명의 전승 장수만 주장(전승) 효과를 획득합니다.
+  return def.heirloomHeroIds.length > 0 && def.heirloomHeroIds[0] === heroId;
 }
 
 export function getHeroSpecialRegimentSkillIds(regimentId?: string, heroId?: string): string[] {
@@ -5174,6 +5173,25 @@ export function getWangYuanjiCheonroeAoeDamage(
   }
   const ratio = (unit.specialRegimentLevel ?? 1) >= MAX_REGIMENT_LEVEL ? 0.65 : 0.45;
   return Math.max(12, Math.round(unit.stats.mag * ratio));
+}
+
+export function getHaebeonTansuBeopDamage(
+  unit: Pick<
+    BattleUnit,
+    'heroId' | 'specialRegimentId' | 'specialRegimentHeirloomActive' | 'specialRegimentLevel' | 'stats'
+  >,
+  weather: WeatherType
+): number {
+  if (
+    unit.heroId !== 'zhouyu' ||
+    unit.specialRegimentId !== 'haebeon' ||
+    !unit.specialRegimentHeirloomActive ||
+    (unit.specialRegimentLevel ?? 1) < MAX_REGIMENT_LEVEL
+  ) {
+    return 0;
+  }
+  const weatherMult = weather === 'RAIN' ? 1.25 : 1.0;
+  return Math.max(18, Math.round(unit.stats.mag * 0.58 * weatherMult));
 }
 
 export function getHeroWeaponSkillIds(weaponTemplateId?: string): string[] {
@@ -5748,8 +5766,8 @@ export function getHeroAssignedSpecialRegiment(
   for (const reg of ALL_SPECIAL_REGIMENTS) {
     const st = getSpecialRegimentState(reg.id, specialRegiments);
     if (st.unlocked && st.assignedHeroId === heroId) {
-      // 명장(공손찬·장량) 기본 특성: 어떤 특수 병종(병부)에 배속되어도 주장(전승) 효과 획득!
-      const isHeirloom = isMasterEligibleHero(heroId) || reg.heirloomHeroIds.includes(heroId);
+      // 전승 장수 단일 지정 원칙: 병종당 지정된 단 1명의 전승 장수만 주장(전승) 효과 획득
+      const isHeirloom = reg.heirloomHeroIds.length > 0 && reg.heirloomHeroIds[0] === heroId;
       return {
         def: reg,
         state: st,
@@ -10053,9 +10071,17 @@ export function getElementMultiplier(
   // Terrain synergy
   if (attackElement === 'FIRE' && (targetTerrain === 'FOREST' || targetTerrain === 'SCORCHED')) {
     mult *= 1.15;
+  } else if (attackElement === 'FIRE' && targetTerrain === 'WATERSIDE') {
+    mult *= 0.85;
+  } else if (attackElement === 'FIRE' && targetTerrain === 'SWAMP') {
+    mult *= 0.8;
   }
   if (attackElement === 'WATER' && targetTerrain === 'RIVER') {
     mult *= 1.15;
+  } else if (attackElement === 'WATER' && targetTerrain === 'WATERSIDE') {
+    mult *= 1.12;
+  } else if (attackElement === 'WATER' && targetTerrain === 'SWAMP') {
+    mult *= 1.1;
   }
 
   return { mult, relation };
@@ -10431,6 +10457,8 @@ export function previewAttackDamage(params: {
     if (attackerTerrain === 'PLAIN') atkBonusMult += 0.1;
     else if (attackerTerrain === 'MOUNTAIN') atkBonusMult -= 0.15;
     else if (attackerTerrain === 'FOREST') atkBonusMult -= 0.12;
+    else if (attackerTerrain === 'SWAMP') atkBonusMult -= 0.2;
+    else if (attackerTerrain === 'WATERSIDE') atkBonusMult -= 0.05;
   } else if (atkCls.family === 'ARCHER') {
     if (attackerTerrain === 'MOUNTAIN') atkBonusMult += 0.12;
     if (weather === 'WIND') atkBonusMult += 0.1;
@@ -10438,10 +10466,10 @@ export function previewAttackDamage(params: {
     if (attackerTerrain === 'MOUNTAIN') atkBonusMult += 0.12;
   }
 
-  // Cavalry Momentum Charge (intercepted if target is SPEAR)
+  // Cavalry Momentum Charge (intercepted if target is SPEAR, disabled in SWAMP)
   let momentumPct = 0;
   let cavalryIntercepted = false;
-  if (!skill && atkCls.family === 'CAVALRY' && attacker.movedDistThisTurn > 0) {
+  if (!skill && atkCls.family === 'CAVALRY' && attacker.movedDistThisTurn > 0 && attackerTerrain !== 'SWAMP') {
     if (defCls.family === 'SPEAR') {
       cavalryIntercepted = true;
     } else {
@@ -10453,8 +10481,8 @@ export function previewAttackDamage(params: {
       const cap = isXiliangHeirloom
         ? 56
         : (attacker.troopClass === 'heavy_cavalry' ? 36 : 28) + (isXiliangLv10 ? 12 : 0);
-      const mountainPenalty = attackerTerrain === 'MOUNTAIN' ? 0.8 : 1.0;
-      momentumPct = Math.round(Math.min(cap, attacker.movedDistThisTurn * perTile) * mountainPenalty);
+      const terrainPenalty = attackerTerrain === 'MOUNTAIN' ? 0.8 : attackerTerrain === 'WATERSIDE' ? 0.9 : 1.0;
+      momentumPct = Math.round(Math.min(cap, attacker.movedDistThisTurn * perTile) * terrainPenalty);
       atkBonusMult += momentumPct / 100;
     }
   }
@@ -10914,6 +10942,8 @@ export function previewAttackDamage(params: {
   const roughTerrainDefExtra =
     targetTerrain === 'MOUNTAIN' ||
     targetTerrain === 'RIVER' ||
+    targetTerrain === 'WATERSIDE' ||
+    targetTerrain === 'SWAMP' ||
     targetTerrain === 'FOREST' ||
     targetTerrain === 'SCORCHED'
       ? defender.debuffMitigation?.terrainDefBonusPct ?? 0
@@ -11366,8 +11396,9 @@ export function getReachableTiles(params: {
       const isGeumbumRiverMove =
         unit.specialRegimentId === 'geumbum' &&
         Boolean(unit.specialRegimentHeirloomActive) &&
-        terrain === 'RIVER';
-      const isShipRiverFree = hasShipRiverMove && terrain === 'RIVER';
+        (terrain === 'RIVER' || terrain === 'WATERSIDE' || terrain === 'SWAMP');
+      const isShipRiverFree =
+        hasShipRiverMove && (terrain === 'RIVER' || terrain === 'WATERSIDE' || terrain === 'SWAMP');
       const baseCost =
         isBaekmaFreeMove || isHorseRoughIgnore || hasRoughTreasureMove || isGeumbumRiverMove || isShipRiverFree
           ? 1
@@ -12009,17 +12040,24 @@ export function getUnitTerrainModifiers(
   const tInfo = TERRAIN_INFO[terrain];
   const fam = TROOP_CLASSES[unit.troopClass]?.family ?? 'SPEAR';
   let atkModPct = 0;
-  let defBonusPct = tInfo.defBonus + ((terrain === 'MOUNTAIN' || terrain === 'RIVER' || terrain === 'FOREST' || terrain === 'SCORCHED') ? (unit.debuffMitigation?.terrainDefBonusPct ?? 0) : 0);
+  let defBonusPct = tInfo.defBonus + ((terrain === 'MOUNTAIN' || terrain === 'RIVER' || terrain === 'WATERSIDE' || terrain === 'SWAMP' || terrain === 'FOREST' || terrain === 'SCORCHED') ? (unit.debuffMitigation?.terrainDefBonusPct ?? 0) : 0);
   let dmgTakenReductionPct = 0;
   let evadeBonusPct = tInfo.evadeBonus;
   let rangeBonus = 0;
   const moveCost = Math.max(1, tInfo.moveCost - (tInfo.moveCost > 1 ? (unit.debuffMitigation?.roughTerrainCostDiscount ?? 0) : 0));
-  const turnHpRegenPct = terrain === 'FORTRESS' ? 6 : 0;
+  const turnHpRegenPct =
+    terrain === 'FORTRESS'
+      ? 6
+      : terrain === 'WATERSIDE' && (unit.element === 'WATER' || Boolean(unit.equippedTemplateIds?.some((id) => id.includes('ship'))))
+      ? 3
+      : 0;
   const scorchWeatherMult =
     weather === 'WIND' ? 1.2 : weather === 'RAIN' || weather === 'SNOW' ? 0.65 : 1.0;
   const turnHpBurnPct =
     terrain === 'SCORCHED'
       ? Math.max(1, Math.min(10, Math.round(6 * scorchWeatherMult * (unit.debuffMitigation?.scorchedDmgMult ?? 1))))
+      : terrain === 'SWAMP' && unit.element !== 'WATER'
+      ? 3
       : 0;
   let elemTerrainBonusPct = 0;
   const notes: string[] = [];
@@ -12034,6 +12072,12 @@ export function getUnitTerrainModifiers(
     } else if (terrain === 'MOUNTAIN') {
       atkModPct -= 15;
       notes.push('기병 산악 난관: 공격 -15% · 돌격 보너스 -20%');
+    } else if (terrain === 'WATERSIDE') {
+      atkModPct -= 5;
+      notes.push('기병 물가 진군: 공격 -5% · 돌격 보너스 -10%');
+    } else if (terrain === 'SWAMP') {
+      atkModPct -= 20;
+      notes.push('기병 늪지 침수: 공격 -20% · 돌격 불가 · 턴 종료 둔화');
     }
   } else if (fam === 'ARCHER') {
     if (terrain === 'MOUNTAIN') {
@@ -12066,6 +12110,16 @@ export function getUnitTerrainModifiers(
   } else if (unit.element === 'WATER' && terrain === 'RIVER') {
     elemTerrainBonusPct = 15;
     notes.push('수(水) 속성 여울 공명: 수계 위력 +15%');
+  } else if (unit.element === 'WATER' && terrain === 'WATERSIDE') {
+    elemTerrainBonusPct = 12;
+    notes.push('수(水) 속성 물가 공명: 수계 위력 +12% · 턴 회복 +3%');
+  } else if (unit.element === 'WATER' && terrain === 'SWAMP') {
+    elemTerrainBonusPct = 10;
+    notes.push('수(水) 속성 늪지 적응: 수계 위력 +10% · 침수 면제');
+  } else if (terrain === 'WATERSIDE') {
+    notes.push('습윤한 물가: 화공(火) 피격 피해 -15%');
+  } else if (terrain === 'SWAMP') {
+    notes.push('진흙 늪지: 화공(火) 피격 피해 -20% · 비수속성 병력 -3%');
   } else if (terrain === 'FOREST' && unit.element === 'WOOD') {
     notes.push('숲 지형 엄폐 · 단 화계 피격 시 화상 취약(+25%)');
   }

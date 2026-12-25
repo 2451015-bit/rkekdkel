@@ -32,6 +32,8 @@ import {
   ZoomOut,
   Maximize2,
   MapPin,
+  PanelRightClose,
+  PanelRightOpen,
 } from 'lucide-react';
 import {
   BACKDROP_WAR_MAP,
@@ -72,6 +74,7 @@ import { getHeroMasterEmblemsSummary } from '../data/masterEmblems';
 import { getArmySpecialTalismanTotals } from '../data/specialTalismans';
 import { getArmySacredRelicTotals } from '../data/sacredRelics';
 import { SPECIAL_REGIMENT_MAP } from '../data/specialRegiments';
+import { getEnemyDifficultyMilitiaInfo } from '../data/strategyExpansionData';
 import {
   getArmyRpgTraitTotals,
   getHeroActiveTrainingSkillIdsForScope,
@@ -145,7 +148,20 @@ import {
   PaladinSanctuaryState,
   PetSystemState,
   UnifiedBonusSummary,
+  LegendarySecretArtId,
+  LegendarySecretArtState,
 } from '../types/game';
+import {
+  LEGENDARY_SECRET_ART_MAP,
+  getLegendArtLevelSpec,
+  normalizeLegendarySecretArtsState,
+} from '../data/legendarySecretArts';
+import { BattleSecretArtsDock } from './BattleSecretArtsDock';
+import {
+  BattleVictoryFireworks,
+  VictoryFireworkBurstRequest,
+  computeVictoryRankMeta,
+} from './BattleVictoryFireworks';
 import { computeActivePetBonuses } from '../data/petData';
 import {
   getTranscendentAwakeningBonuses,
@@ -249,6 +265,7 @@ import {
   getUnitPassiveSkillCombatEffects,
   getUnitTerrainModifiers,
   getUnitThreatEnvelope,
+  getHaebeonTansuBeopDamage,
   getWangYuanjiCheonroeAoeDamage,
   getWeaponHealBonusMult,
   getWeatherHealMultiplier,
@@ -311,7 +328,6 @@ import { SmartImg } from './SmartImg';
 import { BattleTerrainBackdrop } from './BattleTerrainBackdrop';
 import {
   BattleAuraLegendModal,
-  BattleLeftUnitDrawer,
 } from './BattleAuraOverlays';
 import {
   AURA_SYSTEM_STORAGE_KEY,
@@ -377,6 +393,8 @@ interface BattleViewProps {
   nationalPolicyId?: NationalPolicyId;
   nationalMilitary?: NationalMilitaryState;
   paladinSanctuary?: PaladinSanctuaryState;
+  legendarySecretArts?: Partial<Record<LegendarySecretArtId, LegendarySecretArtState>>;
+  onRecordSecretArtActivation?: (id: LegendarySecretArtId) => void;
   pets?: PetSystemState;
   jinhaeChangryongUpgraded?: boolean;
   compact?: boolean;
@@ -514,6 +532,8 @@ const TERRAIN_ICONS: Record<TerrainType, React.ReactNode> = {
   FOREST: <Trees className="w-3 h-3 text-[#6FE3A8]" />,
   MOUNTAIN: <Mountain className="w-3 h-3 text-[#DFBA8C]" />,
   RIVER: <Droplets className="w-3 h-3 text-[#63B3ED]" />,
+  WATERSIDE: <Droplets className="w-3 h-3 text-[#5EEAD4]" />,
+  SWAMP: <Trees className="w-3 h-3 text-[#9BB05C]" />,
   FORTRESS: <Castle className="w-3 h-3 text-[#F2C15A]" />,
   SCORCHED: <Flame className="w-3 h-3 text-[#FF7664]" />,
 };
@@ -523,6 +543,8 @@ const TERRAIN_SHORT_BADGE: Record<TerrainType, string> = {
   FOREST: '방+12·회+15',
   MOUNTAIN: '방+18·고지',
   RIVER: '수+15%·이동2',
+  WATERSIDE: '방+4·수+12%',
+  SWAMP: '이동3·늪-3%',
   FORTRESS: '방+25·회복6%',
   SCORCHED: '화계-6%',
 };
@@ -545,6 +567,8 @@ const TERRAIN_MAP_LABEL: Record<TerrainType, string> = {
   FOREST: '숲',
   MOUNTAIN: '산',
   RIVER: '강',
+  WATERSIDE: '물가',
+  SWAMP: '늪',
   FORTRESS: '성채',
   SCORCHED: '화계',
 };
@@ -554,15 +578,147 @@ const TERRAIN_BADGE_ICON: Record<TerrainType, React.ReactNode> = {
   FOREST: <Trees className="w-2.5 h-2.5 text-[#5D9454] shrink-0" />,
   MOUNTAIN: <Mountain className="w-2.5 h-2.5 text-[#9C8462] shrink-0" />,
   RIVER: <Droplets className="w-2.5 h-2.5 text-[#4A89A8] shrink-0" />,
+  WATERSIDE: <Droplets className="w-2.5 h-2.5 text-[#5EEAD4] shrink-0" />,
+  SWAMP: <Trees className="w-2.5 h-2.5 text-[#8AA058] shrink-0" />,
   FORTRESS: <Castle className="w-2.5 h-2.5 text-[#9E7830] shrink-0" />,
   SCORCHED: <Flame className="w-2.5 h-2.5 text-[#B84A3A] shrink-0" />,
 };
 
-const TerrainTileArt: React.FC<{ terrain: TerrainType; bridgeOrientation?: 'H' | 'V' | null; roadHint?: boolean }> = React.memo(({ terrain, bridgeOrientation }) => {
+const TerrainTileArt: React.FC<{
+  terrain: TerrainType;
+  bridgeOrientation?: 'H' | 'V' | null;
+  roadHint?: boolean;
+  tileX?: number;
+  tileY?: number;
+}> = React.memo(({ terrain, bridgeOrientation, tileX = 0, tileY = 0 }) => {
+  const seed = (tileX * 37 + tileY * 17) & 255;
+  const v = (seed % 100) / 100;
+
+  if (terrain === 'PLAIN') {
+    const flowerOn = seed % 5 === 0;
+    const tuftShift = (seed % 9) - 4;
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
+          {/* Sunlit meadow turf patches */}
+          <ellipse cx={22 + tuftShift} cy={18 + (seed % 8)} rx="15" ry="7" fill="rgba(164, 198, 92, 0.24)" />
+          <ellipse cx={58 - tuftShift} cy={42 - (seed % 7)} rx="16" ry="8" fill="rgba(72, 108, 38, 0.20)" />
+          {/* Painted classic grass blade tufts */}
+          <path
+            d={`M${14 + tuftShift} 28 Q${12 + tuftShift} 22 ${10 + tuftShift} 19 M${14 + tuftShift} 28 Q${15 + tuftShift} 21 ${17 + tuftShift} 18 M${14 + tuftShift} 28 Q${17 + tuftShift} 23 ${20 + tuftShift} 21`}
+            stroke="rgba(196, 224, 128, 0.56)"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <path
+            d={`M${54 - tuftShift} 46 Q${52 - tuftShift} 40 ${50 - tuftShift} 37 M${54 - tuftShift} 46 Q${56 - tuftShift} 39 ${58 - tuftShift} 36`}
+            stroke="rgba(68, 98, 34, 0.52)"
+            strokeWidth="1.15"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <path
+            d={`M${40 + (tuftShift >> 1)} 22 Q${39 + (tuftShift >> 1)} 17 ${37 + (tuftShift >> 1)} 15 M${40 + (tuftShift >> 1)} 22 Q${42 + (tuftShift >> 1)} 17 ${44 + (tuftShift >> 1)} 15`}
+            stroke="rgba(178, 210, 108, 0.45)"
+            strokeWidth="1"
+            strokeLinecap="round"
+            fill="none"
+          />
+          {/* Subtle soil pebbles / wildflowers */}
+          {flowerOn && (
+            <>
+              <circle cx={26 + tuftShift} cy={40} r="1.4" fill="#FFF7D6" opacity="0.82" />
+              <circle cx={29 + tuftShift} cy={38} r="1.1" fill="#FDE047" opacity="0.78" />
+              <circle cx={60} cy={18} r="1.2" fill="#FFFBEB" opacity="0.72" />
+            </>
+          )}
+          <circle cx={18 + (seed % 14)} cy={48} r="1" fill="rgba(116, 98, 62, 0.35)" />
+          <circle cx={62 - (seed % 12)} cy={14} r="0.9" fill="rgba(116, 98, 62, 0.32)" />
+        </svg>
+      </div>
+    );
+  }
+  if (terrain === 'FOREST') {
+    const ox = (seed % 7) - 3;
+    const oy = (seed % 5) - 2;
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{
+          boxShadow: 'inset 0 0 0 1px rgba(108, 152, 72, 0.28), inset 0 0 12px rgba(12, 24, 8, 0.35)',
+        }}
+      >
+        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
+          {/* Deep cast tree shadows */}
+          <ellipse cx={24 + ox} cy={34 + oy} rx="14" ry="8" fill="rgba(14, 24, 10, 0.48)" />
+          <ellipse cx={58 - ox} cy={32} rx="14" ry="8.5" fill="rgba(14, 24, 10, 0.48)" />
+          <ellipse cx={42} cy={50 - oy} rx="16" ry="7.5" fill="rgba(14, 24, 10, 0.52)" />
+
+          {/* Tree 1 — Pine / conifer left */}
+          <rect x={18.5 + ox} y={28 + oy} width="3" height="8" rx="0.8" fill="#4A321D" />
+          <polygon points={`${20 + ox},${6 + oy} ${7 + ox},${24 + oy} ${33 + ox},${24 + oy}`} fill="#2E5422" stroke="#182E12" strokeWidth="0.8" />
+          <polygon points={`${20 + ox},${12 + oy} ${10 + ox},${29 + oy} ${30 + ox},${29 + oy}`} fill="#3C6B2C" stroke="#182E12" strokeWidth="0.7" />
+          <polygon points={`${20 + ox},${6 + oy} ${13 + ox},${18 + oy} ${20 + ox},${17 + oy}`} fill="rgba(128, 178, 86, 0.52)" />
+
+          {/* Tree 2 — Lush broadleaf crown right */}
+          <rect x={54.5 - ox} y={27} width="3.2" height="8.5" rx="0.8" fill="#4E3520" />
+          <circle cx={56 - ox} cy={20} r="12.5" fill="#2F5921" stroke="#162E10" strokeWidth="0.9" />
+          <circle cx={51 - ox} cy={17} r="8" fill="#497A32" />
+          <circle cx={61 - ox} cy={21} r="7.5" fill="#26471B" />
+          <circle cx={52 - ox} cy={13.5} r="4.5" fill="rgba(156, 206, 98, 0.58)" />
+
+          {/* Tree 3 — Center foreground dense canopy */}
+          <rect x={37.5} y={40 - oy} width="3.2" height="8.5" rx="0.8" fill="#462F1B" />
+          <circle cx={39} cy={34 - oy} r="13" fill="#356325" stroke="#173011" strokeWidth="0.9" />
+          <circle cx={33} cy={31 - oy} r="8" fill="#4F8435" />
+          <circle cx={45} cy={35 - oy} r="7.5" fill="#26491B" />
+          <circle cx={34.5} cy={27.5 - oy} r="4.6" fill="rgba(168, 214, 108, 0.62)" />
+
+          {/* Subtle woodland bush tuft */}
+          <circle cx={14} cy={47} r="4.5" fill="#2E5420" />
+          <circle cx={12.5} cy={45.5} r="2.6" fill="#508238" />
+          <circle cx={68} cy={48} r="4" fill="#2B4E1D" />
+          <circle cx={66.8} cy={46.5} r="2.2" fill="#4E7D34" />
+        </svg>
+      </div>
+    );
+  }
+  if (terrain === 'MOUNTAIN') {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{
+          boxShadow: 'inset 0 0 0 1px rgba(176, 158, 128, 0.34), inset 0 0 10px rgba(24, 20, 14, 0.42)',
+        }}
+      >
+        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
+          {/* Rear crag peak */}
+          <polygon points="8,50 30,10 54,50" fill="#635849" stroke="#2D261D" strokeWidth="1" />
+          <polygon points="30,10 18,32 31,34 36,24" fill="#9E8F77" opacity="0.72" />
+          <polygon points="30,10 54,50 34,50" fill="rgba(34, 29, 22, 0.46)" />
+          {/* Foreground alpine peak */}
+          <polygon points="30,52 52,18 76,52" fill="#736654" stroke="#2D261D" strokeWidth="1" />
+          <polygon points="52,18 41,37 52,36" fill="#B6A58A" opacity="0.78" />
+          <polygon points="52,18 76,52 56,52" fill="rgba(32, 28, 21, 0.50)" />
+          {/* Snow-dusted crest tip on tallest peaks */}
+          <polygon points="30,10 25,19 30,17 34,19" fill="rgba(242, 238, 228, 0.65)" />
+          {/* Loose slope rocks */}
+          <ellipse cx="16" cy="49" rx="5" ry="2.6" fill="#5B5144" />
+          <ellipse cx="64" cy="51" rx="6" ry="2.8" fill="#4D4439" />
+        </svg>
+      </div>
+    );
+  }
   if (terrain === 'RIVER' && bridgeOrientation) {
     return (
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
+          {/* Flowing water shimmer under bridge */}
+          <path d="M4 12 Q24 6 44 13 T78 10" fill="none" stroke="rgba(186,230,253,0.42)" strokeWidth="1.4" className="anim-waterside-ripple" />
+          <path d="M4 48 Q26 42 48 49 T78 46" fill="none" stroke="rgba(125,211,252,0.38)" strokeWidth="1.3" className="anim-waterside-ripple" />
           {bridgeOrientation === 'H' ? (
             <g>
               <rect x="0" y="16" width="80" height="28" fill="#A68255" stroke="#4D351C" strokeWidth="1.3" />
@@ -586,28 +742,265 @@ const TerrainTileArt: React.FC<{ terrain: TerrainType; bridgeOrientation?: 'H' |
       </div>
     );
   }
+  if (terrain === 'RIVER') {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{
+          boxShadow: 'inset 0 0 0 1px rgba(125, 211, 252, 0.28), inset 0 0 12px rgba(8, 36, 56, 0.42)',
+        }}
+      >
+        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
+          {/* Deep cobalt river current bands */}
+          <path d="M0 10 Q26 4 50 11 T80 8 L80 18 Q52 21 26 14 T0 19 Z" fill="rgba(56, 168, 210, 0.22)" />
+          <path d="M0 32 Q24 26 48 33 T80 29 L80 39 Q50 43 24 36 T0 41 Z" fill="rgba(16, 62, 92, 0.28)" />
+          {/* Crisp animated white-sky ripple crests */}
+          <path
+            d="M4 17 Q22 11 40 17 T76 14"
+            fill="none"
+            stroke="rgba(224, 246, 255, 0.62)"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            className="anim-waterside-ripple"
+          />
+          <path
+            d="M2 33 Q24 27 46 34 T78 30"
+            fill="none"
+            stroke="rgba(125, 211, 252, 0.56)"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            className="anim-waterside-ripple"
+            style={{ animationDelay: `${0.6 + v}s` }}
+          />
+          <path
+            d="M8 48 Q28 43 50 49 T76 45"
+            fill="none"
+            stroke="rgba(224, 242, 254, 0.42)"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+            className="anim-waterside-ripple"
+            style={{ animationDelay: '1.6s' }}
+          />
+          {/* Sunlit specular sparkles */}
+          <circle cx={22 + (seed % 16)} cy={24} r="1.2" fill="rgba(255,255,255,0.72)" />
+          <circle cx={56 - (seed % 12)} cy={41} r="1" fill="rgba(240,253,255,0.65)" />
+        </svg>
+      </div>
+    );
+  }
+  if (terrain === 'WATERSIDE') {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{
+          boxShadow:
+            'inset 0 0 0 1px rgba(165, 243, 252, 0.48), inset 2px 2px 6px rgba(235, 214, 166, 0.34)',
+        }}
+      >
+        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
+          {/* Warm sandy & pebble shoreline bank */}
+          <path
+            d="M0 0 L54 0 Q42 18 22 28 Q10 34 0 38 Z"
+            fill="rgba(222, 196, 140, 0.68)"
+          />
+          <path
+            d="M0 0 L42 0 Q32 14 16 22 Q6 27 0 30 Z"
+            fill="rgba(240, 220, 174, 0.56)"
+          />
+          {/* Smooth wet river pebbles */}
+          <ellipse cx="11" cy="9" rx="4.4" ry="2.3" fill="#C4B08A" stroke="rgba(104,84,54,0.52)" strokeWidth="0.65" />
+          <ellipse cx="23" cy="7" rx="3.2" ry="1.8" fill="#A9997C" stroke="rgba(90,74,50,0.45)" strokeWidth="0.55" />
+          <ellipse cx="8" cy="18" rx="3.4" ry="1.9" fill="#B6A583" />
+          <ellipse cx="19" cy="16" rx="2.3" ry="1.4" fill="#D5C4A0" />
+          <circle cx="31" cy="11" r="1.5" fill="#A39276" />
+
+          {/* Shallow turquoise water caustic glints */}
+          <ellipse cx="52" cy="40" rx="15" ry="6" fill="rgba(125, 232, 244, 0.28)" />
+          <ellipse cx="36" cy="48" rx="11" ry="4.5" fill="rgba(186, 246, 255, 0.26)" />
+          <circle cx="58" cy="30" r="1.3" fill="rgba(240, 253, 255, 0.78)" />
+          <circle cx="44" cy="43" r="1.1" fill="rgba(240, 253, 255, 0.68)" />
+
+          {/* Animated white-cyan lapping foam wave crests */}
+          <path
+            d="M0 35 Q18 28 34 22 Q48 16 58 0"
+            fill="none"
+            stroke="rgba(240, 254, 255, 0.85)"
+            strokeWidth="2.3"
+            strokeLinecap="round"
+            className="anim-waterside-ripple"
+          />
+          <path
+            d="M8 44 Q28 37 46 31 Q62 24 74 12"
+            fill="none"
+            stroke="rgba(165, 243, 252, 0.70)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            className="anim-waterside-ripple"
+            style={{ animationDelay: `${0.7 + v * 0.5}s` }}
+          />
+          <path
+            d="M22 54 Q42 47 60 42 Q72 38 80 32"
+            fill="none"
+            stroke="rgba(125, 211, 252, 0.56)"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+            className="anim-waterside-ripple"
+            style={{ animationDelay: '1.8s' }}
+          />
+
+          {/* Graceful shoreline reeds */}
+          <path
+            d="M66 25 Q68 15 71 7 M69 26 Q72 17 76 11 M63 24 Q62 15 60 9"
+            stroke="#4F8A48"
+            strokeWidth="1.45"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <path d="M66 25 Q69 19 72 16" stroke="#8CC278" strokeWidth="0.9" fill="none" />
+        </svg>
+      </div>
+    );
+  }
+  if (terrain === 'SWAMP') {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{
+          boxShadow:
+            'inset 0 0 0 1px rgba(142, 166, 92, 0.48), inset 0 0 11px rgba(14, 22, 12, 0.62)',
+        }}
+      >
+        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
+          {/* Irregular muddy olive outer moss bank & dark stagnant pool */}
+          <path
+            d="M8 34 Q12 16 38 14 Q65 13 72 34 Q69 51 40 53 Q11 52 8 34 Z"
+            fill="rgba(20, 32, 19, 0.82)"
+            stroke="rgba(128, 150, 78, 0.60)"
+            strokeWidth="1.3"
+          />
+          <ellipse cx="40" cy="34" rx="22" ry="12" fill="rgba(32, 50, 30, 0.72)" />
+          <path
+            d="M24 28 Q38 22 54 28"
+            fill="none"
+            stroke="rgba(176, 204, 124, 0.42)"
+            strokeWidth="1.15"
+            strokeLinecap="round"
+          />
+
+          {/* Duckweed & mossy lily pads */}
+          <ellipse cx="28" cy="38" rx="4.6" ry="2.6" fill="#5A7E38" stroke="#30481D" strokeWidth="0.65" />
+          <path d="M28 38 L32.2 37" stroke="#182716" strokeWidth="0.9" />
+          <ellipse cx="52" cy="29" rx="3.8" ry="2.2" fill="#6B8E42" stroke="#30481D" strokeWidth="0.55" />
+          <circle cx="34" cy="44" r="1.6" fill="#7CA04B" opacity="0.9" />
+          <circle cx="38" cy="45" r="1.2" fill="#8FB058" opacity="0.82" />
+          <circle cx="48" cy="41" r="1.4" fill="#749446" opacity="0.85" />
+
+          {/* Animated murky bog gas bubbles */}
+          <circle
+            cx="32"
+            cy="31"
+            r="2.8"
+            fill="rgba(148, 186, 102, 0.22)"
+            stroke="rgba(204, 234, 148, 0.84)"
+            strokeWidth="1"
+            className="anim-swamp-bubble"
+            style={{ animationDelay: `${v * 0.8}s` }}
+          />
+          <circle
+            cx="47"
+            cy="35"
+            r="2.2"
+            fill="rgba(148, 186, 102, 0.18)"
+            stroke="rgba(204, 234, 148, 0.78)"
+            strokeWidth="0.9"
+            className="anim-swamp-bubble"
+            style={{ animationDelay: '1.15s' }}
+          />
+          <circle
+            cx="40"
+            cy="26"
+            r="1.7"
+            fill="none"
+            stroke="rgba(218, 240, 168, 0.72)"
+            strokeWidth="0.8"
+            className="anim-swamp-bubble"
+            style={{ animationDelay: '2.2s' }}
+          />
+
+          {/* Gnarled dark swamp root */}
+          <path d="M58 50 Q62 44 69 45 Q74 46 78 41" stroke="#4D3D24" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+
+          {/* Tall brown-headed cattails (부들) on both banks */}
+          <path
+            d="M12 46 Q11 30 9 18 M15 47 Q17 32 19 22 M9 45 Q6 36 4 29"
+            stroke="#829D48"
+            strokeWidth="1.45"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <rect x="7.8" y="14.5" width="2.5" height="6.4" rx="1.2" fill="#633D22" />
+          <rect x="17.8" y="19" width="2.2" height="5.5" rx="1.1" fill="#5A361E" />
+
+          <path
+            d="M66 43 Q67 28 70 17 M63 42 Q61 31 59 24"
+            stroke="#84A04B"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <rect x="68.8" y="13.5" width="2.5" height="6.2" rx="1.2" fill="#633D22" />
+        </svg>
+      </div>
+    );
+  }
   if (terrain === 'FORTRESS') {
     return (
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{
-          boxShadow: 'inset 0 0 0 1px rgba(212, 178, 114, 0.38)',
-          background: 'rgba(130, 106, 72, 0.16)',
+          boxShadow: 'inset 0 0 0 1.5px rgba(218, 184, 118, 0.52), inset 0 0 10px rgba(28, 22, 14, 0.45)',
         }}
-      />
+      >
+        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
+          {/* Flagstone ashlar courtyard lines */}
+          <line x1="0" y1="20" x2="80" y2="20" stroke="rgba(44,36,26,0.45)" strokeWidth="0.9" />
+          <line x1="0" y1="40" x2="80" y2="40" stroke="rgba(44,36,26,0.45)" strokeWidth="0.9" />
+          <line x1="26" y1="0" x2="26" y2="20" stroke="rgba(44,36,26,0.4)" strokeWidth="0.9" />
+          <line x1="54" y1="0" x2="54" y2="20" stroke="rgba(44,36,26,0.4)" strokeWidth="0.9" />
+          <line x1="40" y1="20" x2="40" y2="40" stroke="rgba(44,36,26,0.4)" strokeWidth="0.9" />
+          <line x1="22" y1="40" x2="22" y2="60" stroke="rgba(44,36,26,0.4)" strokeWidth="0.9" />
+          <line x1="58" y1="40" x2="58" y2="60" stroke="rgba(44,36,26,0.4)" strokeWidth="0.9" />
+          {/* Top battlement crenellations */}
+          <rect x="4" y="2" width="12" height="5" fill="#A69780" stroke="#473B2D" strokeWidth="0.8" />
+          <rect x="24" y="2" width="12" height="5" fill="#A69780" stroke="#473B2D" strokeWidth="0.8" />
+          <rect x="44" y="2" width="12" height="5" fill="#A69780" stroke="#473B2D" strokeWidth="0.8" />
+          <rect x="64" y="2" width="12" height="5" fill="#A69780" stroke="#473B2D" strokeWidth="0.8" />
+          {/* Warm corner brazier glow */}
+          <circle cx="10" cy="11" r="3" fill="rgba(251, 191, 36, 0.36)" />
+          <circle cx="70" cy="11" r="3" fill="rgba(251, 191, 36, 0.36)" />
+        </svg>
+      </div>
     );
   }
   if (terrain === 'SCORCHED') {
     return (
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
         style={{
-          background: 'rgba(138, 48, 28, 0.24)',
-          boxShadow: 'inset 0 0 0 1px rgba(218, 92, 52, 0.35)',
+          boxShadow: 'inset 0 0 0 1px rgba(234, 98, 48, 0.45)',
         }}
-      />
+      >
+        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
+          <path d="M12 18 L28 30 L20 46 M28 30 L52 24 L68 38 M52 24 L46 10" stroke="rgba(249, 115, 22, 0.46)" strokeWidth="1.2" fill="none" />
+          <circle cx="28" cy="30" r="2" fill="rgba(251, 191, 36, 0.58)" />
+          <circle cx="52" cy="24" r="1.6" fill="rgba(248, 113, 113, 0.62)" />
+        </svg>
+      </div>
     );
   }
   return null;
@@ -1301,6 +1694,139 @@ function getUnitShingiBadgeLabel(unit: BattleUnit): string | null {
   return null;
 }
 
+interface UnitMilitiaInfo {
+  militiaHp: number;
+  baseHp: number;
+  militiaRatio: number;
+  sourceLabel: string;
+  isMilitiaLineage: boolean;
+}
+
+const MILITIA_REGIMENT_IDS = new Set([
+  'cheongju',
+  'baegibyeong',
+  'hyeonmu_cheolong',
+  'danyang',
+]);
+
+const MILITIA_SKILL_NAME_RE = /의병|민병|구휼|황건|수호진|수호 보호막/;
+
+/**
+ * Computes auxiliary militia (의병) soldiers ONLY when actually active:
+ * - Enemies: Difficulty-scaled militia injected at battle spawn (Diff 4+).
+ * - Allies: Explicitly granted by a militia troop/regiment (병종), militia/relief skill (스킬),
+ *   or militia/relief item — never unconditionally from generic base troop class hpBonus.
+ */
+function computeUnitMilitiaInfo(unit: BattleUnit): UnitMilitiaInfo {
+  const maxHp = Math.max(1, unit.stats.maxHp);
+
+  if (unit.team === 'ENEMY') {
+    const enemyMil = Math.max(0, Math.min(Math.round(maxHp * 0.45), unit.enemyMilitiaHp ?? 0));
+    if (enemyMil <= 0) {
+      return { militiaHp: 0, baseHp: maxHp, militiaRatio: 0, sourceLabel: '', isMilitiaLineage: false };
+    }
+    return {
+      militiaHp: enemyMil,
+      baseHp: Math.max(1, maxHp - enemyMil),
+      militiaRatio: Math.max(0, Math.min(0.45, enemyMil / maxHp)),
+      sourceLabel: unit.enemyMilitiaLabel || '난이도 의병',
+      isMilitiaLineage: false,
+    };
+  }
+
+  const regId = unit.specialRegimentId;
+  const regDef = regId ? SPECIAL_REGIMENT_MAP[regId] : undefined;
+  const hasMilitiaRegiment = Boolean(regId && MILITIA_REGIMENT_IDS.has(regId));
+  const regHpPct = hasMilitiaRegiment && regId
+    ? Math.max(
+        regId === 'cheongju' ? 6 : 0,
+        getSpecialRegimentBonusesForLevel(regId, unit.specialRegimentLevel ?? 1).totals.hpPct ?? 0
+      )
+    : 0;
+
+  const militiaSkillIds = [...(unit.equippedSkillIds ?? []), unit.signatureSkillId].filter(
+    (sid): sid is string => Boolean(sid && SKILLS[sid] && MILITIA_SKILL_NAME_RE.test(SKILLS[sid].name))
+  );
+  const hasMilitiaItem = Boolean(
+    unit.equippedTemplateIds?.some((id) => id.includes('militia') || id.includes('relief'))
+  );
+  const skillMilitiaPct = militiaSkillIds.length > 0 ? Math.min(12, militiaSkillIds.length * 6) : 0;
+  const itemMilitiaPct = hasMilitiaItem ? 6 : 0;
+
+  const totalPct = regHpPct + skillMilitiaPct + itemMilitiaPct;
+  if (totalPct <= 0) {
+    return { militiaHp: 0, baseHp: maxHp, militiaRatio: 0, sourceLabel: '', isMilitiaLineage: false };
+  }
+
+  const totalMilitia = Math.min(
+    Math.round(maxHp * 0.45),
+    Math.max(1, Math.round((maxHp * totalPct) / (100 + totalPct)))
+  );
+  const sources: string[] = [];
+  if (hasMilitiaRegiment && regDef) sources.push(`${regDef.name} Lv.${unit.specialRegimentLevel ?? 1}`);
+  if (militiaSkillIds.length > 0) sources.push(SKILLS[militiaSkillIds[0]].name);
+  if (hasMilitiaItem) sources.push('구휼 장비');
+
+  return {
+    militiaHp: totalMilitia,
+    baseHp: Math.max(1, maxHp - totalMilitia),
+    militiaRatio: Math.max(0, Math.min(0.45, totalMilitia / maxHp)),
+    sourceLabel: sources.join(' + '),
+    isMilitiaLineage: true,
+  };
+}
+
+interface UnitMasterBuffInfo {
+  shortLabel: string;
+  label: string;
+  tooltip: string;
+  isActiveBuff: boolean;
+}
+
+/**
+ * Resolves a unit's Master General (명장) status and active buff summary
+ * for battlefield card crests and the Tactical Inspector panel.
+ */
+function getUnitMasterBuffInfo(unit: BattleUnit): UnitMasterBuffInfo | null {
+  const rank = unit.gongsunMasterRank ?? 0;
+  const isMasterHero = isMasterEligibleHero(unit.heroId);
+  const transTier = unit.transcendentTier ?? 0;
+  const treasureCount = unit.masterTreasureIds?.length ?? 0;
+  const emblemCount = unit.masterEmblemIds?.length ?? 0;
+  const parts: string[] = [];
+
+  if (rank >= 1) parts.push(`명장 등급 ${rank}`);
+  else if (isMasterHero) parts.push('명장 장수');
+  if (transTier >= 1) parts.push(`초월 ${transTier}단`);
+  if (unit.sakpungBuffThisTurn) parts.push('삭풍 활성');
+  if (unit.legendAwakened) parts.push('전설 각성');
+  if (treasureCount > 0) parts.push(`명장 보물 ${treasureCount}종`);
+  if (emblemCount > 0) parts.push(`명장 문양 ${emblemCount}종`);
+
+  if (parts.length === 0) return null;
+
+  const isActiveBuff = Boolean(unit.sakpungBuffThisTurn || transTier >= 1 || rank >= 1);
+  const shortLabel = unit.sakpungBuffThisTurn
+    ? '삭풍★'
+    : transTier >= 1
+    ? `초월${transTier}`
+    : rank >= 1
+    ? `명장${rank}`
+    : isMasterHero
+    ? '명장'
+    : treasureCount > 0
+    ? `명보${treasureCount}`
+    : '각성';
+  const label = rank >= 1 ? `명장 ★${rank}` : isMasterHero ? '명장 버프' : parts[0];
+
+  return {
+    shortLabel,
+    label,
+    tooltip: `명장 버프: ${parts.join(' · ')}`,
+    isActiveBuff,
+  };
+}
+
 interface BattleGridCellProps {
   x: number;
   y: number;
@@ -1587,7 +2113,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
       } ${isCriticalLow ? 'ring-1 ring-inset ring-[#EF4444]/65' : ''} ${unit ? 'z-[2]' : 'z-[1]'}`}
     >
       {/* Terrain Atmospheric Feature Overlay */}
-      <TerrainTileArt terrain={terrain} bridgeOrientation={bridgeOrientation} roadHint={roadHint} />
+      <TerrainTileArt terrain={terrain} bridgeOrientation={bridgeOrientation} roadHint={roadHint} tileX={x} tileY={y} />
 
       {/* Directional Orange Movement Arrow tucked cleanly below centered 진격 label */}
       {moveDir && isReachable && !unit && (
@@ -1751,15 +2277,23 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
         const unitStyle = resolveBattleUnitVisualStyle(unit, Boolean(shingiLabel));
         const formLabel = getShortFormationLabel(unitFormIdForTile, isVeryDenseBoard);
         const troopLabel = getUnitTroopBadgeLabel(unit, compact || isDenseBoard);
+        const militiaInfo = computeUnitMilitiaInfo(unit);
+        const masterBuffInfo = getUnitMasterBuffInfo(unit);
+        const hasSpecialRegiment = Boolean(unit.specialRegimentId);
+        const isHeirloomRegiment = Boolean(hasSpecialRegiment && unit.specialRegimentHeirloomActive);
         const hpRatio = Math.max(0, Math.min(1, unit.hp / Math.max(1, unit.stats.maxHp)));
+        const spRatio = Math.max(0, Math.min(1, unit.sp / Math.max(1, unit.stats.maxSp || 100)));
         const isAllyUnit = unit.team === 'ALLY';
+        const isHighOrMaster = Boolean(unit.isBoss || masterBuffInfo?.isActiveBuff || isHeirloomRegiment);
+        const showReadyGlow = Boolean(isAllyUnit && !unitHasActedVisual && !isUnitFocused && !isCriticalLow);
         const hpBarColor = isAllyUnit
           ? hpRatio > 0.35
-            ? '#2EA89E'
-            : '#D99A26'
+            ? 'linear-gradient(90deg, #1E8A82 0%, #3CD1C4 100%)'
+            : 'linear-gradient(90deg, #B45309 0%, #FBBF24 100%)'
           : hpRatio > 0.35
-          ? '#D64538'
-          : '#F59E0B';
+          ? 'linear-gradient(90deg, #9F1D18 0%, #EF5350 100%)'
+          : 'linear-gradient(90deg, #B45309 0%, #F59E0B 100%)';
+        const militiaSegPct = militiaInfo.militiaHp > 0 ? Math.min(40, Math.round(militiaInfo.militiaRatio * 100)) : 0;
         const fac = isAllyUnit ? HERO_TEMPLATES[unit.heroId]?.faction ?? 'WARLORD' : 'ENEMY';
         const fb = FACTION_BADGE[fac];
         const enemyPalette = !isAllyUnit && unitStyle !== 'MEDALLION' && unitStyle !== 'WARLORD_CUTOUT' ? TILE_FRAME_PALETTES[unitStyle] : null;
@@ -1767,6 +2301,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
         const crestBg = !isAllyUnit && enemyPalette?.enemyCrest ? enemyPalette.enemyCrest.bg : fb.bg;
         const crestText = !isAllyUnit && enemyPalette?.enemyCrest ? enemyPalette.enemyCrest.text : fb.text;
         const isCutoutPortrait = Boolean(unit.portraitUrl && unit.portraitUrl.endsWith('.png'));
+        const elemInfo = ELEMENT_INFO[unit.element];
 
         const buffChips = buildTileBuffChips({
           unit,
@@ -1813,69 +2348,61 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
           </div>
         );
 
-        /* UNIFIED CLASSIC THREE KINGDOMS CARD FOR ALL ALLIES & ENEMIES */
+        /* TACTICAL RPG PORTRAIT CARD — Metallic Beveled Frame, Rim Light, Element Gem & Dual HP/SP Gauges */
         const outerBorderColor = isUnitFocused
           ? 'border-[#FDE047]'
+          : masterBuffInfo?.isActiveBuff
+          ? 'border-[#F2C14E]'
+          : unit.isBoss
+          ? 'border-[#E8A844]'
           : isAllyUnit
-          ? 'border-[#B89862]'
-          : unit.isBoss
-          ? 'border-[#E5A64B]'
-          : 'border-[#B5654D]';
-        const headerBg = isAllyUnit
-          ? 'bg-gradient-to-r from-[#1A394E] via-[#214761] to-[#173042]'
-          : unit.isBoss
-          ? 'bg-gradient-to-r from-[#6B2418] via-[#802B1C] to-[#521A10]'
-          : 'bg-gradient-to-r from-[#571E19] via-[#6B251F] to-[#461713]';
+          ? 'border-[#7EC6F0]'
+          : 'border-[#B8634E]';
         const portraitBg = isCutoutPortrait
-          ? 'radial-gradient(circle at 55% 32%, #475D6E 0%, #243340 58%, #131B22 100%)'
+          ? 'radial-gradient(circle at 52% 28%, #546F84 0%, #243544 58%, #10181F 100%)'
           : isAllyUnit
-          ? '#131E26'
-          : '#1D1211';
+          ? 'radial-gradient(circle at 50% 24%, #203444 0%, #101A22 100%)'
+          : 'radial-gradient(circle at 50% 24%, #3D201D 0%, #180E0D 100%)';
+        const troopBadgeTitle = `병종 착용: ${
+          hasSpecialRegiment
+            ? `${SPECIAL_REGIMENT_MAP[unit.specialRegimentId!]?.name ?? ''} Lv.${unit.specialRegimentLevel ?? 1}${
+                isHeirloomRegiment ? ' (전승)' : ''
+              } · 기본 ${TROOP_CLASSES[unit.troopClass].name}`
+            : TROOP_CLASSES[unit.troopClass].name
+        }${militiaInfo.militiaHp > 0 ? ` · 의병 +${militiaInfo.militiaHp.toLocaleString()}` : ''}`;
 
         return (
-          <div className={`relative z-[2] flex-1 min-h-0 w-full min-w-0 overflow-hidden p-[2px] ${unitAnimClass}`}>
+          <div
+            className={`relative z-[2] flex-1 min-h-0 w-full min-w-0 overflow-hidden flex items-center justify-center ${
+              isVeryDenseBoard ? 'p-[0.5px]' : isDenseBoard ? 'p-[1px]' : 'p-[1.5px]'
+            } ${unitAnimClass}`}
+          >
             <div
               data-testid={isUnitFocused ? 'clicked-unit-name-badge' : undefined}
               data-battle-style="CLASSIC_UNIFIED"
               style={{
-                backgroundColor: '#19140F',
+                backgroundColor: '#120E0A',
                 boxShadow: isUnitFocused
-                  ? '0 0 0 1px rgba(253,224,71,0.85), 0 3px 8px rgba(0,0,0,0.62)'
-                  : '0 2px 6px rgba(0,0,0,0.56)',
+                  ? '0 0 0 1.5px rgba(253,224,71,0.95), 0 4px 12px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,248,214,0.4)'
+                  : masterBuffInfo?.isActiveBuff
+                  ? '0 0 10px rgba(242,193,78,0.44), 0 3px 9px rgba(0,0,0,0.72), inset 0 1px 0 rgba(255,244,196,0.34)'
+                  : '0 3px 8px rgba(0,0,0,0.68), inset 0 1px 0 rgba(255,244,218,0.22)',
               }}
-              className={`relative w-full h-full rounded-[4px] overflow-hidden border-[1.5px] ${outerBorderColor} flex flex-col justify-between ${
-                unitHasActedVisual ? 'opacity-65' : ''
-              }`}
+              className={`relative w-full h-full max-w-[184px] mx-auto rounded-[6px] overflow-hidden border-[1.5px] ${outerBorderColor} flex flex-col justify-end transition-[opacity,filter] duration-150 ${
+                showReadyGlow ? 'anim-unit-ready-glow' : ''
+              } ${unitHasActedVisual ? 'opacity-72 grayscale-[0.32]' : ''}`}
             >
-              {/* 1. Classic Top Nameplate Bar */}
-              <div className={`relative z-[12] shrink-0 flex items-center justify-between gap-[2px] px-[2.5px] py-[1.5px] border-b border-[#A88854]/65 leading-none ${headerBg}`}>
-                <div className="flex items-center gap-[2.5px] min-w-0">
-                  <span
-                    className="inline-flex items-center justify-center shrink-0 w-[11px] h-[11px] rounded-[2px] text-[6.5px] font-black border border-[#EED9A8]/80"
-                    style={{ backgroundColor: crestBg, color: crestText }}
-                  >
-                    {crestLabel}
-                  </span>
-                  <span
-                    className={`truncate font-bold tracking-tight text-[#FAF1DC] ${
-                      isVeryDenseBoard ? 'text-[6.8px]' : isDenseBoard ? 'text-[7.8px]' : 'text-[9px]'
-                    }`}
-                    style={{ textShadow: '0 1px 1px rgba(0,0,0,0.9)' }}
-                  >
-                    {unit.isBoss ? `♛${unit.name}` : unit.name}
-                  </span>
-                </div>
-                {!isVeryDenseBoard && (
-                  <span
-                    title={`장소: ${TERRAIN_INFO[terrain].name}`}
-                    className="shrink-0 text-[6px] font-semibold text-[#EAD8B2]/90"
-                  >
-                    {terrain === 'RIVER' && bridgeOrientation ? '다리' : TERRAIN_MAP_LABEL[terrain]}
-                  </span>
-                )}
-              </div>
+              {/* Filigree corner studs on Boss / Master / Heirloom RPG cards */}
+              {isHighOrMaster && !isVeryDenseBoard && (
+                <>
+                  <span aria-hidden="true" className="pointer-events-none absolute top-[1px] left-[1px] w-[4px] h-[4px] z-[15] border-t border-l border-[#FFF2B2]/85 rounded-tl-[2px]" />
+                  <span aria-hidden="true" className="pointer-events-none absolute top-[1px] right-[1px] w-[4px] h-[4px] z-[15] border-t border-r border-[#FFF2B2]/85 rounded-tr-[2px]" />
+                  <span aria-hidden="true" className="pointer-events-none absolute bottom-[1px] left-[1px] w-[4px] h-[4px] z-[15] border-b border-l border-[#F5C963]/80 rounded-bl-[2px]" />
+                  <span aria-hidden="true" className="pointer-events-none absolute bottom-[1px] right-[1px] w-[4px] h-[4px] z-[15] border-b border-r border-[#F5C963]/80 rounded-br-[2px]" />
+                </>
+              )}
 
-              {/* 2. Square Portrait Body with Left Micro Column (Troop + Formation) & Lower Buff Strip */}
+              {/* FULL-BLEED PORTRAIT BODY — Face & bust take center stage right above the HP/SP footer */}
               <div
                 className="relative flex-1 min-h-0 w-full overflow-hidden"
                 style={{ background: portraitBg }}
@@ -1884,10 +2411,16 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                   <SmartImg
                     src={unit.portraitUrl}
                     alt={unit.name}
+                    loading="eager"
+                    decoding="async"
                     className={
                       isCutoutPortrait
-                        ? 'pointer-events-none absolute inset-0 w-full h-full object-contain object-bottom'
-                        : 'pointer-events-none absolute inset-0 w-full h-full object-cover'
+                        ? `pointer-events-none absolute inset-0 w-full h-full object-contain object-bottom scale-[1.08] ${
+                            isAllyUnit ? 'contrast-[1.07] saturate-[1.12]' : ''
+                          }`
+                        : `pointer-events-none absolute inset-0 w-full h-full object-cover object-[50%_18%] ${
+                            isAllyUnit ? 'contrast-[1.07] saturate-[1.12]' : ''
+                          }`
                     }
                     style={isCutoutPortrait ? undefined : getPortraitImgStyle(unit.portraitUrl, 'square')}
                   />
@@ -1895,31 +2428,101 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                   renderPortraitFallback()
                 )}
 
-                {/* Subtle bottom contrast gradient for buff chips */}
+                {/* Dynamic Action Rim-Light Sheen for Ally Hero Cards */}
+                {isAllyUnit && !isVeryDenseBoard && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 82% 18%, rgba(253,224,71,0.14) 0%, transparent 42%), radial-gradient(circle at 18% 72%, rgba(96,165,250,0.14) 0%, transparent 45%)',
+                    }}
+                  />
+                )}
+
+                {/* Soft rim-light portrait vignette + top/bottom legibility fades (keeps center face crystal clear) */}
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%]"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[30%]"
                   style={{
-                    background: 'linear-gradient(180deg, transparent 0%, rgba(16, 12, 8, 0.86) 100%)',
+                    background: isAllyUnit
+                      ? 'linear-gradient(180deg, rgba(10, 24, 38, 0.88) 0%, rgba(10, 24, 38, 0.36) 58%, transparent 100%)'
+                      : 'linear-gradient(180deg, rgba(46, 12, 10, 0.88) 0%, rgba(46, 12, 10, 0.36) 58%, transparent 100%)',
+                  }}
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[34%]"
+                  style={{
+                    background: 'linear-gradient(180deg, transparent 0%, rgba(10, 8, 6, 0.86) 100%)',
                   }}
                 />
 
-                {/* Left-edge classic stacked micro tags: Troop & Formation */}
+                {/* Slim Floating Nameplate Bar (transparent gradient — never crops the hero's head) */}
+                <div className="pointer-events-none absolute inset-x-0 top-0 z-[13] flex items-center justify-between gap-[2px] px-[3px] pt-[2px] pb-[1px] leading-none">
+                  <div className="flex items-center gap-[2.5px] min-w-0">
+                    <span
+                      className="inline-flex items-center justify-center shrink-0 w-[13px] h-[13px] rounded-full text-[7px] font-black border border-[#F3DFA8]/90 shadow"
+                      style={{
+                        background: `radial-gradient(circle at 35% 30%, ${crestBg} 0%, #0E0C0A 130%)`,
+                        color: crestText,
+                      }}
+                    >
+                      {crestLabel}
+                    </span>
+                    <span
+                      className={`truncate font-black tracking-tight text-[#FFF9EC] ${
+                        isVeryDenseBoard ? 'text-[7.5px]' : isDenseBoard ? 'text-[8.8px]' : 'text-[10.5px]'
+                      }`}
+                      style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98), 0 0 6px rgba(0,0,0,0.85)' }}
+                    >
+                      {unit.isBoss ? `♛${unit.name}` : unit.name}
+                    </span>
+                  </div>
+                  {!isVeryDenseBoard && (
+                    <span
+                      title={`레벨 ${unit.level} · 장소: ${TERRAIN_INFO[terrain].name}`}
+                      className={`shrink-0 px-[2.5px] py-[1px] rounded-[2px] font-mono-num font-black leading-none border ${
+                        isHighOrMaster
+                          ? 'bg-[#3D2B10]/92 border-[#E8B84A]/85 text-[#FFE899]'
+                          : 'bg-[#10141A]/82 border-[#8CA0B4]/65 text-[#F1F5F9]'
+                      }`}
+                      style={{ fontSize: isDenseBoard ? '5.8px' : '6.6px' }}
+                    >
+                      Lv.{unit.level}
+                    </span>
+                  )}
+                </div>
+
+                {/* Edge-hugging micro-badges below top name so the hero's face remains completely clear */}
                 {!isVeryDenseBoard && (
-                  <div className="pointer-events-none absolute top-[2px] left-[2px] z-[11] flex flex-col gap-[1.5px] leading-none">
+                  <div className="pointer-events-none absolute top-[17px] left-[2.5px] z-[11] flex flex-col gap-[1.5px] leading-none">
                     {troopLabel && (
                       <span
-                        title={`병종: ${unit.specialRegimentId ? SPECIAL_REGIMENT_MAP[unit.specialRegimentId]?.name ?? TROOP_CLASSES[unit.troopClass].name : TROOP_CLASSES[unit.troopClass].name}`}
-                        className="px-[2.5px] py-[1.5px] rounded-[2px] bg-[#16110D]/88 border border-[#9E8254]/70 text-[#F3E5C8] font-bold whitespace-nowrap"
-                        style={{ fontSize: isDenseBoard ? '5.5px' : '6.2px' }}
+                        data-testid="tile-troop-badge"
+                        title={troopBadgeTitle}
+                        className={`inline-flex items-center gap-[1px] px-[2.5px] py-[1px] rounded-[2px] font-bold whitespace-nowrap border shadow-sm ${
+                          isHeirloomRegiment
+                            ? 'bg-[#5B2012]/92 border-[#F8CA62] text-[#FFF3C9]'
+                            : hasSpecialRegiment
+                            ? 'bg-[#361D14]/88 border-[#DC9E58]/85 text-[#FDE8BD]'
+                            : 'bg-[#12161C]/82 border-[#8C7B5C]/70 text-[#F4E7CC]'
+                        }`}
+                        style={{ fontSize: isDenseBoard ? '5.8px' : '6.8px' }}
                       >
+                        {hasSpecialRegiment && <span className="text-[#FDE047]">⚔</span>}
                         {troopLabel}
+                        {hasSpecialRegiment && !isDenseBoard && (
+                          <span className="font-mono-num text-[#FCD34D] opacity-95">
+                            {unit.specialRegimentLevel ?? 1}
+                          </span>
+                        )}
                       </span>
                     )}
                     <span
                       title={`진형: ${FORMATIONS[unitFormIdForTile].name}`}
-                      className="inline-flex items-center gap-[1.5px] px-[2.5px] py-[1.5px] rounded-[2px] bg-[#142533]/90 border border-[#7FA4B8]/75 text-[#E0F2FE] font-bold whitespace-nowrap"
-                      style={{ fontSize: isDenseBoard ? '5.5px' : '6.2px' }}
+                      className="inline-flex items-center gap-[1px] px-[2.5px] py-[1px] rounded-[2px] bg-[#102230]/86 border border-[#72A2C4]/75 text-[#E0F2FE] font-bold whitespace-nowrap"
+                      style={{ fontSize: isDenseBoard ? '5.6px' : '6.4px' }}
                     >
                       <FormationShapeIcon formationId={unitFormIdForTile} active className="w-2 h-2 shrink-0" />
                       {formLabel}
@@ -1927,20 +2530,60 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                   </div>
                 )}
 
-                {/* Lower Buff Micro-Row */}
+                {/* Top-right Radiant Master General Buff Crest (명장 버프) */}
+                {masterBuffInfo && !isVeryDenseBoard && (
+                  <div
+                    data-testid="tile-master-buff-badge"
+                    title={masterBuffInfo.tooltip}
+                    className="pointer-events-none absolute top-[17px] right-[2.5px] z-[11] leading-none"
+                  >
+                    <span
+                      className={`inline-flex items-center gap-[1px] px-[2.5px] py-[1px] rounded-[2px] border font-black whitespace-nowrap shadow ${
+                        masterBuffInfo.isActiveBuff
+                          ? 'bg-gradient-to-b from-[#8A5710]/94 to-[#4E2E06]/94 border-[#FDE047] text-[#FFF8D2]'
+                          : 'bg-[#2C2111]/88 border-[#D4A853]/80 text-[#F6DF9C]'
+                      }`}
+                      style={{ fontSize: isDenseBoard ? '5.8px' : '6.6px' }}
+                    >
+                      ★{masterBuffInfo.shortLabel}
+                    </span>
+                  </div>
+                )}
+
+                {/* Right-bottom Glowing Element Gem Orb */}
+                {!isVeryDenseBoard && (
+                  <span
+                    aria-hidden="true"
+                    title={`오행 속성: ${elemInfo.name}(${elemInfo.hanja})`}
+                    className="pointer-events-none absolute right-[2.5px] bottom-[2.5px] z-[12] inline-flex items-center justify-center rounded-full border border-[#FFF7E0]/85 font-black text-white leading-none shadow"
+                    style={{
+                      width: isDenseBoard ? '11px' : '13px',
+                      height: isDenseBoard ? '11px' : '13px',
+                      fontSize: isDenseBoard ? '6px' : '7px',
+                      background: `radial-gradient(circle at 35% 30%, ${elemInfo.color} 0%, #0D0B09 125%)`,
+                      boxShadow: `0 0 6px ${elemInfo.color}99`,
+                    }}
+                  >
+                    {elemInfo.name}
+                  </span>
+                )}
+
+                {/* Lower Buff Micro-Row (padded right so it clears Element Gem Orb) */}
                 {visibleBuffs.length > 0 && (
                   <div
                     data-testid="tile-buff-strip"
                     title={allBuffTitle ?? statusSummaryTitle}
-                    className="pointer-events-none absolute inset-x-[2px] bottom-[2px] z-[11] flex flex-wrap items-center justify-center gap-[1.5px] leading-none"
+                    className={`pointer-events-none absolute left-[2px] bottom-[2px] z-[11] flex flex-wrap items-center gap-[1.5px] leading-none ${
+                      isVeryDenseBoard ? 'right-[2px] justify-center' : 'right-[17px] justify-start'
+                    }`}
                   >
                     {visibleBuffs.map((chip) => (
                       <span
                         key={chip.key}
                         data-testid={chip.tone === 'BUFF' || chip.tone === 'DEBUFF' ? 'tile-status-badge' : undefined}
                         title={chip.title}
-                        className={`inline-flex items-center px-[2.5px] py-[1px] rounded-[2px] border font-bold whitespace-nowrap ${getBuffChipClasses(chip.tone)}`}
-                        style={{ fontSize: isVeryDenseBoard ? '5.2px' : isDenseBoard ? '5.6px' : '6.2px' }}
+                        className={`inline-flex items-center px-[2px] py-[1px] rounded-[2px] border font-bold whitespace-nowrap ${getBuffChipClasses(chip.tone)}`}
+                        style={{ fontSize: isVeryDenseBoard ? '5.4px' : isDenseBoard ? '6px' : '6.6px' }}
                       >
                         {chip.label}
                       </span>
@@ -1949,7 +2592,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                       <span
                         title={allBuffTitle}
                         className="inline-flex items-center px-[2px] py-[1px] rounded-[2px] bg-[#1A140E]/92 border border-[#9E8254]/75 text-[#FDE68A] font-mono-num font-bold whitespace-nowrap"
-                        style={{ fontSize: isDenseBoard ? '5.4px' : '6px' }}
+                        style={{ fontSize: isDenseBoard ? '5.6px' : '6.2px' }}
                       >
                         +{hiddenBuffCount}
                       </span>
@@ -1958,34 +2601,86 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
                 )}
               </div>
 
-              {/* 3. Classic Dark Footer: 병력 Label + Tabular HP + Progress Bar */}
-              <div className="relative z-[12] shrink-0 bg-[#1B1510] border-t border-[#8E7348]/70 px-[3px] pt-[1.5px] pb-[2px] space-y-[1.5px] leading-none">
+              {/* Slim High-Contrast RPG Dual-Gauge Footer: 병력 + (conditional 의병+N) + HP + HP/SP Bars */}
+              <div
+                title={`기본 병력 ${militiaInfo.baseHp.toLocaleString()}${
+                  militiaInfo.militiaHp > 0
+                    ? ` + 의병(${militiaInfo.sourceLabel}) +${militiaInfo.militiaHp.toLocaleString()}`
+                    : ''
+                } = 총 최대 ${unit.stats.maxHp.toLocaleString()} · 기력 ${unit.sp}/${unit.stats.maxSp}`}
+                className="relative z-[12] shrink-0 bg-gradient-to-b from-[#17120C] to-[#0D0A07] border-t border-[#B89452]/90 px-[4px] pt-[2px] pb-[2px] space-y-[1.5px] leading-none"
+              >
                 <div className="flex items-center justify-between gap-[2px]">
+                  <div className="flex items-center gap-[2.5px] min-w-0">
+                    <span
+                      className="font-black text-[#F2DFB4] shrink-0 tracking-tight"
+                      style={{
+                        fontSize: isVeryDenseBoard ? '7.2px' : isDenseBoard ? '8.2px' : '9.5px',
+                        textShadow: '0 1px 1px rgba(0,0,0,0.95)',
+                      }}
+                    >
+                      병력
+                    </span>
+                    {militiaInfo.militiaHp > 0 && !isVeryDenseBoard && (
+                      <span
+                        data-testid="tile-militia-badge"
+                        className={`inline-flex items-center px-[2.5px] py-[1px] rounded-[2px] font-mono-num font-bold whitespace-nowrap border ${
+                          militiaInfo.isMilitiaLineage
+                            ? 'bg-[#133829] border-[#4ADE80]/85 text-[#C2FCD6]'
+                            : 'bg-[#2C2111] border-[#D8AC52]/80 text-[#FDE896]'
+                        }`}
+                        style={{ fontSize: isDenseBoard ? '5.8px' : '6.8px' }}
+                      >
+                        의병+{militiaInfo.militiaHp}
+                      </span>
+                    )}
+                  </div>
                   <span
-                    className="font-bold text-[#CFC0A3] shrink-0"
-                    style={{ fontSize: isVeryDenseBoard ? '5.5px' : '6.5px' }}
-                  >
-                    병력
-                  </span>
-                  <span
-                    className={`font-mono-num font-black tabular-nums text-[#FAF0DC] shrink-0 ${
-                      isVeryDenseBoard ? 'text-[6.8px]' : isDenseBoard ? 'text-[7.8px]' : 'text-[8.8px]'
-                    }`}
+                    data-testid="tile-hp-number"
+                    className={`font-mono-num font-black tabular-nums shrink-0 ${
+                      isCriticalLow ? 'text-[#FF9E91]' : hpRatio <= 0.6 ? 'text-[#FDE68A]' : 'text-[#FFFFFF]'
+                    } ${isVeryDenseBoard ? 'text-[8.8px]' : isDenseBoard ? 'text-[10px]' : 'text-[12px]'}`}
+                    style={{ textShadow: '0 1px 2px rgba(0,0,0,0.98)' }}
                   >
                     {unit.hp.toLocaleString()}
                   </span>
                 </div>
-                <div className="h-[3px] w-full rounded-[1px] bg-[#0D0A08] border border-[#4D3D2A] overflow-hidden">
+                {/* Thick Dual-Segment HP Bar */}
+                <div className="relative h-[5px] w-full rounded-[1.5px] bg-[#070504] border border-[#6E5636] overflow-hidden">
                   <span
                     className="block w-full h-full origin-left"
-                    style={{ transform: `scaleX(${Math.max(0.03, hpRatio)})`, backgroundColor: hpBarColor }}
+                    style={{ transform: `scaleX(${Math.max(0.03, hpRatio)})`, background: hpBarColor }}
+                  />
+                  {/* Subtle top specular gloss */}
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-white/22" />
+                  {militiaSegPct > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0 bottom-0 right-0 border-l border-[#FFF5C8]/85"
+                      style={{
+                        width: `${militiaSegPct}%`,
+                        backgroundColor: militiaInfo.isMilitiaLineage
+                          ? 'rgba(74, 222, 128, 0.34)'
+                          : 'rgba(250, 204, 21, 0.30)',
+                      }}
+                    />
+                  )}
+                </div>
+                {/* Thin Cyan SP / 기력 Gauge */}
+                <div className="relative h-[2.5px] w-full rounded-[1px] bg-[#070B10] border border-[#2C4759]/80 overflow-hidden">
+                  <span
+                    className="block w-full h-full origin-left"
+                    style={{
+                      transform: `scaleX(${Math.max(0, spRatio)})`,
+                      background: 'linear-gradient(90deg, #0284C7 0%, #38BDF8 65%, #BAE6FD 100%)',
+                    }}
                   />
                 </div>
               </div>
             </div>
 
             {isAttackable && (
-              <div className="pointer-events-none absolute top-[2px] left-1/2 -translate-x-1/2 z-[17] px-1.5 py-[1px] rounded-[2px] bg-[#8C1D16]/96 border border-[#FCA5A5]/90 font-bold text-[7.5px] text-[#FFE8E8] leading-none shadow">
+              <div className="pointer-events-none absolute top-[2px] left-1/2 -translate-x-1/2 z-[17] px-1.5 py-[1px] rounded-[2px] bg-[#8C1D16]/96 border border-[#FCA5A5]/90 font-bold text-[8px] text-[#FFE8E8] leading-none shadow">
                 공격
               </div>
             )}
@@ -2015,10 +2710,51 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
           ) : isBossDangerTile ? (
             <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#7C2D12]/84 font-sans font-bold text-[#FFEDD5]">보스예고</span>
           ) : isHoveredCell ? (
-            <span className="inline-block max-w-full truncate px-1.5 py-0.5 rounded bg-[#1E1812]/90 border border-[#A88652]/85 text-[#FAF0DC] text-[9px] font-bold">
+            <span className="inline-block max-w-full truncate px-1.5 py-0.5 rounded bg-[#1E1812]/92 border border-[#B89458]/90 text-[#FAF0DC] text-[9px] font-bold shadow">
               {terrain === 'RIVER' && bridgeOrientation ? '다리' : TERRAIN_SHORT_BADGE[terrain]}
             </span>
           ) : null}
+
+          {/* Permanent detailed terrain location badge on empty tiles (all terrains clearly labeled with tactical effect) */}
+          {!isHoveredCell && (
+            <span
+              data-testid={`empty-terrain-tag-${terrain}`}
+              className={`pointer-events-none absolute bottom-[2px] right-[2px] inline-flex items-center gap-[2px] rounded-[3px] px-[3px] py-[1px] font-sans font-black border leading-none shadow-sm ${
+                terrain === 'WATERSIDE'
+                  ? 'bg-[#0C3544]/92 border-[#67E8F9]/90 text-[#CFFAFE]'
+                  : terrain === 'SWAMP'
+                  ? 'bg-[#1C2816]/94 border-[#A3C46C]/90 text-[#E5F4C4]'
+                  : terrain === 'RIVER'
+                  ? bridgeOrientation
+                    ? 'bg-[#3D2B16]/90 border-[#D4B07A]/85 text-[#F5E0B5]'
+                    : 'bg-[#0E2F46]/92 border-[#7DD3FC]/85 text-[#BAE6FD]'
+                  : terrain === 'FORTRESS'
+                  ? 'bg-[#2E2212]/92 border-[#DFB970]/88 text-[#FDECC4]'
+                  : terrain === 'SCORCHED'
+                  ? 'bg-[#461A10]/92 border-[#F87171]/88 text-[#FED7D7]'
+                  : terrain === 'FOREST'
+                  ? 'bg-[#132C1A]/86 border-[#6EE7B7]/65 text-[#D1FAE5]'
+                  : terrain === 'MOUNTAIN'
+                  ? 'bg-[#272420]/88 border-[#D6CCC2]/65 text-[#F5EFE6]'
+                  : 'bg-[#1F2916]/62 border-[#A3B88C]/40 text-[#E7F0DC]/90'
+              }`}
+              style={{ fontSize: isVeryDenseBoard ? '6.2px' : isDenseBoard ? '7.2px' : '8.2px' }}
+            >
+              {terrain === 'RIVER' && bridgeOrientation
+                ? '다리'
+                : terrain === 'RIVER'
+                ? '여울'
+                : TERRAIN_MAP_LABEL[terrain]}
+              {!isVeryDenseBoard && !isDenseBoard && TERRAIN_INFO[terrain].defBonus > 0 && (
+                <span className="font-mono-num opacity-90 text-[7px]">
+                  방+{TERRAIN_INFO[terrain].defBonus}
+                </span>
+              )}
+              {!isVeryDenseBoard && !isDenseBoard && terrain === 'SWAMP' && (
+                <span className="opacity-90 text-[7px]">둔화</span>
+              )}
+            </span>
+          )}
         </div>
       )}
 
@@ -2273,6 +3009,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   nationalPolicyId,
   nationalMilitary,
   paladinSanctuary,
+  legendarySecretArts,
+  onRecordSecretArtActivation,
   pets,
   jinhaeChangryongUpgraded = false,
   compact = false,
@@ -2310,7 +3048,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     weather: WeatherType = currentWeatherRef.current
   ): boolean => {
     const cur = nextTiles[ty]?.[tx];
-    if (!cur || cur === 'RIVER' || cur === 'FORTRESS') return false;
+    if (!cur || cur === 'RIVER' || cur === 'WATERSIDE' || cur === 'SWAMP' || cur === 'FORTRESS') return false;
     const key = `${tx},${ty}`;
     if (cur !== 'SCORCHED') {
       originalTilesRef.current[key] = cur;
@@ -2915,9 +3653,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
         ? resolveEnemyBossMechanicId(mission, e, bossOrderCounter++)
         : undefined;
       const enemyStatsRaw = applyEnemyArchetypeToStats(baseDerived, archetypeId);
+      const preMilitiaMaxHp = Math.max(1, Math.round(enemyStatsRaw.maxHp * campaignMods.enemyHpMult));
+      const enemyMilitiaSpec = getEnemyDifficultyMilitiaInfo(mission.difficulty, Boolean(e.isBoss));
+      const enemyMilitiaHp =
+        enemyMilitiaSpec.pct > 0
+          ? Math.max(1, Math.round(preMilitiaMaxHp * (enemyMilitiaSpec.pct / 100)))
+          : 0;
       const enemyStats = {
         ...enemyStatsRaw,
-        maxHp: Math.max(1, Math.round(enemyStatsRaw.maxHp * campaignMods.enemyHpMult)),
+        maxHp: preMilitiaMaxHp + enemyMilitiaHp,
         atk: Math.max(
           1,
           Math.round(
@@ -2979,6 +3723,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         isBoss: e.isBoss,
         specialEnemyArchetypeId: archetypeId,
         bossSkillMechanicId: bossMechanicId,
+        enemyMilitiaHp: enemyMilitiaHp > 0 ? enemyMilitiaHp : undefined,
+        enemyMilitiaLabel: enemyMilitiaHp > 0 ? enemyMilitiaSpec.label : undefined,
         level: e.level,
         troopClass: e.troopClass,
         element: e.element,
@@ -3086,6 +3832,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [currentWeather, setCurrentWeather] = useState<WeatherType>(() => pickBattleStartWeather());
   const currentWeatherRef = useRef<WeatherType>(currentWeather);
   currentWeatherRef.current = currentWeather;
+  const normalizedSecretArts = useMemo(
+    () => normalizeLegendarySecretArtsState(legendarySecretArts),
+    [legendarySecretArts]
+  );
+  const [secretArtChargesUsed, setSecretArtChargesUsed] = useState<Record<LegendarySecretArtId, number>>({
+    yuji: 0,
+    zuoci: 0,
+    nanhua: 0,
+    zixu: 0,
+  });
+  const [secretArtCooldowns, setSecretArtCooldowns] = useState<Record<LegendarySecretArtId, number>>({
+    yuji: 0,
+    zuoci: 0,
+    nanhua: 0,
+    zixu: 0,
+  });
+  const [lightningFlashKey, setLightningFlashKey] = useState<number>(0);
   const [phase, setPhase] = useState<'ALLY' | 'ENEMY' | 'ENDED'>('ALLY');
   const [selectedUid, setSelectedUid] = useState<string | null>(() =>
     activeHeroIds[0] ? `ally_${activeHeroIds[0]}` : null
@@ -3138,6 +3901,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [undoMove, setUndoMove] = useState<UndoMoveSnapshot | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{ x: number; y: number } | null>(null);
   const [pinnedTileCoords, setPinnedTileCoords] = useState<{ x: number; y: number } | null>(null);
+  const [showRightInspector, setShowRightInspector] = useState(true);
   const [boardZoom, setBoardZoom] = useState<number>(() =>
     compact || compactLandscape ? INITIAL_COMPACT_ZOOM : INITIAL_TACTICAL_ZOOM
   );
@@ -3387,7 +4151,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
     readBattleBooleanSetting(AURA_SYSTEM_STORAGE_KEY, false)
   );
   const [showAuraLegendModal, setShowAuraLegendModal] = useState(false);
-  const [leftUnitDrawerOpen, setLeftUnitDrawerOpen] = useState<boolean>(false);
   const toggleAuraSystem = useCallback(() => {
     setAuraEnabled((prev) => {
       const next = !prev;
@@ -3424,6 +4187,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const contributionRef = useRef<Record<string, UnitContributionStats>>({});
   const [contributionSnapshot, setContributionSnapshot] = useState<Record<string, UnitContributionStats>>({});
   const [summary, setSummary] = useState<BattleResultSummary | null>(null);
+  const [victoryBurst, setVictoryBurst] = useState<VictoryFireworkBurstRequest | null>(null);
 
   const timersRef = useRef<Set<number>>(new Set());
   const aiRafIdsRef = useRef<Set<number>>(new Set());
@@ -5665,6 +6429,20 @@ export const BattleView: React.FC<BattleViewProps> = ({
     if (endedRef.current) {
       return { nextUnits: snapshotUnits, nextKills: snapshotKills, nextTiles: snapshotTiles };
     }
+    // 해번군 전용 수중공격: 우천(RAIN) 시 전 지역 사용 가능, 그 외 기상에서는 강·물가·늪 지형 필요
+    if (skill.id === 'reg_haebeon_water_strike' && currentWeatherRef.current !== 'RAIN') {
+      const casterT = snapshotTiles[caster.y]?.[caster.x] ?? 'PLAIN';
+      const targetT = snapshotTiles[ty]?.[tx] ?? 'PLAIN';
+      const isWaterTile = (t: TerrainType) => t === 'RIVER' || t === 'WATERSIDE' || t === 'SWAMP';
+      if (!isWaterTile(casterT) && !isWaterTile(targetT)) {
+        addLog(
+          `[해번군] 수중공격 · 파도격은 강·물가·늪 지형에서 발동 가능하며, 우천(비) 기상 시 어느 지역에서나 사용 가능합니다.`,
+          'WARN'
+        );
+        spawnPopup(caster.x, caster.y, '우천/수변 필요', 'INFO');
+        return { nextUnits: snapshotUnits, nextKills: snapshotKills, nextTiles: snapshotTiles };
+      }
+    }
     setUndoMove(null);
     const nextUnits = snapshotUnits.map((u) => ({ ...u }));
     const nextTiles = snapshotTiles.map((r) => [...r]);
@@ -6764,6 +7542,45 @@ export const BattleView: React.FC<BattleViewProps> = ({
             });
             addLog(
               `[천뢰여군 · 왕원희 뇌격] 하늘에서 내리친 천뢰로 ${lightningTargets.length}부대에 각 ${cheonroeDmg} 광역 피해!`,
+              'SYNERGY'
+            );
+          }
+        }
+      }
+
+      // 해번군 전승(주유) 만렙 특수옵션: 수중공격(WATER) 적중 시 [탄수법(彈水法)] 추가 연쇄 수류 탄격 발동
+      if (casterRef.team === 'ALLY' && skill.element === 'WATER' && enemies.length > 0) {
+        const tansuDmg = getHaebeonTansuBeopDamage(casterRef, currentWeatherRef.current);
+        if (tansuDmg > 0) {
+          const anchor = enemies.find((e) => manhattanDist(e.x, e.y, tx, ty) <= 1) ?? enemies[0];
+          const tansuTargets = nextUnits.filter(
+            (u) =>
+              u.team === 'ENEMY' &&
+              u.hp > 0 &&
+              manhattanDist(u.x, u.y, anchor.x, anchor.y) <= 1
+          );
+          if (tansuTargets.length > 0) {
+            triggerBoardShake();
+            tansuTargets.forEach((tt) => {
+              const prevHp = tt.hp;
+              tt.hp = Math.max(0, tt.hp - tansuDmg);
+              if (tt.hp > 0) {
+                applyStatusSafe(tt, 'MORALE_DOWN', 1, casterRef, nextUnits);
+              }
+              triggerCellVfx(tt.x, tt.y, 'WATER', '#38BDF8');
+              triggerHitFlash(tt.uid, true);
+              spawnPopup(tt.x, tt.y, `탄수법 ↓${tansuDmg}`, 'CRIT');
+              if (prevHp > 0 && tt.hp === 0) {
+                killedBySkill += 1;
+                nextKills[casterRef.heroId] = (nextKills[casterRef.heroId] ?? 0) + 1;
+                triggerKillExplosion(tt.x, tt.y, tt.name, 'ALLY', Boolean(tt.isBoss));
+                addLog(`${tt.name} 격파!`, 'VICTORY');
+              }
+            });
+            addLog(
+              `[해번군 · 주유 만렙 탄수법] ${
+                currentWeatherRef.current === 'RAIN' ? '우천 증폭(+25%) ' : ''
+              }수류 탄격이 ${tansuTargets.length}부대를 강타해 각 ${tansuDmg} 추가 피해 및 사기 저하 부여!`,
               'SYNERGY'
             );
           }
@@ -7974,6 +8791,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           if (tile === 'FORTRESS') {
             hp = Math.min(u.stats.maxHp, hp + Math.round(u.stats.maxHp * 0.06));
+          } else if (tile === 'WATERSIDE') {
+            const isShip = Boolean(u.equippedShipTemplateId || u.specialRegimentId === 'geumbum');
+            if (u.element === 'WATER' || isShip) {
+              hp = Math.min(u.stats.maxHp, hp + Math.round(u.stats.maxHp * 0.03));
+            }
+          } else if (tile === 'SWAMP') {
+            const isShip = Boolean(u.equippedShipTemplateId || u.specialRegimentId === 'geumbum');
+            if (u.element !== 'WATER' && !isShip) {
+              hp = Math.max(0, hp - Math.round(u.stats.maxHp * 0.03));
+            }
           } else if (tile === 'SCORCHED') {
             const scorchScale = u.team === 'ALLY' ? (u.debuffMitigation?.scorchedDmgMult ?? 1) : 1;
             const wScale =
@@ -8105,6 +8932,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
               }
               spawnPopup(u.x, u.y, '국기 만병정화', 'HEAL');
             }
+          }
+          if (
+            tile === 'SWAMP' &&
+            hp > 0 &&
+            TROOP_CLASSES[u.troopClass].family === 'CAVALRY' &&
+            !u.equippedShipTemplateId &&
+            u.specialRegimentId !== 'geumbum' &&
+            !nextStatuses.some((s) => s.type === 'SLOW')
+          ) {
+            nextStatuses = [...nextStatuses, { type: 'SLOW', turns: 1 }];
+            spawnPopup(u.x, u.y, '늪지 둔화', 'INFO');
           }
           const ccTick = tickUnitCcStateOnTurnEnd({ unit: u, prevStatuses, nextStatuses });
 
@@ -8397,6 +9235,53 @@ export const BattleView: React.FC<BattleViewProps> = ({
           josaengTurnUsedUidsRef.current.clear();
           gwanlanTurnUsedUidsRef.current.clear();
           yeolgongTurnUsesRef.current.clear();
+          setSecretArtCooldowns((prev) => ({
+            yuji: Math.max(0, prev.yuji - 1),
+            zuoci: Math.max(0, prev.zuoci - 1),
+            nanhua: Math.max(0, prev.nanhua - 1),
+            zixu: Math.max(0, prev.zixu - 1),
+          }));
+
+          // 우길(풍우신군) 습득 시 매 아군 턴 시작마다 확률적 자동 천뢰 낙뢰 발동
+          const yujiState = normalizedSecretArts.yuji;
+          if (yujiState?.unlocked) {
+            const yujiSpec = getLegendArtLevelSpec('yuji', yujiState.level);
+            const passiveChance = (yujiSpec.passiveLightningChancePct ?? 0) / 100;
+            const livingEnemiesForBolt = workingUnits.filter((u) => u.team === 'ENEMY' && u.hp > 0);
+            if (livingEnemiesForBolt.length > 0 && Math.random() < passiveChance) {
+              const target =
+                livingEnemiesForBolt[Math.floor(Math.random() * livingEnemiesForBolt.length)];
+              const dmgPct = (yujiSpec.lightningMaxHpPct ?? 12) * 0.72;
+              const boltDmg = Math.max(25, Math.round((target.stats.maxHp * dmgPct) / 100));
+              const nextHp = Math.max(1, target.hp - boltDmg);
+              const appliedStatuses = [...target.statuses];
+              if (yujiSpec.lightningArmorShredPct) {
+                const idx = appliedStatuses.findIndex((s) => s.type === 'MORALE_DOWN');
+                if (idx >= 0) {
+                  appliedStatuses[idx] = { type: 'MORALE_DOWN', turns: Math.max(appliedStatuses[idx].turns, 1) };
+                } else {
+                  appliedStatuses.push({ type: 'MORALE_DOWN', turns: 1 });
+                }
+              }
+              workingUnits = workingUnits.map((u) =>
+                u.uid === target.uid ? { ...u, hp: nextHp, statuses: appliedStatuses } : u
+              );
+              setUnits(workingUnits);
+              setLightningFlashKey((k) => k + 1);
+              spawnPopup(target.x, target.y, `⚡천뢰 -${boltDmg}`, 'CRIT');
+              triggerImpactBanner(
+                `우길 · 자동 천뢰 발동!`,
+                `${target.name}에게 낙뢰 ${boltDmg.toLocaleString()} 피해`,
+                '#38BDF8'
+              );
+              addLog(
+                `[비기·우길] 하늘에서 자동 낙뢰가 떨어져 적 ${target.name}에게 ${boltDmg.toLocaleString()} 피해를 입혔습니다!`,
+                'WARN',
+                nextTurn
+              );
+            }
+          }
+
           setCommanderPoints((cp) => Math.min(100, cp + 8));
           clearTransientBattleDom();
           setPhase('ALLY');
@@ -8744,6 +9629,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
             ? 18
             : t === 'FOREST'
             ? 14
+            : t === 'WATERSIDE'
+            ? enemy.element === 'WATER'
+              ? 12
+              : 6
+            : t === 'SWAMP'
+            ? TROOP_CLASSES[enemy.troopClass].family === 'CAVALRY'
+              ? -38
+              : enemy.element === 'WATER'
+              ? 2
+              : -26
             : t === 'SCORCHED'
             ? enemy.hp < enemy.stats.maxHp * 0.5
               ? -42
@@ -10829,18 +11724,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
       {/* CLASSIC THREE KINGDOMS WALNUT & BRONZE TACTICAL BATTLEFIELD */}
       <div
         className={`flex-1 min-h-0 rounded-lg bg-[#1C1610] border-2 border-[#A88652] ${
-          compact ? 'p-0.5' : 'p-1'
+          compact ? 'p-[2px]' : 'p-[3px]'
         } relative flex flex-col overflow-hidden shadow-2xl`}
       >
         {/* Top Classic Two-Faction Banner + Compact Bronze Control Bar */}
         <div
           className={`relative z-30 shrink-0 flex flex-col gap-0.5 ${
-            compact || compactLandscape ? 'pb-0.5' : 'pb-1'
+            compact || compactLandscape ? 'pb-[2px]' : 'pb-[3px]'
           }`}
         >
           <div
-            className={`min-w-0 w-full flex flex-wrap @3xl:flex-nowrap items-center justify-between gap-1.5 rounded bg-gradient-to-b from-[#2B2219] to-[#1A140F] border border-[#9E7E4C] ${
-              compact || compactLandscape ? 'px-1.5 py-1' : 'px-2 py-1'
+            className={`min-w-0 w-full flex flex-wrap @3xl:flex-nowrap items-center justify-between gap-1 rounded bg-gradient-to-b from-[#2B2219] to-[#1A140F] border border-[#9E7E4C] ${
+              compact || compactLandscape ? 'px-1.5 py-0.5' : 'px-1.5 py-[3px]'
             } shadow-md`}
           >
             {/* Classic Two-Faction Stacked Ribbon Summary (Enemy Red / Ally Blue) */}
@@ -10936,6 +11831,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         ? '산악·험지'
                         : ht === 'RIVER'
                         ? '수상·도하'
+                        : ht === 'WATERSIDE'
+                        ? '물가·수공+12%'
+                        : ht === 'SWAMP'
+                        ? '늪·기병-20%'
                         : ht === 'FORTRESS'
                         ? '성채·방어'
                         : '화계·피해';
@@ -11126,6 +12025,32 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 정보
               </button>
 
+              {!compact && (
+                <button
+                  type="button"
+                  data-testid="toggle-right-inspector-btn"
+                  onClick={() => setShowRightInspector((v) => !v)}
+                  title={showRightInspector ? '우측 패널 접기 (전장 넓게 보기)' : '우측 장수 정보 패널 열기'}
+                  className={`hidden xl:inline-flex items-center gap-1 px-1.5 py-1 text-[11px] rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 border ${
+                    showRightInspector
+                      ? 'bg-[#261E16] border-[#6E5636] text-[#E6D6B8] hover:bg-[#33281E]'
+                      : 'bg-[#1D352B] border-[#4CA97E]/80 text-[#9CF0C4] hover:brightness-110'
+                  }`}
+                >
+                  {showRightInspector ? (
+                    <>
+                      <PanelRightClose className="w-3 h-3" />
+                      전장넓게
+                    </>
+                  ) : (
+                    <>
+                      <PanelRightOpen className="w-3 h-3" />
+                      패널열기
+                    </>
+                  )}
+                </button>
+              )}
+
               <button
                 type="button"
                 data-testid="battle-speed-toggle"
@@ -11288,8 +12213,233 @@ export const BattleView: React.FC<BattleViewProps> = ({
           )}
         </div>
 
-        {/* Main Battlefield Row: Dynamic Tactical Sandtable Grid (Left) + Live Tactical Inspector Panel (Right on >=xl) */}
-        <div className="relative z-10 flex-1 min-h-0 flex gap-2">
+        {/* Main Battlefield Row: Dynamic Tactical Sandtable Grid (Left) + Collapsible Live Tactical Inspector Panel (Right on >=xl) */}
+        <div className="relative z-10 flex-1 min-h-0 flex gap-1.5">
+          {/* Brief Full-Viewport Lightning Flash VFX on Yuji 천뢰 */}
+          {lightningFlashKey > 0 && (
+            <div
+              key={lightningFlashKey}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[45] rounded-lg animate-pulse"
+              style={{
+                background:
+                  'radial-gradient(circle at 60% 35%, rgba(224,242,254,0.42) 0%, rgba(56,189,248,0.18) 38%, transparent 72%)',
+                animationDuration: '320ms',
+                animationIterationCount: 1,
+                animationFillMode: 'forwards',
+              }}
+            />
+          )}
+
+          {/* Unobtrusive Bottom-Left Legendary Secret Arts Dock (Only visible for unlocked legends) */}
+          <BattleSecretArtsDock
+            secretArts={normalizedSecretArts}
+            chargesUsed={secretArtChargesUsed}
+            cooldowns={secretArtCooldowns}
+            currentWeather={currentWeather}
+            disabled={phase !== 'ALLY' || autoRunning}
+            compact={compact}
+            onActivateLegend={(id, nextWeather) => {
+              const st = normalizedSecretArts[id];
+              if (!st?.unlocked || phase !== 'ALLY' || autoRunning) return;
+              const def = LEGENDARY_SECRET_ART_MAP[id];
+              const spec = getLegendArtLevelSpec(id, st.level);
+              const remaining = spec.maxChargesPerBattle - (secretArtChargesUsed[id] ?? 0);
+              if (remaining <= 0 || (secretArtCooldowns[id] ?? 0) > 0) return;
+
+              setSecretArtChargesUsed((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+              setSecretArtCooldowns((prev) => ({ ...prev, [id]: spec.cooldownTurns }));
+              onRecordSecretArtActivation?.(id);
+              playSfx('skill');
+
+              const nextUnits = units.map((u) => ({ ...u, statuses: [...u.statuses] }));
+
+              if (id === 'yuji') {
+                const chosenWeather = nextWeather ?? currentWeather;
+                setCurrentWeather(chosenWeather);
+                const wInfo = WEATHER_INFO[chosenWeather];
+                const livingEnemies = nextUnits
+                  .filter((u) => u.team === 'ENEMY' && u.hp > 0)
+                  .sort((a, b) => Number(Boolean(b.isBoss)) - Number(Boolean(a.isBoss)) || b.hp - a.hp);
+                const targets = livingEnemies.slice(0, spec.lightningTargets ?? 1);
+                let totalBoltDmg = 0;
+                const hitNames: string[] = [];
+                for (const enemy of targets) {
+                  const boltDmg = Math.max(
+                    45,
+                    Math.round((enemy.stats.maxHp * (spec.lightningMaxHpPct ?? 12)) / 100)
+                  );
+                  enemy.hp = Math.max(0, enemy.hp - boltDmg);
+                  totalBoltDmg += boltDmg;
+                  const stunned =
+                    Boolean(spec.lightningStunChancePct) &&
+                    enemy.hp > 0 &&
+                    Math.random() * 100 < (spec.lightningStunChancePct ?? 0);
+                  if (stunned && !enemy.statuses.some((s) => s.type === 'STUN')) {
+                    enemy.statuses.push({ type: 'STUN', turns: 1 });
+                  }
+                  if (spec.lightningArmorShredPct && enemy.hp > 0 && !enemy.statuses.some((s) => s.type === 'MORALE_DOWN')) {
+                    enemy.statuses.push({ type: 'MORALE_DOWN', turns: 1 });
+                  }
+                  spawnPopup(
+                    enemy.x,
+                    enemy.y,
+                    `⚡${stunned ? '기절+' : '천뢰 '}-${boltDmg}`,
+                    'CRIT'
+                  );
+                  hitNames.push(`${enemy.name}(${boltDmg})`);
+                }
+                if (spec.weatherAllyAtkMagBonusPct) {
+                  for (const ally of nextUnits) {
+                    if (ally.team === 'ALLY' && ally.hp > 0 && !ally.statuses.some((s) => s.type === 'ATK_UP')) {
+                      ally.statuses.push({ type: 'ATK_UP', turns: 1 });
+                    }
+                  }
+                }
+                setLightningFlashKey((k) => k + 1);
+                setUnits(nextUnits);
+                triggerImpactBanner(
+                  `${def.title} ${def.name} · ${wInfo.name} 전환 & 천뢰!`,
+                  hitNames.length > 0 ? `${hitNames.join(', ')} 강타 (100% 낙뢰)` : '전장 기상 전환 완료',
+                  '#38BDF8'
+                );
+                addLog(
+                  `[비기·우길] 기상을 [${wInfo.name}](으)로 바꾸며 100% 천뢰 낙뢰 발동! 총 ${totalBoltDmg.toLocaleString()} 피해 (${hitNames.join(', ')})`,
+                  'WARN',
+                  turn
+                );
+                checkBattleEnd(nextUnits, killTracker, turn);
+                return;
+              }
+
+              if (id === 'zuoci') {
+                let healedCount = 0;
+                for (const ally of nextUnits) {
+                  if (ally.team !== 'ALLY' || ally.hp <= 0) continue;
+                  const healAmt = Math.max(
+                    30,
+                    Math.round((ally.stats.maxHp * (spec.healMaxHpPct ?? 14)) / 100)
+                  );
+                  ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
+                  ally.sp = Math.min(ally.stats.maxSp, ally.sp + (spec.spRestore ?? 15));
+                  if (spec.cleanseCount) {
+                    let left = spec.cleanseCount;
+                    ally.statuses = ally.statuses.filter((s) => {
+                      if (left > 0 && NEGATIVE_STATUS_TYPES.includes(s.type)) {
+                        left -= 1;
+                        return false;
+                      }
+                      return true;
+                    });
+                  }
+                  if (spec.defEvadeBoostPct) {
+                    ally.statuses.push({ type: 'DEF_UP', turns: spec.buffDurationTurns ?? 1 });
+                    ally.statuses.push({ type: 'SHIELD', turns: spec.buffDurationTurns ?? 1 });
+                  }
+                  if (spec.atkMagBoostPct && !ally.statuses.some((s) => s.type === 'ATK_UP')) {
+                    ally.statuses.push({ type: 'ATK_UP', turns: spec.buffDurationTurns ?? 2 });
+                  }
+                  spawnPopup(ally.x, ally.y, `+${healAmt} 결계`, 'HEAL');
+                  healedCount += 1;
+                }
+                setUnits(nextUnits);
+                triggerImpactBanner(
+                  `${def.title} ${def.name} · 영혼 결계!`,
+                  `아군 ${healedCount}부대 치유·기력·결계 부여`,
+                  '#34D399'
+                );
+                addLog(
+                  `[비기·좌자] 둔갑천서 영혼 결계 발동! 아군 ${healedCount}부대 병력 ${spec.healMaxHpPct}% 회복 및 결계 강화.`,
+                  'INFO',
+                  turn
+                );
+                return;
+              }
+
+              if (id === 'nanhua') {
+                const nextTiles = tiles.map((row) => [...row]);
+                const livingEnemies = nextUnits
+                  .filter((u) => u.team === 'ENEMY' && u.hp > 0)
+                  .sort((a, b) => Number(Boolean(b.isBoss)) - Number(Boolean(a.isBoss)) || b.hp - a.hp);
+                const targets = livingEnemies.slice(0, spec.infernoTargets ?? 2);
+                let totalDmg = 0;
+                const hitNames: string[] = [];
+                for (const enemy of targets) {
+                  const dmg = Math.max(
+                    45,
+                    Math.round((enemy.stats.maxHp * (spec.infernoMaxHpPct ?? 14)) / 100)
+                  );
+                  enemy.hp = Math.max(0, enemy.hp - dmg);
+                  totalDmg += dmg;
+                  if (spec.enemySpDrain) {
+                    enemy.sp = Math.max(0, enemy.sp - spec.enemySpDrain);
+                  }
+                  if (enemy.hp > 0 && !enemy.statuses.some((s) => s.type === 'BURN')) {
+                    enemy.statuses.push({ type: 'BURN', turns: 2 });
+                  }
+                  if (enemy.hp > 0 && spec.enemyAtkMagDebuffPct && !enemy.statuses.some((s) => s.type === 'MORALE_DOWN')) {
+                    enemy.statuses.push({ type: 'MORALE_DOWN', turns: 1 });
+                  }
+                  igniteSingleTile(nextTiles, enemy.x, enemy.y, currentWeatherRef.current);
+                  spawnPopup(enemy.x, enemy.y, `🔥업화 -${dmg}`, 'CRIT');
+                  hitNames.push(`${enemy.name}(${dmg})`);
+                }
+                setTiles(nextTiles);
+                setUnits(nextUnits);
+                triggerImpactBanner(
+                  `${def.title} ${def.name} · 태평요술 업화진!`,
+                  hitNames.length > 0 ? `${hitNames.join(', ')} 화염 강타` : '적진 화계 점화',
+                  '#F87171'
+                );
+                addLog(
+                  `[비기·남화노선] 태평요술 업화진 발동! 총 ${totalDmg.toLocaleString()} 피해 및 화계 점화 (${hitNames.join(', ')})`,
+                  'WARN',
+                  turn
+                );
+                checkBattleEnd(nextUnits, killTracker, turn);
+                return;
+              }
+
+              if (id === 'zixu') {
+                const refreshedNames: string[] = [];
+                for (const ally of nextUnits) {
+                  if (ally.team !== 'ALLY' || ally.hp <= 0) continue;
+                  if (!ally.statuses.some((s) => s.type === 'ATK_UP')) {
+                    ally.statuses.push({ type: 'ATK_UP', turns: spec.buffDurationTurns ?? 2 });
+                  }
+                  if (spec.spRestore) {
+                    ally.sp = Math.min(ally.stats.maxSp, ally.sp + spec.spRestore);
+                  }
+                  spawnPopup(ally.x, ally.y, '✦성수 강화', 'INFO');
+                }
+                if (spec.refreshActedCount) {
+                  const actedAllies = nextUnits
+                    .filter((u) => u.team === 'ALLY' && u.hp > 0 && u.hasActed)
+                    .sort((a, b) => b.stats.atk + b.stats.mag - (a.stats.atk + a.stats.mag))
+                    .slice(0, spec.refreshActedCount);
+                  for (const ally of actedAllies) {
+                    ally.hasActed = false;
+                    refreshedNames.push(ally.name);
+                    spawnPopup(ally.x, ally.y, '↻재행동!', 'HEAL');
+                  }
+                }
+                setUnits(nextUnits);
+                triggerImpactBanner(
+                  `${def.title} ${def.name} · 성수천기 회천!`,
+                  refreshedNames.length > 0
+                    ? `전군 강화 + ${refreshedNames.join(', ')} 재행동 부여`
+                    : '전군 공격·책략·기력 폭증',
+                  '#C084FC'
+                );
+                addLog(
+                  `[비기·자허상인] 성수천기 회천 발동! 전군 강화${refreshedNames.length > 0 ? ` 및 [${refreshedNames.join(', ')}] 재행동` : ''}.`,
+                  'INFO',
+                  turn
+                );
+              }
+            }}
+          />
+
           {/* Beveled Hanmal-Style Tactical Map Sandtable Viewport (Supports Free Zoom, Pinch & Bounded Touch Pan) */}
           <div
             ref={boardViewportRef}
@@ -11981,25 +13131,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
             </div>
 
-          {/* Center announcement ribbon, bottom-left portrait strip, and top-right status strip removed per user request */}
-
-          {/* Screenshot 6: Floating Collapsible Left Unit Drawer */}
-          <div className="pointer-events-none absolute top-2 left-2 z-[31]">
-            <BattleLeftUnitDrawer
-              units={units}
-              selectedUid={selectedUid}
-              auraEnabled={auraEnabled}
-              open={leftUnitDrawerOpen}
-              onToggleOpen={() => setLeftUnitDrawerOpen((v) => !v)}
-              onSelectUnit={(u) => {
-                setSelectedUid(u.uid);
-                setFocusedUnitUid(u.uid);
-                setPinnedTileCoords({ x: u.x, y: u.y });
-                setRingUnitUid(u.uid);
-                panBoardToNormalized((u.x + 0.5) / Math.max(1, cols), (u.y + 0.5) / Math.max(1, rows));
-              }}
-            />
-          </div>
+          {/* Center announcement ribbon, bottom-left portrait strip, top-right status strip, and floating left unit drawer removed per user request */}
 
           {/* Centered Classic Bottom Terrain Description Overlay (matches screenshot: 도로 (평지진형에 적합합니다.)) */}
           {(pinnedTileCoords || hoveredCell || activeTileUnit) && !hoveredCombatForecast && !hoveredSkillForecast && (
@@ -12089,8 +13221,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
           {/* Center phase curtain, tactic popup banner, actor ribbon, troop cut-in, horse cut-in, and skill dialogue cut-in removed per user request & lag optimization */}
           </div>
 
-          {/* Persistent Classic Right-Side Unit Inspector Card (Desktop >= xl, matching screenshot 여장수 card) */}
-          {displayUnit && !compact && (() => {
+          {/* Persistent Classic Right-Side Unit Inspector Card (Desktop >= xl, collapsible for wider battlefield) */}
+          {displayUnit && !compact && showRightInspector && (() => {
             const u = displayUnit;
             const isEnemyCard = u.team === 'ENEMY';
             const uFormId: FormationId = isEnemyCard ? enemyFormationId : u.formationId ?? formationId;
@@ -12124,12 +13256,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
             const isCutout = Boolean(u.portraitUrl && u.portraitUrl.endsWith('.png'));
 
             return (
-              <aside className="hidden xl:flex flex-col w-[240px] shrink-0 rounded-md bg-gradient-to-b from-[#2A2118] to-[#1A140F] border-2 border-[#A88652] p-2 gap-2 overflow-y-auto shadow-xl text-xs">
+              <aside className="hidden xl:flex flex-col w-[216px] shrink-0 rounded-md bg-gradient-to-b from-[#2A2118] to-[#1A140F] border-2 border-[#A88652] p-1.5 gap-1.5 overflow-y-auto shadow-xl text-xs">
+                {/* Compact Header Bar with Collapse Toggle */}
+                <div className="flex items-center justify-between border-b border-[#4D3D29]/75 pb-1">
+                  <span className="text-[10.5px] font-black text-[#E8C984] tracking-wide">
+                    {isEnemyCard ? '적장 정보' : '장수 정보'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowRightInspector(false)}
+                    title="우측 패널 접기"
+                    className="p-0.5 rounded hover:bg-[#3A2E20] text-[#CFC0A3] hover:text-[#FFE8B3] cursor-pointer"
+                  >
+                    <PanelRightClose className="w-3.5 h-3.5" />
+                  </button>
+                </div>
                 {/* Portrait + Top Numbers */}
-                <div className="flex items-start gap-2">
-                  <div className="flex flex-col items-center gap-1 shrink-0 w-[86px]">
+                <div className="flex items-start gap-1.5">
+                  <div className="flex flex-col items-center gap-1 shrink-0 w-[80px]">
                     <div
-                      className={`w-[86px] h-[86px] rounded-[4px] border-2 overflow-hidden ${
+                      className={`w-[80px] h-[80px] rounded-[4px] border-2 overflow-hidden ${
                         isEnemyCard ? 'border-[#C46650]' : 'border-[#C9A668]'
                       }`}
                       style={{
@@ -12209,6 +13355,39 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   <span className="text-[#E6D2A2]">{getFormationTerrainLabel(uFormId)}</span>
                 </div>
 
+                {/* Detailed Current Location / Terrain Tactical Panel */}
+                {(() => {
+                  const curTile: TerrainType = tiles[u.y]?.[u.x] ?? 'PLAIN';
+                  const curTileInfo = TERRAIN_INFO[curTile];
+                  return (
+                    <div
+                      data-testid="inspector-terrain-detail"
+                      className="rounded bg-[#121614]/92 border border-[#5D7A63]/75 px-2 py-1.5 space-y-1 text-[10px]"
+                    >
+                      <div className="flex items-center justify-between gap-1 font-bold">
+                        <span className="text-[#A7F3D0]">현재 지형 · {curTileInfo.name}</span>
+                        <span className="font-mono-num text-[#E6D8B8]">
+                          ({u.x + 1},{u.y + 1})
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1 font-mono-num text-[9.5px]">
+                        <span className="px-1 py-[1px] rounded bg-black/45 border border-white/10 text-[#FDE68A]">
+                          방어 {curTileInfo.defBonus >= 0 ? `+${curTileInfo.defBonus}` : curTileInfo.defBonus}%
+                        </span>
+                        <span className="px-1 py-[1px] rounded bg-black/45 border border-white/10 text-[#BAE6FD]">
+                          회피 {curTileInfo.evadeBonus >= 0 ? `+${curTileInfo.evadeBonus}` : curTileInfo.evadeBonus}%
+                        </span>
+                        <span className="px-1 py-[1px] rounded bg-black/45 border border-white/10 text-[#E2E8F0]">
+                          이동 {curTileInfo.moveCost}
+                        </span>
+                      </div>
+                      <div className="text-[9.5px] text-[#CBD5E1] leading-snug">
+                        {curTileInfo.desc}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* Classic Buff / Status (군세) Row */}
                 <div className="rounded bg-[#15100C]/90 border border-[#6E5636]/75 px-2 py-1.5 space-y-1">
                   <div className="flex flex-wrap items-center gap-1">
@@ -12240,6 +13419,60 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     </div>
                   )}
                 </div>
+
+                {/* 병종 착용 · 의병 · 명장 버프 현황 카드 */}
+                {(() => {
+                  const uMilitia = computeUnitMilitiaInfo(u);
+                  const uMaster = getUnitMasterBuffInfo(u);
+                  const regDef = u.specialRegimentId ? SPECIAL_REGIMENT_MAP[u.specialRegimentId] : null;
+                  return (
+                    <div
+                      data-testid="inspector-troop-master-panel"
+                      className="rounded bg-[#15100C]/92 border border-[#7C613B]/80 px-2 py-1.5 space-y-1 text-[10.5px]"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[#CBB692] font-bold shrink-0">병종 착용</span>
+                        <span
+                          className={`font-bold truncate ${
+                            regDef && u.specialRegimentHeirloomActive
+                              ? 'text-[#FDE047]'
+                              : regDef
+                              ? 'text-[#F5C584]'
+                              : 'text-[#EAE2D0]'
+                          }`}
+                        >
+                          {regDef
+                            ? `⚔${regDef.name} Lv.${u.specialRegimentLevel ?? 1}${u.specialRegimentHeirloomActive ? '·전승' : ''}`
+                            : TROOP_CLASSES[u.troopClass].name}
+                        </span>
+                      </div>
+                      {uMilitia.militiaHp > 0 && (
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[#CBB692] font-bold shrink-0">
+                            {u.team === 'ENEMY' ? '적 의병' : '의병 추가'}
+                          </span>
+                          <span
+                            title={uMilitia.sourceLabel}
+                            className={`font-mono-num font-bold ${
+                              uMilitia.isMilitiaLineage ? 'text-[#86EFAC]' : 'text-[#FCA5A5]'
+                            }`}
+                          >
+                            +{uMilitia.militiaHp.toLocaleString()}명 (기본 {uMilitia.baseHp.toLocaleString()})
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[#CBB692] font-bold shrink-0">명장 버프</span>
+                        <span
+                          title={uMaster?.tooltip}
+                          className={`font-bold truncate ${uMaster ? 'text-[#FDE047]' : 'text-[#9CA3AF]'}`}
+                        >
+                          {uMaster ? `★${uMaster.label}` : '미적용'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Quick Attack CTA */}
                 {canQuickAtk && selectedUnit && (
@@ -13165,24 +14398,136 @@ export const BattleView: React.FC<BattleViewProps> = ({
       )}
 
       {/* Post-Battle RPG Result Summary Modal (승전보 / 철수 보고) */}
-      {summary && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/86 p-2 @xl:p-4">
-          <div className={`w-full max-w-2xl max-h-[94%] overflow-y-auto overscroll-contain rounded-xl bg-gradient-to-b from-[#211912] to-[#15100C] border-2 border-[#8D6C3E] ${compact ? 'p-3 space-y-3' : 'p-3.5 @xl:p-6 space-y-3.5 @xl:space-y-5'} shadow-2xl`}>
+      {summary && (() => {
+        const aliveCount = units.filter((u) => u.team === 'ALLY' && u.hp > 0).length;
+        const totalCount = Math.max(1, units.filter((u) => u.team === 'ALLY').length);
+        const objEval = evaluateBattleObjectives({
+          mission: summary.mission,
+          victory: summary.victory,
+          turnsTaken: summary.turnsTaken,
+          alliesAlive: aliveCount,
+          alliesTotal: totalCount,
+          mods: campaignMods,
+        });
+        const victoryRankMeta = summary.victory
+          ? computeVictoryRankMeta(objEval.completedCount, objEval.items.length, summary.turnsTaken)
+          : null;
+        const triggerVictoryBurst = (xRatio: number, yRatio: number, intensity = 1.25) => {
+          if (!summary.victory) return;
+          setVictoryBurst({
+            id: Date.now() + Math.random(),
+            xRatio: Math.max(0.05, Math.min(0.95, xRatio)),
+            yRatio: Math.max(0.06, Math.min(0.92, yRatio)),
+            intensity,
+          });
+        };
+        return (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/86 p-2 @xl:p-4"
+          onClick={(e) => {
+            if (!summary.victory || e.target !== e.currentTarget) return;
+            triggerVictoryBurst(
+              e.clientX / Math.max(1, window.innerWidth),
+              e.clientY / Math.max(1, window.innerHeight),
+              1.15
+            );
+          }}
+        >
+          {summary.victory && victoryRankMeta && (
+            <BattleVictoryFireworks
+              rankGrade={victoryRankMeta.grade}
+              burstRequest={victoryBurst}
+            />
+          )}
+          <div
+            className={`relative z-[52] w-full max-w-2xl max-h-[94%] overflow-y-auto overscroll-contain rounded-xl bg-gradient-to-b from-[#211912] to-[#15100C] border-2 ${
+              summary.victory ? 'border-[#D4A853] victory-modal-glow' : 'border-[#8D6C3E]'
+            } ${compact ? 'p-3 space-y-3' : 'p-3.5 @xl:p-6 space-y-3.5 @xl:space-y-5'} shadow-2xl`}
+          >
             <div className="border-b border-[#493725] pb-3 flex flex-wrap items-center justify-between gap-2.5 @sm:gap-3">
-              <div className="flex items-center gap-3 flex-1 min-w-[180px]">
-                <div
-                  className={`shrink-0 ${compact ? 'w-10 h-10 text-xs' : 'w-11 h-11 text-sm'} rounded-lg border-2 flex items-center justify-center font-display font-black shadow-inner ${
-                    summary.victory
-                      ? 'bg-gradient-to-b from-[#236947] to-[#133D29] border-[#5ED098] text-[#E6FFF2]'
-                      : 'bg-gradient-to-b from-[#8A2424] to-[#4E1212] border-[#E05A47] text-[#FFECEB]'
-                  }`}
-                >
-                  {summary.victory ? '勝戰' : '撤收'}
-                </div>
+              <div className="flex items-center gap-3 flex-1 min-w-[200px]">
+                {summary.victory && victoryRankMeta ? (
+                  <div className="battle-rank-orb-wrap shrink-0" title="클릭하여 축하 폭죽 발사!">
+                    <span
+                      aria-hidden="true"
+                      className="battle-rank-orb-halo"
+                      style={{ background: victoryRankMeta.ringGradient }}
+                    />
+                    <span aria-hidden="true" className="battle-rank-orb-burst-ring" />
+                    <span
+                      aria-hidden="true"
+                      className="battle-rank-orb-spark"
+                      style={{ top: '-4px', left: '16%', animationDelay: '0s' }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="battle-rank-orb-spark"
+                      style={{ top: '12%', right: '-10px', animationDelay: '0.45s' }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="battle-rank-orb-spark"
+                      style={{ bottom: '-6px', left: '20%', animationDelay: '0.9s' }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="battle-rank-orb-spark"
+                      style={{ bottom: '4px', right: '-8px', animationDelay: '1.35s' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        triggerVictoryBurst(
+                          (rect.left + rect.width / 2) / Math.max(1, window.innerWidth),
+                          (rect.top + rect.height / 2) / Math.max(1, window.innerHeight),
+                          1.45
+                        );
+                      }}
+                      className={`battle-rank-orb battle-rank-orb--victory ${
+                        compact ? 'w-12 h-12 text-lg' : 'w-14 h-14 text-2xl'
+                      } rounded-full flex flex-col items-center justify-center leading-none cursor-pointer`}
+                      style={
+                        {
+                          background: victoryRankMeta.orbBg,
+                          color: victoryRankMeta.accentHex,
+                          ['--victory-orb-glow' as string]: victoryRankMeta.glowHex,
+                        } as React.CSSProperties
+                      }
+                      aria-label={`전투 승리 랭크 ${victoryRankMeta.grade} ${victoryRankMeta.title}`}
+                    >
+                      <span className="font-display font-black tracking-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]">
+                        {victoryRankMeta.grade}
+                      </span>
+                      <span className="text-[8px] font-bold tracking-wider opacity-95 mt-0.5">
+                        勝戰
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    className={`shrink-0 ${compact ? 'w-10 h-10 text-xs' : 'w-11 h-11 text-sm'} rounded-lg border-2 flex items-center justify-center font-display font-black shadow-inner bg-gradient-to-b from-[#8A2424] to-[#4E1212] border-[#E05A47] text-[#FFECEB]`}
+                  >
+                    撤收
+                  </div>
+                )}
                 <div className="min-w-0">
-                  <p className={`text-xs font-bold ${summary.victory ? 'text-[#5ED098]' : 'text-[#F06A59]'}`}>
-                    {summary.victory ? '전투 승전보' : '전술 철수 보고'} · 총 {summary.turnsTaken}턴 교전
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className={`text-xs font-bold ${summary.victory ? 'text-[#5ED098]' : 'text-[#F06A59]'}`}>
+                      {summary.victory ? '전투 승전보' : '전술 철수 보고'} · 총 {summary.turnsTaken}턴 교전
+                    </p>
+                    {summary.victory && victoryRankMeta && (
+                      <span
+                        className="text-[10px] font-extrabold px-1.5 py-0.5 rounded border bg-[#19120A]/90"
+                        style={{
+                          color: victoryRankMeta.accentHex,
+                          borderColor: `${victoryRankMeta.accentHex}70`,
+                        }}
+                      >
+                        {victoryRankMeta.title} · {victoryRankMeta.subtitle}
+                      </span>
+                    )}
+                  </div>
                   <h2 className={`${compact ? 'text-base' : 'text-lg @xl:text-2xl'} font-bold text-[#FAF0DC] mt-0.5 truncate`}>
                     {summary.mission.title}
                   </h2>
@@ -13205,16 +14550,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
             </div>
             {/* Tactical Objectives Summary */}
             {(() => {
-              const aliveCount = units.filter((u) => u.team === 'ALLY' && u.hp > 0).length;
-              const totalCount = Math.max(1, units.filter((u) => u.team === 'ALLY').length);
-              const objEval = evaluateBattleObjectives({
-                mission: summary.mission,
-                victory: summary.victory,
-                turnsTaken: summary.turnsTaken,
-                alliesAlive: aliveCount,
-                alliesTotal: totalCount,
-                mods: campaignMods,
-              });
               return (
                 <div className="rounded-lg border border-[#443525] bg-[#16110C] px-3 py-2.5 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -13497,22 +14832,45 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
             <div className="grid grid-cols-1 @xl:grid-cols-2 gap-2.5 pt-1">
               <button
+                onMouseEnter={(e) => {
+                  if (!summary.victory) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  triggerVictoryBurst(
+                    (rect.left + rect.width / 2) / Math.max(1, window.innerWidth),
+                    (rect.top + rect.height / 2) / Math.max(1, window.innerHeight),
+                    0.95
+                  );
+                }}
                 onClick={() => onFinishBattle(summary, true)}
-                className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#2E8B6E] hover:bg-[#38A381] text-white text-xs @xl:text-sm font-bold transition-colors cursor-pointer"
+                className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#2E8B6E] hover:bg-[#38A381] text-white text-xs @xl:text-sm font-bold transition-all cursor-pointer ${
+                  summary.victory ? 'victory-reward-sheen shadow-[0_0_16px_rgba(94,208,152,0.35)]' : ''
+                }`}
               >
                 <SunMedium className="w-4 h-4" />
                 전투 종료 & 하루 보내기 (+1일·보급)
               </button>
               <button
+                onMouseEnter={(e) => {
+                  if (!summary.victory) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  triggerVictoryBurst(
+                    (rect.left + rect.width / 2) / Math.max(1, window.innerWidth),
+                    (rect.top + rect.height / 2) / Math.max(1, window.innerHeight),
+                    1.05
+                  );
+                }}
                 onClick={() => onFinishBattle(summary, false)}
-                className="py-2.5 px-3 rounded-lg bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] text-xs @xl:text-sm font-bold cursor-pointer"
+                className={`py-2.5 px-3 rounded-lg bg-gradient-to-b from-[#DFB45C] to-[#BA8B36] hover:brightness-110 text-[#17110A] text-xs @xl:text-sm font-bold cursor-pointer ${
+                  summary.victory ? 'victory-reward-sheen shadow-[0_0_18px_rgba(245,197,94,0.45)]' : ''
+                }`}
               >
                 보상 수령 후 본영 복귀 (상단에서 하루 가능)
               </button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
       {/* Hero Duel Modal (3합 장수 일기토 결전) */}
       {duelModalState && (() => {
         const dAlly = units.find((u) => u.uid === duelModalState.allyUid);

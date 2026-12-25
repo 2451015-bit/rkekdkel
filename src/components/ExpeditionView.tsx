@@ -243,6 +243,8 @@ const RECON_TERRAIN_ICONS: Record<TerrainType, React.ReactNode> = {
   FOREST: <Trees className="w-3 h-3 text-[#5ED098]" />,
   MOUNTAIN: <Mountain className="w-3 h-3 text-[#D6B084]" />,
   RIVER: <Droplets className="w-3 h-3 text-[#63B3ED]" />,
+  WATERSIDE: <Droplets className="w-3 h-3 text-[#5EEAD4]" />,
+  SWAMP: <Trees className="w-3 h-3 text-[#8AA058]" />,
   FORTRESS: <Castle className="w-3 h-3 text-[#F2C15A]" />,
   SCORCHED: <Flame className="w-3 h-3 text-[#FF7664]" />,
 };
@@ -1584,6 +1586,10 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
                                     ? '방+18'
                                     : t === 'FOREST'
                                     ? '회+15'
+                                    : t === 'WATERSIDE'
+                                    ? '수+12'
+                                    : t === 'SWAMP'
+                                    ? '늪-3%'
                                     : t === 'SCORCHED'
                                     ? '-7%'
                                     : ''}

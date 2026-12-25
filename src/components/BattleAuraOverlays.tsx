@@ -429,6 +429,8 @@ const TERRAIN_TACTICAL_HINT: Record<TerrainType, string> = {
   FOREST: '산악진형에 적합합니다.',
   MOUNTAIN: '산악진형에 적합 · 방어+18%',
   RIVER: '수공 유리 · 이동 소모',
+  WATERSIDE: '방어+4%·회피+8% · 수공+12% · 화공-15%',
+  SWAMP: '이동3 · 기병-20%·돌격불가 · 비수속성 -3%',
   FORTRESS: '방어+25% · 매 턴 병력 회복',
   SCORCHED: '그을린 지형 · 화상 주의',
 };

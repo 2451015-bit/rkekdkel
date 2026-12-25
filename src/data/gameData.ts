@@ -2971,6 +2971,22 @@ export const TERRAIN_INFO: Record<
     desc: '이동 소모 2. 수(水) 속성 책략 피해가 +15% 상승합니다.',
     tileBg: 'rgba(18, 72, 118, 0.34)',
   },
+  WATERSIDE: {
+    name: '물가',
+    defBonus: 4,
+    evadeBonus: 8,
+    moveCost: 1,
+    desc: '방어 +4%, 회피 +8%. 수(水) 위력 +12% · 화공 피해 -15% · 수속성/전선 턴 회복 +3%.',
+    tileBg: 'rgba(34, 116, 134, 0.28)',
+  },
+  SWAMP: {
+    name: '늪',
+    defBonus: -8,
+    evadeBonus: -5,
+    moveCost: 3,
+    desc: '이동 소모 3(험지). 기병 공격 -20%·돌격 불가·턴 종료 둔화 · 화공 -20% · 비수속성 병력 -3%.',
+    tileBg: 'rgba(54, 72, 42, 0.42)',
+  },
   FORTRESS: {
     name: '성관',
     defBonus: 25,
@@ -4440,6 +4456,26 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     description:
       '천뢰여군을 지휘하는 왕원희만 허용되는 하늘 뇌격 광역 책략! 지정 지점과 주위 1칸 적군 머리 위로 뇌격이 내리꽂혀 막대한 지력(MAG) 광역 피해와 1턴 [기절]·[둔화]를 입힙니다.',
     scalingDetail: '왕원희 전용 광역 뇌격 = MAG × 1.78 · 주위 1칸 뇌격 & 1턴 감전 기절',
+    learnableFamilies: 'ALL',
+  },
+  // === 특수 병종 전용 습득 스킬 (해번군 · 우천 전 지역 수중공격 · 주유 만렙 탄수법) ===
+  reg_haebeon_water_strike: {
+    id: 'reg_haebeon_water_strike',
+    name: '수중공격 · 파도격',
+    baseGrade: 'S',
+    gradeLabel: '해번군 전용 병부',
+    type: 'STRATAGEM',
+    element: 'WATER',
+    spCost: 22,
+    cooldown: 1,
+    range: 3,
+    aoeRadius: 0,
+    powerRatio: 1.62,
+    statusEffect: 'SLOW',
+    statusDuration: 2,
+    description:
+      '해번군 전용 수중 강습 책략! 강·물가·늪 지형에서 발동 가능하며, 우천(비) 기상에서는 평지·숲·산·성채 등 어느 지역이든 상관없이 사용할 수 있습니다. 전승장수 주유가 만렙(Lv.10)으로 지휘 시 [탄수법]이 추가 발동되어 주위 적에게 수류 탄격 피해와 사기 저하를 입힙니다.',
+    scalingDetail: '수(水) 속성 책략 = MAG × 1.62 · 우천 시 전 지역 사용 가능 · 주유 만렙 시 탄수법(MAG×58% 연쇄 탄격) 추가',
     learnableFamilies: 'ALL',
   },
   // === 특수 병종 전용 습득 스킬 (연인호효군 Lv.1+) ===
@@ -10397,7 +10433,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     title: '만인지적의 무신',
     faction: 'SHU',
     baseGrade: 'S',
-    portraitUrl: '/src/assets/images/guanyu_patch_hd_1798129379911.jpg',
+    portraitUrl: '/src/assets/images/hero_guanyu_dynamic_1798200685699.jpg',
     element: 'WOOD',
     defaultClass: 'heavy_cavalry',
     aptitude: { CAVALRY: 'S', GUARDIAN: 'S', SPEAR: 'A', ARCHER: 'B', STRATEGIST: 'B' },
@@ -10445,7 +10481,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     title: '와룡 선생',
     faction: 'SHU',
     baseGrade: 'S',
-    portraitUrl: '/src/assets/images/zhugeliang_patch_hd_1798129381117.jpg',
+    portraitUrl: '/src/assets/images/hero_zhugeliang_dynamic_1798200686976.jpg',
     element: 'METAL',
     defaultClass: 'strategist',
     aptitude: { STRATEGIST: 'S', ARCHER: 'A', SPEAR: 'B', GUARDIAN: 'B', CAVALRY: 'B' },
@@ -15371,7 +15407,7 @@ export function randomizeMissionTerrainOnEntry(
 ): MissionDef {
   const rows = mission.tiles?.length || 5;
   const cols = mission.tiles?.[0]?.length || 8;
-  const focusPool: TerrainType[] = ['PLAIN', 'FOREST', 'MOUNTAIN', 'RIVER', 'FORTRESS'];
+  const focusPool: TerrainType[] = ['PLAIN', 'FOREST', 'MOUNTAIN', 'RIVER', 'WATERSIDE', 'SWAMP', 'FORTRESS'];
   const randomFocus = focusPool[Math.floor(rng() * focusPool.length)] ?? mission.terrainFocus ?? 'PLAIN';
   const occupiedEnemies = new Set((mission.enemies ?? []).map((e) => `${e.x},${e.y}`));
 
@@ -15382,26 +15418,45 @@ export function randomizeMissionTerrainOnEntry(
       }
       if (x <= 1) {
         const rStart = rng();
-        if (rStart < 0.68) return 'PLAIN';
-        if (rStart < 0.88) return 'FOREST';
+        if (rStart < 0.64) return 'PLAIN';
+        if (rStart < 0.82) return 'FOREST';
+        if (rStart < 0.92) return 'WATERSIDE';
         return 'FORTRESS';
       }
       if (occupiedEnemies.has(`${x},${y}`)) {
         const rEn = rng();
-        if (rEn < 0.45) return 'PLAIN';
-        if (rEn < 0.7) return 'FORTRESS';
-        return 'FOREST';
+        if (rEn < 0.42) return 'PLAIN';
+        if (rEn < 0.66) return 'FORTRESS';
+        if (rEn < 0.84) return 'FOREST';
+        return 'WATERSIDE';
       }
       const r = rng();
-      if (r < 0.36) return 'PLAIN';
-      if (r < 0.56) return randomFocus;
-      if (r < 0.72) return 'FOREST';
-      if (r < 0.84) return 'MOUNTAIN';
-      if (r < 0.93) return 'RIVER';
+      if (r < 0.30) return 'PLAIN';
+      if (r < 0.48) return randomFocus;
+      if (r < 0.62) return 'FOREST';
+      if (r < 0.72) return 'MOUNTAIN';
+      if (r < 0.80) return 'RIVER';
+      if (r < 0.88) return 'WATERSIDE';
+      if (r < 0.94) return 'SWAMP';
       if (r < 0.98) return 'FORTRESS';
       return 'SCORCHED';
     })
   );
+
+  // Add natural waterside banks adjacent to rivers for tactical flanking
+  for (let y = 0; y < rows; y++) {
+    for (let x = 2; x < cols; x++) {
+      if (tiles[y][x] !== 'PLAIN' || occupiedEnemies.has(`${x},${y}`)) continue;
+      const touchesRiver =
+        tiles[y - 1]?.[x] === 'RIVER' ||
+        tiles[y + 1]?.[x] === 'RIVER' ||
+        tiles[y]?.[x - 1] === 'RIVER' ||
+        tiles[y]?.[x + 1] === 'RIVER';
+      if (touchesRiver && rng() < 0.52) {
+        tiles[y][x] = 'WATERSIDE';
+      }
+    }
+  }
 
   return {
     ...mission,

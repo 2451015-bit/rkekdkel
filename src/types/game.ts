@@ -22,7 +22,7 @@ export type TroopClassId =
 
 export type WeatherType = 'CLEAR' | 'WIND' | 'RAIN' | 'SNOW' | 'FOG';
 
-export type TerrainType = 'PLAIN' | 'FOREST' | 'MOUNTAIN' | 'RIVER' | 'FORTRESS' | 'SCORCHED';
+export type TerrainType = 'PLAIN' | 'FOREST' | 'MOUNTAIN' | 'RIVER' | 'WATERSIDE' | 'SWAMP' | 'FORTRESS' | 'SCORCHED';
 
 export type StatusEffectType =
   | 'BURN'
@@ -1477,6 +1477,8 @@ export interface BattleUnit {
   debuffMitigation?: StrategyDebuffMitigation;
   specialEnemyArchetypeId?: string;
   bossSkillMechanicId?: BossSkillMechanicId;
+  enemyMilitiaHp?: number;
+  enemyMilitiaLabel?: string;
   hardCcChainCount?: number;
   hardCcImmunityTurns?: number;
   hardCcDrResetTurns?: number;
@@ -1616,6 +1618,7 @@ export interface SpecialRegimentDef {
   perLevelGain: SpecialRegimentScalingStats;
   trainingMilestones: SpecialRegimentMilestone[];
   heirloomHeroIds: string[];
+  heirloomReason?: string;
   heirloomFeatureName: string;
   heirloomFeatureDesc: string;
   heirloomStatBonuses?: SpecialRegimentScalingStats;
@@ -2409,6 +2412,7 @@ export interface GameSaveState {
   lastDailyLedger?: NationalDailyLedger;
   itemEconomy?: ItemEconomySaveState;
   paladinSanctuary?: PaladinSanctuaryState;
+  legendarySecretArts?: Partial<Record<LegendarySecretArtId, LegendarySecretArtState>>;
   pets?: PetSystemState;
   jinhaeNamMokCount?: number;
   jinhaeChangryongUpgraded?: boolean;
@@ -2567,6 +2571,15 @@ export interface PaladinSanctuaryState {
   activeVowId: PaladinVowId;
   forgedRelicIds: string[]; // e.g. 'wpn_paladin_oath_hammer', 'arm_paladin_crusade_plate'
   oathExp: number;
+}
+
+export type LegendarySecretArtId = 'yuji' | 'zuoci' | 'nanhua' | 'zixu';
+
+export interface LegendarySecretArtState {
+  id: LegendarySecretArtId;
+  unlocked: boolean;
+  level: number; // 1..5
+  totalActivations?: number;
 }
 
 export type TrainingAttrStatKey = 'ldr' | 'str' | 'int' | 'agi' | 'aff';

@@ -55,7 +55,7 @@ const FORMATION_LIST: FormationId[] = [
 
 const ELEMENT_CYCLE: ElementType[] = ['FIRE', 'METAL', 'WOOD', 'EARTH', 'WATER'];
 const WEATHER_LIST: WeatherType[] = ['CLEAR', 'WIND', 'RAIN', 'SNOW', 'FOG'];
-const TERRAIN_LIST: TerrainType[] = ['PLAIN', 'FOREST', 'MOUNTAIN', 'RIVER', 'FORTRESS', 'SCORCHED'];
+const TERRAIN_LIST: TerrainType[] = ['PLAIN', 'FOREST', 'MOUNTAIN', 'RIVER', 'WATERSIDE', 'SWAMP', 'FORTRESS', 'SCORCHED'];
 
 export const TacticalGuideModal: React.FC<TacticalGuideModalProps> = ({
   onClose,

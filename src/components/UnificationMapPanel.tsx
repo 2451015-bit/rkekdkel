@@ -24,8 +24,11 @@ import {
 } from '../data/gameData';
 import { formatRewardBundleLabel } from '../data/progressionData';
 import {
+  PROVINCE_CAMPAIGN_ACTS,
   PROVINCE_DEFS,
+  PROVINCE_SCENARIO_LORE,
   buildProvinceSiegeMission,
+  getEnemyDifficultyMilitiaInfo,
 } from '../data/strategyExpansionData';
 import { resolveBossMechanicForMission } from '../data/bossMechanicsData';
 import { GameSaveState, MissionDef } from '../types/game';
@@ -124,6 +127,27 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
           .map((f) => FORMATIONS[f].name.split(' ')[0])
           .join('·')
       : '균형 진형';
+
+  const scenarioLore = PROVINCE_SCENARIO_LORE[selectedProv.id];
+  const enemyMilitiaNormal = getEnemyDifficultyMilitiaInfo(selectedProv.difficulty, false);
+  const enemyMilitiaBoss = getEnemyDifficultyMilitiaInfo(selectedProv.difficulty, true);
+  const terrainSummary = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const row of siegeMission.tiles) {
+      for (const cell of row) {
+        counts[cell] = (counts[cell] ?? 0) + 1;
+      }
+    }
+    const items: { key: string; label: string; count: number; cls: string }[] = [
+      { key: 'FOREST', label: '숲', count: counts.FOREST ?? 0, cls: 'bg-[#1A2F16] border-[#609E4A]/75 text-[#D2F5BF]' },
+      { key: 'WATERSIDE', label: '물가', count: counts.WATERSIDE ?? 0, cls: 'bg-[#0C3342] border-[#67E8F9]/75 text-[#CFFAFE]' },
+      { key: 'SWAMP', label: '늪', count: counts.SWAMP ?? 0, cls: 'bg-[#212B17] border-[#9FBF68]/75 text-[#E4F4C4]' },
+      { key: 'RIVER', label: '강', count: counts.RIVER ?? 0, cls: 'bg-[#0E2E47] border-[#7DD3FC]/70 text-[#BAE6FD]' },
+      { key: 'MOUNTAIN', label: '산', count: counts.MOUNTAIN ?? 0, cls: 'bg-[#2B251F] border-[#A89476]/70 text-[#E6D6BC]' },
+      { key: 'FORTRESS', label: '성채', count: counts.FORTRESS ?? 0, cls: 'bg-[#332718] border-[#DFB970]/70 text-[#FDECC4]' },
+    ];
+    return items.filter((it) => it.count > 0);
+  }, [siegeMission.tiles]);
 
   const routeEdges = useMemo(() => {
     const seen = new Set<string>();
@@ -237,6 +261,58 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
               </button>
             )}
           </div>
+        </div>
+
+        {/* 4-Act Unification Campaign Progress Strip */}
+        <div className="relative z-20 shrink-0 grid grid-cols-4 gap-1 border-b border-[#4A3826] bg-[#140F0B] px-1.5 py-1">
+          {PROVINCE_CAMPAIGN_ACTS.map((act) => {
+            const cleared = act.provinceIds.filter((id) => conqueredSet.has(id)).length;
+            const total = act.provinceIds.length;
+            const isCurrentAct = scenarioLore?.act === act.act;
+            const isDone = cleared >= total;
+            return (
+              <button
+                key={act.act}
+                type="button"
+                data-testid={`unification-act-${act.act}`}
+                onClick={() => {
+                  const nextTarget =
+                    act.provinceIds.find((id) => !conqueredSet.has(id)) ?? act.provinceIds[0];
+                  setSelectedProvId(nextTarget);
+                  setDomesticFeedback(null);
+                }}
+                title={`${act.title} — ${act.subtitle}`}
+                className={`rounded px-1.5 py-[3px] border text-left transition-colors cursor-pointer ${
+                  isCurrentAct
+                    ? 'bg-[#281E14] border-[#E5BC66]'
+                    : isDone
+                    ? 'bg-[#14261C] border-[#4CA97E]/70'
+                    : 'bg-[#18130E] border-[#3C2F22] hover:border-[#785E3E]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 text-[9.5px] leading-none">
+                  <span
+                    className="font-bold truncate"
+                    style={{ color: isDone ? '#8CF0BF' : isCurrentAct ? '#FFE8B3' : '#C8B89A' }}
+                  >
+                    제{act.act}장
+                  </span>
+                  <span className="font-mono-num font-bold text-[#EAE0CC]">
+                    {cleared}/{total}
+                  </span>
+                </div>
+                <div className="mt-[2.5px] h-[2.5px] rounded-full bg-[#0C0A08] overflow-hidden">
+                  <div
+                    className="h-full transition-all"
+                    style={{
+                      width: `${Math.round((cleared / total) * 100)}%`,
+                      backgroundColor: isDone ? '#5ED098' : act.accent,
+                    }}
+                  />
+                </div>
+              </button>
+            );
+          })}
         </div>
 
         {/* Map Canvas */}
@@ -452,6 +528,44 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
               </span>
               <span className="shrink-0 text-[#DFCAA2]">진형 {enemyFormName}</span>
             </div>
+
+            {scenarioLore && (
+              <div className="pt-1 mt-1 border-t border-[#3A2C1E]/80 space-y-0.5">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[10.5px] font-black text-[#F5D689] truncate">
+                    제{scenarioLore.act}장 · {scenarioLore.chapterTitle}
+                  </span>
+                  {enemyMilitiaNormal.pct > 0 && (
+                    <span
+                      data-testid="province-enemy-militia-badge"
+                      className="shrink-0 px-1.5 py-[1px] rounded bg-[#3A1614] border border-[#E06B58]/80 text-[9px] font-mono-num font-bold text-[#FFD0C4]"
+                    >
+                      적 의병 +{enemyMilitiaNormal.pct}% (보스+{enemyMilitiaBoss.pct}%)
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] italic text-[#E2D2B6]/90 leading-snug">
+                  {scenarioLore.quote}
+                </p>
+                <p className="text-[9.5px] text-[#9ED8BA] leading-snug">
+                  ▸ {scenarioLore.tacticalHint}
+                </p>
+              </div>
+            )}
+
+            {terrainSummary.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1 pt-1">
+                {terrainSummary.map((ts) => (
+                  <span
+                    key={ts.key}
+                    className={`inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded border text-[9px] font-bold ${ts.cls}`}
+                  >
+                    <span>{ts.label}</span>
+                    <span className="font-mono-num opacity-90">{ts.count}</span>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Conquered Dossier Mode Tabs (Cleanly separates Governance & Tribute without stacking clutter) */}

@@ -1809,6 +1809,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                 <button type="button" onClick={() => setShowTroopManageModal(false)} className="text-[#C8B18B] cursor-pointer"><X className="w-4 h-4" /></button>
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+                <div className="rounded border border-[#8E6D3B]/75 bg-[#1B130B] px-2.5 py-1.5 text-[11px] text-[#F5D689]">
+                  모든 장수(명장 포함)는 처음부터 병종을 자유 선택할 수 없으며, <strong>구매·제작·조건부 달성</strong>으로 해금한 병종만 착용할 수 있습니다. (단독 전승 장수 1명 규칙 적용)
+                </div>
+                {unlockedRegiments.length === 0 && (
+                  <div className="rounded border border-[#4A3828] bg-[#16100B] px-3 py-2 text-[11px] text-[#B9A78A]">
+                    아직 해금된 특수 병종이 없습니다. [병영]에서 은화·교본 구매 또는 선행 조건을 달성해 획득하세요.
+                  </div>
+                )}
                 <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
                   {unlockedRegiments.map((reg) => {
                     const st = getSpecialRegimentState(reg.id, specialRegiments);
@@ -1840,11 +1848,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
                         type="button"
                         disabled={isCurrent || !allowed || (!isUnlocked && !canAfford)}
                         onClick={() => onChangeOrPromoteClass(hero.id, c.id)}
-                        className={`px-2 py-1.5 rounded border text-left text-[11px] font-bold ${
+                        className={`px-2 py-1.5 rounded border text-left text-[11px] font-bold flex flex-col gap-0.5 ${
                           isCurrent ? 'bg-[#362717] border-[#F2CE74] text-[#F5E6C8]' : 'bg-[#211811] border-[#5D4632] text-[#DFD1BC] cursor-pointer disabled:opacity-45'
                         }`}
                       >
-                        {c.name}
+                        <span className="truncate">{c.name}</span>
+                        <span className="text-[9px] font-mono-num opacity-80">
+                          {isCurrent ? '장착 중' : isUnlocked ? '보유' : !allowed ? '전용 불가' : `구매 ${c.goldCost}/${c.manualCost}권`}
+                        </span>
                       </button>
                     );
                   })}

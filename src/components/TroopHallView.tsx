@@ -98,7 +98,14 @@ import {
   WarArtCampDef,
   WarArtDef,
   WarArtState,
+  LegendarySecretArtId,
+  LegendarySecretArtState,
 } from '../types/game';
+import {
+  LEGENDARY_SECRET_ARTS,
+  normalizeLegendarySecretArtsState,
+} from '../data/legendarySecretArts';
+import { LegendarySecretArtsPanel } from './LegendarySecretArtsPanel';
 import {
   PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS,
   calculateHeroCoreAndDerived,
@@ -198,6 +205,9 @@ export interface TroopHallViewProps {
   onUpgradePaladinSanctuary?: () => { ok: boolean; message: string };
   onSelectPaladinVow?: (vowId: PaladinVowId) => { ok: boolean; message: string };
   onForgePaladinRelic?: (templateId: string) => { ok: boolean; message: string };
+  legendarySecretArts?: Partial<Record<LegendarySecretArtId, LegendarySecretArtState>>;
+  onUnlockSecretArt?: (id: LegendarySecretArtId) => { ok: boolean; message: string };
+  onUpgradeSecretArt?: (id: LegendarySecretArtId) => { ok: boolean; message: string };
   compact?: boolean;
 }
 
@@ -310,6 +320,9 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   onUpgradePaladinSanctuary,
   onSelectPaladinVow,
   onForgePaladinRelic,
+  legendarySecretArts,
+  onUnlockSecretArt,
+  onUpgradeSecretArt,
   compact = false,
 }) => {
   const {
@@ -323,7 +336,7 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     inspectEmblem,
     inspectTalisman,
   } = useDetailInspect();
-  const [hallPillar, setHallPillar] = useState<'TROOP_UI' | 'SHINGI_UI'>('TROOP_UI');
+  const [hallPillar, setHallPillar] = useState<'TROOP_UI' | 'SHINGI_UI' | 'SECRET_ARTS_UI'>('TROOP_UI');
   const [hallMode, setHallMode] = useState<'TROOP' | 'FLAG' | 'BOOK' | 'SEAL' | 'TALISMAN'>(initialHallMode);
   const [paladinFeedback, setPaladinFeedback] = useState<{ text: string; tone: 'INFO' | 'WARN' } | null>(null);
   const [troopScope, setTroopScope] = useState<'NORMAL' | 'SPECIAL'>(initialTroopScope);
@@ -1368,6 +1381,22 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 {paladinState.unlocked ? `Lv.${paladinState.consecrationLevel}/${PALADIN_SANCTUARY_MAX_LEVEL}` : '미개방'}
               </span>
             </button>
+            <button
+              type="button"
+              data-testid="hall-pillar-secret-arts"
+              onClick={() => setHallPillar('SECRET_ARTS_UI')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                hallPillar === 'SECRET_ARTS_UI'
+                  ? 'bg-gradient-to-b from-[#A855F7] to-[#6B21A8] text-white border border-[#E9D5FF] shadow-[0_0_12px_rgba(168,85,247,0.45)]'
+                  : 'text-[#D8B4FE] hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>비기 UI · 사대전설</span>
+              <span className="font-mono-num text-[10px] opacity-90">
+                ({LEGENDARY_SECRET_ARTS.filter((d) => normalizeLegendarySecretArtsState(legendarySecretArts)[d.id]?.unlocked).length}/{LEGENDARY_SECRET_ARTS.length})
+              </span>
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-num text-[#E4D4BA]">
@@ -1497,7 +1526,16 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5 space-y-3">
-      {hallPillar === 'SHINGI_UI' ? (
+      {hallPillar === 'SECRET_ARTS_UI' ? (
+        <LegendarySecretArtsPanel
+          gold={gold}
+          classManuals={classManuals}
+          refinementStones={refinementStones}
+          legendarySecretArts={legendarySecretArts}
+          onUnlockSecretArt={onUnlockSecretArt}
+          onUpgradeSecretArt={onUpgradeSecretArt}
+        />
+      ) : hallPillar === 'SHINGI_UI' ? (
         <div data-testid="shingi-paladin-sanctuary" className="space-y-4">
           {/* 성약 신기 제단 단일 특수 기능 배너 */}
           <div className="relative overflow-hidden rounded-xl border-2 border-[#5EC4E8]/70 bg-[#0D1720] p-4 shadow-xl">
@@ -7412,9 +7450,16 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                   {selectedRegiment.heirloomFeatureDesc}
                 </p>
 
+                {selectedRegiment.heirloomReason && (
+                  <div className="rounded border border-[#6E512B]/70 bg-[#150E08]/90 px-2.5 py-1.5 text-[10.5px] text-[#EED9A4]">
+                    <span className="font-bold text-[#F3CA67]">선정 사유: </span>
+                    {selectedRegiment.heirloomReason}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#43311E]/70 text-[10.5px]">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[#B7A489]">지정 전승 무장:</span>
+                    <span className="text-[#B7A489]">지정 전승 무장 (단독 1명):</span>
                     {selectedRegiment.heirloomHeroIds.map((hid) => {
                       const hTpl = HERO_TEMPLATES[hid];
                       const owned = Boolean(roster[hid]);

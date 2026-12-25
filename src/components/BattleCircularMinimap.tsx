@@ -25,6 +25,8 @@ const MINIMAP_TERRAIN_COLOR: Record<TerrainType, string> = {
   FOREST: '#445C3B',
   MOUNTAIN: '#6E685C',
   RIVER: '#4C7A8A',
+  WATERSIDE: '#5F9DA8',
+  SWAMP: '#4B563A',
   FORTRESS: '#9C8356',
   SCORCHED: '#A84A24',
 };
