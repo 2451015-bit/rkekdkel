@@ -12316,7 +12316,7 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     title: '신기 천명 · 무예 절세의 비연검희',
     faction: 'WARLORD',
     baseGrade: 'EX',
-    portraitUrl: '/src/assets/images/hero_xuesolan_1796915559419.jpg',
+    portraitUrl: '/src/assets/images/hero_diaochan_shingi_manhwa_1798237138713.jpg',
     element: 'FIRE',
     defaultClass: 'halberdier',
     aptitude: { SPEAR: 'S', CAVALRY: 'S', STRATEGIST: 'S', ARCHER: 'A', GUARDIAN: 'A' },

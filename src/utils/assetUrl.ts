@@ -26,7 +26,6 @@ const ASSETS_WITHOUT_WEBP = new Set<string>([
   'legend_zixu_oracle_1798200685004.jpg',
   'legend_zuoci_illusion_1798200681017.jpg',
   'reg_cheonroe_fan_woman_1798203489193.jpg',
-  'reg_haebeongun_naval_1798203489080.jpg',
   'reg_haebeongun_zhouyu_storm_1798205109124.jpg',
   'relic_mystic_eye_1798041368792.jpg',
   'relic_soulstone_1798041368584.jpg',
@@ -48,6 +47,7 @@ const ASSETS_WITHOUT_WEBP = new Set<string>([
   'hero_xunyu_manhwa_1798209738841.jpg',
   'hero_guojia_manhwa_1798209739151.jpg',
   'hero_machao_manhwa_1798209742371.jpg',
+  'hero_diaochan_shingi_manhwa_1798237138713.jpg',
 ]);
 
 export function resolveOptimizedAssetUrl(src?: string): string {
