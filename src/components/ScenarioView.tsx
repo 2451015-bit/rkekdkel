@@ -33,6 +33,8 @@ import { WorldBossPanel } from './WorldBossPanel';
 import { DuelArenaPanel } from './DuelArenaPanel';
 import { WarlordGauntletPanel } from './WarlordGauntletPanel';
 import type { WarlordGauntletCampaignDef } from '../data/warlordGauntletData';
+import { DUEL_STAGES } from '../data/duelArenaData';
+import { MAX_WORLD_BOSS_ATTEMPTS_PER_DAY } from '../data/strategyExpansionData';
 
 export type ScenarioSubTab = 'SPECIAL_BATTLEFIELD' | 'WARLORD_GAUNTLET' | 'WORLD_BOSS' | 'DUEL';
 
@@ -156,12 +158,12 @@ export const ScenarioView: React.FC<ScenarioViewProps> = ({
               },
               {
                 id: 'WORLD_BOSS',
-                label: `패왕 토벌 (${Math.max(0, 3 - (saveSnapshot.worldBossAttemptsToday ?? 0))}/3)`,
+                label: `패왕 토벌 (${Math.max(0, MAX_WORLD_BOSS_ATTEMPTS_PER_DAY - (saveSnapshot.worldBossAttemptsToday ?? 0))}/${MAX_WORLD_BOSS_ATTEMPTS_PER_DAY})`,
                 icon: Skull,
               },
               {
                 id: 'DUEL',
-                label: `천하 일기토 (${(saveSnapshot.duelClearedStages ?? []).length}/10)`,
+                label: `천하 일기토 (${(saveSnapshot.duelClearedStages ?? []).length}/${DUEL_STAGES.length})`,
                 icon: Swords,
               },
             ] as const
@@ -477,26 +479,33 @@ export const ScenarioView: React.FC<ScenarioViewProps> = ({
                     name:
                       idx === 0
                         ? bf.bossCustomName ?? (ENEMY_TEMPLATES[eid]?.name ?? eid)
-                        : bf.escortCustomNames?.[idx - 1] ?? (ENEMY_TEMPLATES[eid]?.name ?? eid),
+                        : bf.escortOverrides?.[idx - 1]?.name ??
+                          bf.escortCustomNames?.[idx - 1] ??
+                          (ENEMY_TEMPLATES[eid]?.name ?? eid),
                   }));
                   const diffOptions = Array.from(
                     new Set<MissionDifficulty>([bf.difficulty, 11, 12, 13, 14, 15].filter((d) => d >= bf.difficulty) as MissionDifficulty[])
                   );
-                  const diffBadgeLabel =
-                    selectedDiff >= 15
-                      ? '절대극한Ⅴ (Lv.15)'
-                      : selectedDiff === 14
-                      ? '초월Ⅳ (Lv.14)'
-                      : selectedDiff >= 11
-                      ? `신화${['Ⅰ', 'Ⅱ', 'Ⅲ'][selectedDiff - 11]} (Lv.${selectedDiff})`
-                      : `난이도 ${selectedDiff}`;
+                  const diffBadgeLabel = bf.isExtremeApex
+                    ? '역대급 극한 (Lv.15)'
+                    : selectedDiff >= 15
+                    ? '절대극한Ⅴ (Lv.15)'
+                    : selectedDiff === 14
+                    ? '초월Ⅳ (Lv.14)'
+                    : selectedDiff >= 11
+                    ? `신화${['Ⅰ', 'Ⅱ', 'Ⅲ'][selectedDiff - 11]} (Lv.${selectedDiff})`
+                    : `난이도 ${selectedDiff}`;
                   return (
                     <div
                       key={bf.id}
                       data-testid={`training-bf-${bf.id}`}
                       onClick={() => setSelectedBattlefieldId(bf.id)}
-                      className={`rounded-xl border bg-gradient-to-b from-[#1D140E] to-[#130D09] p-3 sm:p-3.5 flex flex-col justify-between gap-3 shadow-lg transition-colors ${
-                        isSelectedCard ? 'border-[#E5B85C]' : 'border-[#6E5333]'
+                      className={`rounded-xl border p-3 sm:p-3.5 flex flex-col justify-between gap-3 shadow-lg transition-colors ${
+                        bf.isExtremeApex
+                          ? 'bg-gradient-to-b from-[#2A1424] via-[#1C1018] to-[#120B10] border-[#F472B6]'
+                          : 'bg-gradient-to-b from-[#1D140E] to-[#130D09]'
+                      } ${
+                        !bf.isExtremeApex && (isSelectedCard ? 'border-[#E5B85C]' : 'border-[#6E5333]')
                       }`}
                     >
                       <div className="flex items-stretch gap-3 sm:gap-3.5">

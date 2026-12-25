@@ -162,9 +162,9 @@ function makeTestSave(overrides: Partial<GameSaveState> = {}): GameSaveState {
   };
 }
 
-test('All 30 TOWER_FLOOR_SPECS and buildTowerFloorMission(1..30) reference valid ENEMY_TEMPLATES and grid bounds', () => {
+test('All 50 TOWER_FLOOR_SPECS and buildTowerFloorMission(1..50) reference valid ENEMY_TEMPLATES and grid bounds', () => {
   assert.equal(TOWER_FLOOR_SPECS.length, MAX_TOWER_FLOORS);
-  assert.equal(MAX_TOWER_FLOORS, 30);
+  assert.equal(MAX_TOWER_FLOORS, 50);
 
   for (let floor = 1; floor <= MAX_TOWER_FLOORS; floor++) {
     const spec = TOWER_FLOOR_SPECS[floor - 1];
@@ -356,15 +356,15 @@ test('All 12 PROVINCE_DEFS and buildProvinceSiegeMission reference valid enemies
   }
 });
 
-test('All 4 WORLD_BOSS_DEFS and buildWorldBossMission(tier 1..3) reference valid enemies and bounds', () => {
-  assert.equal(WORLD_BOSS_DEFS.length, 4);
+test('All 8 WORLD_BOSS_DEFS and buildWorldBossMission(tier 1..5) reference valid enemies and bounds', () => {
+  assert.equal(WORLD_BOSS_DEFS.length, 8);
 
   for (const wb of WORLD_BOSS_DEFS) {
     assert.ok(ENEMY_TEMPLATES[wb.bossTemplateId]);
     for (const eid of wb.escortIds) {
       assert.ok(ENEMY_TEMPLATES[eid]);
     }
-    for (const tier of [1, 2, 3] as const) {
+    for (const tier of [1, 2, 3, 4, 5] as const) {
       const mission = buildWorldBossMission(wb.id, tier);
       assert.equal(mission.raidBossId, wb.id);
       assert.equal(mission.tiles.length, 6);

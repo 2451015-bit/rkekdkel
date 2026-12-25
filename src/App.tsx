@@ -115,13 +115,20 @@ import {
 import type { RelicRollFeedback } from './components/RelicHallView';
 import {
   CHRISTMAS_GIFT_POOL,
+  GOLD_CHARIOT_SPIN_POOL,
+  GOLD_CHARIOT_STAMP_MILESTONES,
+  IMPERIAL_BANQUET_DRAW_POOL,
+  IMPERIAL_BANQUET_MILESTONES,
   SEASONAL_CHECKINS,
   SEASONAL_EVENT_META,
   SEASONAL_MISSIONS,
   SEASONAL_SHOP_ITEMS,
   SPECIAL_TROOP_DRAW_POOL,
   SPECIAL_TROOP_MILESTONES,
+  STAR_FESTIVAL_DRAW_POOL,
   WELCOME_EVENT_REWARD,
+  WINTER_FEVER_DRAW_POOL,
+  WINTER_FEVER_MILESTONES,
   applySeasonalRewardToSave,
   canClaimEventCheckin,
   countClaimableSeasonalEventBadges,
@@ -429,6 +436,7 @@ import {
   executeCitadelCivicAction,
   getClaimableRewardsCount,
   getProvinceDomesticConfig,
+  getTodayWorldBoss,
   getTotalDailyTribute,
   incrementDailyQuest,
   normalizeDailyQuestState,
@@ -650,6 +658,7 @@ import { WarCouncilBriefingModal } from './components/WarCouncilBriefingModal';
 import { AppHeaderBar } from './components/AppHeaderBar';
 import { deduplicateMissionEnemies } from './utils/enemyDeduplication';
 import {
+  WARLORD_GAUNTLET_CAMPAIGNS,
   loadWarlordGauntletProgress,
   saveWarlordGauntletProgress,
   type WarlordGauntletCampaignDef,
@@ -2528,12 +2537,18 @@ export default function App() {
     return total / list.length;
   }, [save.roster]);
 
+  const rosterIdsKey = useMemo(
+    () => Object.keys(save.roster).sort().join(','),
+    [save.roster]
+  );
+
   const missions = useMemo(
     () =>
       generateSandboxMissions(avgPartyLevel, save.missionsSeed).map((m) =>
         deduplicateMissionEnemies(m, save.roster)
       ),
-    [avgPartyLevel, save.missionsSeed, save.roster]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [avgPartyLevel, save.missionsSeed, rosterIdsKey]
   );
 
   // Choose initial 3-hero starter camp (All allies start at C등급 without starter troop flags)
@@ -5922,6 +5937,370 @@ export default function App() {
       bestRarity === 'LEGENDARY' ? 'success' : 'loot',
       3400
     );
+  };
+
+  const handleClaimWinterFeverBoost = () => {
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.winterFeverLastBoostDay >= save.day) {
+      playSfx('select');
+      pushToast('오늘은 이미 하이퍼 버닝 부스트를 수령했습니다.', 'warning');
+      return;
+    }
+    const reward: SeasonalEventRewardBundle = {
+      feverCores: 45,
+      gold: 2500,
+      masterBooks: 120,
+      trainingTokens: 40,
+    };
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.winterFeverLastBoostDay >= prev.day) return prev;
+      const rewarded = applySeasonalRewardToSave(prev, reward);
+      const nextEv = normalizeSeasonalEventsState(rewarded.seasonalEvents);
+      return {
+        ...rewarded,
+        seasonalEvents: { ...nextEv, winterFeverLastBoostDay: prev.day },
+      };
+    });
+    pushEventReveal('일일 하이퍼 버닝 부스트', 'EPIC', reward, '방학 폭풍 성장 에너지가 지급되었습니다!');
+    playSfx('levelup');
+    pushToast('오늘의 하이퍼 버닝 부스트 수령 완료!', 'loot', 3200);
+  };
+
+  const handleDrawWinterFeverCube = (count: 1 | 5) => {
+    const meta = SEASONAL_EVENT_META.winter_fever;
+    const cost = count === 5 ? meta.drawCostFive : meta.drawCostSingle;
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.currencies.feverCores < cost) {
+      playSfx('select');
+      pushToast(`버닝 코어가 부족합니다. (필요 ${cost})`, 'warning');
+      return;
+    }
+    const rolled = Array.from({ length: count }, () => rollWeightedEntry(WINTER_FEVER_DRAW_POOL));
+    let merged: SeasonalEventRewardBundle = {};
+    let bestRarity: 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY' = 'COMMON';
+    for (const r of rolled) {
+      merged = mergeRewardBundles(merged, r.rewards);
+      if (RARITY_ORDER[r.rarity] > RARITY_ORDER[bestRarity]) bestRarity = r.rarity;
+    }
+    const summaryLabel = count === 1 ? rolled[0].label : rolled.map((r) => r.label).join(' · ');
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.currencies.feverCores < cost) return prev;
+      const afterSpend: GameSaveState = {
+        ...prev,
+        seasonalEvents: {
+          ...pEv,
+          currencies: { ...pEv.currencies, feverCores: pEv.currencies.feverCores - cost },
+          winterFeverDrawCount: pEv.winterFeverDrawCount + count,
+        },
+      };
+      return applySeasonalRewardToSave(afterSpend, merged);
+    });
+    pushEventReveal(
+      count === 1 ? `버닝 큐브 · ${rolled[0].label}` : '하이퍼 버닝 큐브 5회 결과',
+      bestRarity,
+      merged,
+      summaryLabel
+    );
+    playSfx(bestRarity === 'LEGENDARY' ? 'levelup' : 'combo');
+    pushToast(
+      bestRarity === 'LEGENDARY'
+        ? `하이퍼 버닝 대박! ${rolled.find((r) => r.rarity === 'LEGENDARY')?.label ?? '전설 보상'} 획득!`
+        : `하이퍼 버닝 큐브 ${count}회 개방 완료!`,
+      bestRarity === 'LEGENDARY' ? 'success' : 'loot',
+      3400
+    );
+  };
+
+  const handleClaimWinterFeverMilestone = (milestoneCount: number) => {
+    const ms = WINTER_FEVER_MILESTONES.find((m) => m.count === milestoneCount);
+    if (!ms) return;
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.claimedFeverMilestones.includes(milestoneCount) || ev.winterFeverDrawCount < milestoneCount) {
+      playSfx('select');
+      pushToast('아직 달성하지 않았거나 이미 수령한 보상입니다.', 'warning');
+      return;
+    }
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.claimedFeverMilestones.includes(milestoneCount) || pEv.winterFeverDrawCount < milestoneCount) return prev;
+      const rewarded = applySeasonalRewardToSave(prev, ms.rewards);
+      const nextEv = normalizeSeasonalEventsState(rewarded.seasonalEvents);
+      return {
+        ...rewarded,
+        seasonalEvents: {
+          ...nextEv,
+          claimedFeverMilestones: [...nextEv.claimedFeverMilestones, milestoneCount],
+        },
+      };
+    });
+    pushEventReveal(`버닝 마일스톤 · ${ms.title}`, milestoneCount >= 10 ? 'LEGENDARY' : 'EPIC', ms.rewards);
+    playSfx('levelup');
+    pushToast(`${ms.title} 보상 수령!`, 'loot', 3200);
+  };
+
+  const handleClaimGoldChariotStamp = () => {
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.goldChariotLastStampDay >= save.day) {
+      playSfx('select');
+      pushToast('오늘은 이미 황금 도장을 찍었습니다.', 'warning');
+      return;
+    }
+    const nextStampCount = ev.goldChariotStampCount + 1;
+    let totalReward: SeasonalEventRewardBundle = { goldenCoins: 50, gold: 2000 };
+    const bonusMs = GOLD_CHARIOT_STAMP_MILESTONES.find((m) => m.count === nextStampCount);
+    if (bonusMs) {
+      totalReward = mergeRewardBundles(totalReward, bonusMs.rewards);
+    }
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.goldChariotLastStampDay >= prev.day) return prev;
+      const pNextStamp = pEv.goldChariotStampCount + 1;
+      const pBonus = GOLD_CHARIOT_STAMP_MILESTONES.find((m) => m.count === pNextStamp);
+      const pReward = pBonus
+        ? mergeRewardBundles({ goldenCoins: 50, gold: 2000 }, pBonus.rewards)
+        : { goldenCoins: 50, gold: 2000 };
+      const rewarded = applySeasonalRewardToSave(prev, pReward);
+      const nextEv = normalizeSeasonalEventsState(rewarded.seasonalEvents);
+      return {
+        ...rewarded,
+        seasonalEvents: {
+          ...nextEv,
+          goldChariotLastStampDay: prev.day,
+          goldChariotStampCount: pNextStamp,
+        },
+      };
+    });
+    pushEventReveal(
+      bonusMs ? `황금 도장 ${nextStampCount}회 + 누적 특전!` : `황금 도장 ${nextStampCount}회 완료`,
+      bonusMs ? 'LEGENDARY' : 'RARE',
+      totalReward,
+      bonusMs ? `${bonusMs.title} 추가 보상이 함께 지급되었습니다!` : '내일도 황금 도장을 찍어보세요.'
+    );
+    playSfx(bonusMs ? 'levelup' : 'seal_stamp');
+    pushToast(bonusMs ? `황금 도장 ${nextStampCount}회! 누적 대보상 획득!` : `황금 도장 ${nextStampCount}회 완료!`, 'loot', 3400);
+  };
+
+  const handleSpinGoldChariot = (count: 1 | 5) => {
+    const meta = SEASONAL_EVENT_META.gold_chariot;
+    const cost = count === 5 ? meta.drawCostFive : meta.drawCostSingle;
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.currencies.goldenCoins < cost) {
+      playSfx('select');
+      pushToast(`황금 주화가 부족합니다. (필요 ${cost})`, 'warning');
+      return;
+    }
+    const rolled = Array.from({ length: count }, () => rollWeightedEntry(GOLD_CHARIOT_SPIN_POOL));
+    let merged: SeasonalEventRewardBundle = {};
+    let bestRarity: 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY' = 'COMMON';
+    for (const r of rolled) {
+      merged = mergeRewardBundles(merged, r.rewards);
+      if (RARITY_ORDER[r.rarity] > RARITY_ORDER[bestRarity]) bestRarity = r.rarity;
+    }
+    const summaryLabel = count === 1 ? rolled[0].label : rolled.map((r) => r.label).join(' · ');
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.currencies.goldenCoins < cost) return prev;
+      const afterSpend: GameSaveState = {
+        ...prev,
+        seasonalEvents: {
+          ...pEv,
+          currencies: { ...pEv.currencies, goldenCoins: pEv.currencies.goldenCoins - cost },
+          goldChariotSpinCount: pEv.goldChariotSpinCount + count,
+        },
+      };
+      return applySeasonalRewardToSave(afterSpend, merged);
+    });
+    pushEventReveal(
+      count === 1 ? `황금 룰렛 · ${rolled[0].label}` : '황금 룰렛 5회 스핀 결과',
+      bestRarity,
+      merged,
+      summaryLabel
+    );
+    playSfx(bestRarity === 'LEGENDARY' ? 'levelup' : 'combo');
+    pushToast(
+      bestRarity === 'LEGENDARY'
+        ? `황금 대마차 잭팟! ${rolled.find((r) => r.rarity === 'LEGENDARY')?.label ?? '전설 보상'} 획득!`
+        : `황금 룰렛 ${count}회 완료!`,
+      bestRarity === 'LEGENDARY' ? 'success' : 'loot',
+      3400
+    );
+  };
+
+  const handleClaimStarFestivalWish = () => {
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.starFestivalLastWishDay >= save.day) {
+      playSfx('select');
+      pushToast('오늘은 이미 별자리 소원을 빌었습니다.', 'warning');
+      return;
+    }
+    const reward: SeasonalEventRewardBundle = {
+      starShards: 45,
+      recruitTickets: 2,
+      promotionSeals: 2,
+      gold: 2000,
+    };
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.starFestivalLastWishDay >= prev.day) return prev;
+      const rewarded = applySeasonalRewardToSave(prev, reward);
+      const nextEv = normalizeSeasonalEventsState(rewarded.seasonalEvents);
+      return {
+        ...rewarded,
+        seasonalEvents: { ...nextEv, starFestivalLastWishDay: prev.day },
+      };
+    });
+    pushEventReveal('오늘의 별자리 소원 성취', 'EPIC', reward, '은하 성좌가 군주님의 앞날을 축복합니다!');
+    playSfx('levelup');
+    pushToast('오늘의 별자리 소원 보상을 받았습니다!', 'loot', 3200);
+  };
+
+  const handleDrawStarFestival = (count: 1 | 5) => {
+    const meta = SEASONAL_EVENT_META.star_festival;
+    const cost = count === 5 ? meta.drawCostFive : meta.drawCostSingle;
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.currencies.starShards < cost) {
+      playSfx('select');
+      pushToast(`별빛 조각이 부족합니다. (필요 ${cost})`, 'warning');
+      return;
+    }
+    const rolled = Array.from({ length: count }, () => rollWeightedEntry(STAR_FESTIVAL_DRAW_POOL));
+    let merged: SeasonalEventRewardBundle = {};
+    let bestRarity: 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY' = 'COMMON';
+    for (const r of rolled) {
+      merged = mergeRewardBundles(merged, r.rewards);
+      if (RARITY_ORDER[r.rarity] > RARITY_ORDER[bestRarity]) bestRarity = r.rarity;
+    }
+    const summaryLabel = count === 1 ? rolled[0].label : rolled.map((r) => r.label).join(' · ');
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.currencies.starShards < cost) return prev;
+      const afterSpend: GameSaveState = {
+        ...prev,
+        seasonalEvents: {
+          ...pEv,
+          currencies: { ...pEv.currencies, starShards: pEv.currencies.starShards - cost },
+          starFestivalDrawCount: pEv.starFestivalDrawCount + count,
+        },
+      };
+      return applySeasonalRewardToSave(afterSpend, merged);
+    });
+    pushEventReveal(
+      count === 1 ? `성좌 신물 · ${rolled[0].label}` : '은하 성좌 5회 소환 결과',
+      bestRarity,
+      merged,
+      summaryLabel
+    );
+    playSfx(bestRarity === 'LEGENDARY' ? 'levelup' : 'combo');
+    pushToast(
+      bestRarity === 'LEGENDARY'
+        ? `은하 성좌 대박! ${rolled.find((r) => r.rarity === 'LEGENDARY')?.label ?? '신화 보상'} 획득!`
+        : `은하 성좌 소환 ${count}회 완료!`,
+      bestRarity === 'LEGENDARY' ? 'success' : 'loot',
+      3400
+    );
+  };
+
+  const handleClaimBanquetToast = () => {
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.imperialBanquetLastToastDay >= save.day) {
+      playSfx('select');
+      pushToast('오늘은 이미 건배 진연을 올렸습니다.', 'warning');
+      return;
+    }
+    const reward: SeasonalEventRewardBundle = {
+      banquetSeals: 45,
+      food: 600,
+      gold: 3000,
+      masterBooks: 100,
+    };
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.imperialBanquetLastToastDay >= prev.day) return prev;
+      const rewarded = applySeasonalRewardToSave(prev, reward);
+      const nextEv = normalizeSeasonalEventsState(rewarded.seasonalEvents);
+      return {
+        ...rewarded,
+        seasonalEvents: { ...nextEv, imperialBanquetLastToastDay: prev.day },
+      };
+    });
+    pushEventReveal('군주 건배 진연 포상', 'EPIC', reward, '만군과 함께 승리의 축배를 높이 들었습니다!');
+    playSfx('seal_stamp');
+    pushToast('오늘의 건배 진연 포상을 받았습니다!', 'loot', 3200);
+  };
+
+  const handleDrawBanquetFeast = (count: 1 | 5) => {
+    const meta = SEASONAL_EVENT_META.imperial_banquet;
+    const cost = count === 5 ? meta.drawCostFive : meta.drawCostSingle;
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.currencies.banquetSeals < cost) {
+      playSfx('select');
+      pushToast(`연회 인장이 부족합니다. (필요 ${cost})`, 'warning');
+      return;
+    }
+    const rolled = Array.from({ length: count }, () => rollWeightedEntry(IMPERIAL_BANQUET_DRAW_POOL));
+    let merged: SeasonalEventRewardBundle = {};
+    let bestRarity: 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY' = 'COMMON';
+    for (const r of rolled) {
+      merged = mergeRewardBundles(merged, r.rewards);
+      if (RARITY_ORDER[r.rarity] > RARITY_ORDER[bestRarity]) bestRarity = r.rarity;
+    }
+    const summaryLabel = count === 1 ? rolled[0].label : rolled.map((r) => r.label).join(' · ');
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.currencies.banquetSeals < cost) return prev;
+      const afterSpend: GameSaveState = {
+        ...prev,
+        seasonalEvents: {
+          ...pEv,
+          currencies: { ...pEv.currencies, banquetSeals: pEv.currencies.banquetSeals - cost },
+          imperialBanquetFeastCount: pEv.imperialBanquetFeastCount + count,
+        },
+      };
+      return applySeasonalRewardToSave(afterSpend, merged);
+    });
+    pushEventReveal(
+      count === 1 ? `진수성찬 · ${rolled[0].label}` : '진수성찬 보따리 5회 결과',
+      bestRarity,
+      merged,
+      summaryLabel
+    );
+    playSfx(bestRarity === 'LEGENDARY' ? 'levelup' : 'combo');
+    pushToast(
+      bestRarity === 'LEGENDARY'
+        ? `만한전석 대박! ${rolled.find((r) => r.rarity === 'LEGENDARY')?.label ?? '특상 보상'} 획득!`
+        : `진수성찬 보따리 ${count}회 개봉 완료!`,
+      bestRarity === 'LEGENDARY' ? 'success' : 'loot',
+      3400
+    );
+  };
+
+  const handleClaimBanquetMilestone = (milestoneCount: number) => {
+    const ms = IMPERIAL_BANQUET_MILESTONES.find((m) => m.count === milestoneCount);
+    if (!ms) return;
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    if (ev.claimedBanquetMilestones.includes(milestoneCount) || ev.imperialBanquetFeastCount < milestoneCount) {
+      playSfx('select');
+      pushToast('아직 달성하지 않았거나 이미 수령한 보상입니다.', 'warning');
+      return;
+    }
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      if (pEv.claimedBanquetMilestones.includes(milestoneCount) || pEv.imperialBanquetFeastCount < milestoneCount) return prev;
+      const rewarded = applySeasonalRewardToSave(prev, ms.rewards);
+      const nextEv = normalizeSeasonalEventsState(rewarded.seasonalEvents);
+      return {
+        ...rewarded,
+        seasonalEvents: {
+          ...nextEv,
+          claimedBanquetMilestones: [...nextEv.claimedBanquetMilestones, milestoneCount],
+        },
+      };
+    });
+    pushEventReveal(`대연회 마일스톤 · ${ms.title}`, milestoneCount >= 10 ? 'LEGENDARY' : 'EPIC', ms.rewards);
+    playSfx('levelup');
+    pushToast(`${ms.title} 보상 수령!`, 'loot', 3200);
   };
 
   const handleUnlockStrategicFlag = (flagId: string, goldCost: number, manualCost: number): boolean => {
@@ -12558,10 +12937,23 @@ export default function App() {
 
       if (result.mission.raidBossId) {
         const tierWeight =
-          result.mission.difficulty >= 10 ? 400 : result.mission.difficulty >= 7 ? 240 : 130;
-        const gainedPoints = result.victory
+          result.mission.difficulty >= 14
+            ? 760
+            : result.mission.difficulty >= 12
+            ? 560
+            : result.mission.difficulty >= 10
+            ? 400
+            : result.mission.difficulty >= 7
+            ? 240
+            : 130;
+        const isFeaturedToday =
+          result.mission.raidBossId === getTodayWorldBoss(prev.day).id;
+        const basePoints = result.victory
           ? tierWeight + battleKills * 15
           : 40 + battleKills * 12;
+        const gainedPoints = isFeaturedToday
+          ? Math.round(basePoints * 1.25)
+          : basePoints;
         if (result.victory) {
           nextChronicle = appendWarChronicleEntry(
             nextChronicle,
@@ -12569,7 +12961,9 @@ export default function App() {
               day: prev.day,
               category: 'BOSS',
               title: `${result.mission.title} 토벌 성공`,
-              detail: `천하 거악 토벌전에서 승리를 거두고 토벌 점수 ${gainedPoints}점을 획득했습니다.`,
+              detail: `천하 거악 토벌전에서 승리를 거두고 토벌 점수 ${gainedPoints}점${
+                isFeaturedToday ? '(금일 수배 +25%)' : ''
+              }을 획득했습니다.`,
               eraBadge: '거악 토벌',
               milestoneKey:
                 (afterBattle.worldBossWins ?? 0) === 0 ? 'ms_first_boss_win' : undefined,
@@ -12633,12 +13027,14 @@ export default function App() {
         const waveIdx = Number(m[2]);
         const cur = loadWarlordGauntletProgress();
         const prevCleared = cur.clearedWaves[campId] ?? 0;
+        const campDef = WARLORD_GAUNTLET_CAMPAIGNS.find((c) => c.id === campId);
+        const maxWaves = campDef?.waves.length ?? 5;
         if (waveIdx + 1 > prevCleared) {
           saveWarlordGauntletProgress({
             ...cur,
             clearedWaves: {
               ...cur.clearedWaves,
-              [campId]: Math.min(3, waveIdx + 1),
+              [campId]: Math.min(maxWaves, waveIdx + 1),
             },
           });
         }
@@ -14659,6 +15055,16 @@ export default function App() {
           onClaimNewYearSebae={handleClaimNewYearSebae}
           onClaimTroopMilestone={handleClaimTroopMilestone}
           onDrawTroopSupply={handleDrawTroopSupply}
+          onClaimWinterFeverBoost={handleClaimWinterFeverBoost}
+          onDrawWinterFeverCube={handleDrawWinterFeverCube}
+          onClaimWinterFeverMilestone={handleClaimWinterFeverMilestone}
+          onClaimGoldChariotStamp={handleClaimGoldChariotStamp}
+          onSpinGoldChariot={handleSpinGoldChariot}
+          onClaimStarFestivalWish={handleClaimStarFestivalWish}
+          onDrawStarFestival={handleDrawStarFestival}
+          onClaimBanquetToast={handleClaimBanquetToast}
+          onDrawBanquetFeast={handleDrawBanquetFeast}
+          onClaimBanquetMilestone={handleClaimBanquetMilestone}
           onOpenTroopHall={() => {
             setShowSeasonalEventsModal(false);
             setTroopHallInitialMode('TROOP');

@@ -1340,6 +1340,8 @@ export interface MissionDef {
   weather: WeatherType;
   terrainFocus: TerrainType;
   towerFloor?: number;
+  towerDifficulty?: TowerDifficultyId;
+  towerModifierId?: TowerModifierId;
   provinceId?: string;
   raidBossId?: string;
   isCitadelDefense?: boolean;
@@ -1369,6 +1371,7 @@ export interface MissionDef {
     name: string;
     title?: string;
     era?: 'THREE_KINGDOMS' | 'ANCIENT_LEGEND';
+    portraitUrl?: string;
     troopClass: TroopClassId;
     roleTag?: '선봉' | '돌격' | '궁수' | '책사' | '총수';
     element: ElementType;
@@ -2182,6 +2185,18 @@ export interface BattleHistoryRecord {
   towerFloor?: number;
 }
 
+export type TowerDifficultyId = 'NORMAL' | 'HARD' | 'EXTREME' | 'SUPREME';
+
+export type TowerModifierId =
+  | 'BLAZING_DUEL'
+  | 'IRON_WALL'
+  | 'SWIFT_WIND'
+  | 'ARCANE_TIDE'
+  | 'BLOOD_OATH'
+  | 'FOG_AMBUSH'
+  | 'TITAN_BOSS'
+  | 'HARMONY_TRIAL';
+
 export interface TowerFloorSpec {
   floor: number;
   title: string;
@@ -2194,6 +2209,21 @@ export interface TowerFloorSpec {
   enemyFormationId: FormationId;
   bossId: string;
   escortIds: string[];
+  bossCustomName?: string;
+  bossCustomTitle?: string;
+  bossCustomPortraitUrl?: string;
+  bossCustomQuote?: string;
+  bossCustomClass?: TroopClassId;
+  bossCustomElement?: ElementType;
+  bossSkillMechanicId?: BossSkillMechanicId;
+  escortOverrides?: {
+    name?: string;
+    title?: string;
+    portraitUrl?: string;
+    troopClass?: TroopClassId;
+    element?: ElementType;
+  }[];
+  modifierId?: TowerModifierId;
   firstClearReward: ProgressionRewardBundle;
 }
 
@@ -2880,9 +2910,23 @@ export interface SacredRelicState {
   totalRerolls: number;
 }
 
-export type SeasonalEventId = 'christmas' | 'newyear' | 'special_troop';
+export type SeasonalEventId =
+  | 'christmas'
+  | 'newyear'
+  | 'special_troop'
+  | 'winter_fever'
+  | 'gold_chariot'
+  | 'star_festival'
+  | 'imperial_banquet';
 
-export type SeasonalEventCurrencyKey = 'bells' | 'luckyBags' | 'drillMedals';
+export type SeasonalEventCurrencyKey =
+  | 'bells'
+  | 'luckyBags'
+  | 'drillMedals'
+  | 'feverCores'
+  | 'goldenCoins'
+  | 'starShards'
+  | 'banquetSeals';
 
 export interface SeasonalEventRewardBundle {
   gold?: number;
@@ -2900,6 +2944,10 @@ export interface SeasonalEventRewardBundle {
   bells?: number;
   luckyBags?: number;
   drillMedals?: number;
+  feverCores?: number;
+  goldenCoins?: number;
+  starShards?: number;
+  banquetSeals?: number;
 }
 
 export type SeasonalEventFortuneId = 'DAEGIL' | 'SANGGIL' | 'JUNGGIL' | 'SOGIL' | 'PYEONGGIL';
@@ -2918,6 +2966,17 @@ export interface SeasonalEventsState {
   newYearFortuneCount: number;
   troopDrawCount: number;
   claimedTroopMilestones: number[];
+  winterFeverDrawCount: number;
+  winterFeverLastBoostDay: number;
+  claimedFeverMilestones: number[];
+  goldChariotSpinCount: number;
+  goldChariotLastStampDay: number;
+  goldChariotStampCount: number;
+  starFestivalDrawCount: number;
+  starFestivalLastWishDay: number;
+  imperialBanquetFeastCount: number;
+  imperialBanquetLastToastDay: number;
+  claimedBanquetMilestones: number[];
 }
 
 export type DuelStanceId = 'POWER' | 'STRATAGEM' | 'COUNTER' | 'ULTIMATE';

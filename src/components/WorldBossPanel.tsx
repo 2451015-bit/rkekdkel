@@ -14,6 +14,7 @@ import {
   WORLD_BOSS_DEFS,
   WORLD_BOSS_MILESTONES,
   buildWorldBossMission,
+  type WorldBossTier,
 } from '../data/strategyExpansionData';
 import { resolveBossMechanicForMission } from '../data/bossMechanicsData';
 import { GameSaveState, MissionDef } from '../types/game';
@@ -32,7 +33,7 @@ interface WorldBossPanelProps {
   onClaimMilestone: (milestoneId: string) => string;
 }
 
-export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
+export const WorldBossPanel: React.FC<WorldBossPanelProps> = React.memo(({
   save,
   compact = false,
   onStartBattle,
@@ -40,12 +41,19 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
 }) => {
   const { inspectEnemy, inspectGeneric } = useDetailInspect();
   const todayBoss = useMemo(() => getTodayWorldBoss(save.day), [save.day]);
-  const [selectedTier, setSelectedTier] = useState<1 | 2 | 3>(1);
+  const [selectedBossId, setSelectedBossId] = useState<string>(todayBoss.id);
+  const [selectedTier, setSelectedTier] = useState<WorldBossTier>(1);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const activeBoss = useMemo(
+    () => WORLD_BOSS_DEFS.find((b) => b.id === selectedBossId) ?? todayBoss,
+    [selectedBossId, todayBoss]
+  );
+  const isSelectedToday = activeBoss.id === todayBoss.id;
+
   const mission = useMemo(
-    () => buildWorldBossMission(todayBoss.id, selectedTier),
-    [todayBoss.id, selectedTier]
+    () => buildWorldBossMission(activeBoss.id, selectedTier),
+    [activeBoss.id, selectedTier]
   );
   const matchup = useMemo(
     () => evaluateExpeditionMatchup(save, mission),
@@ -60,10 +68,10 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
     [save.claimedWorldBossMilestones]
   );
 
-  const bossTpl = ENEMY_TEMPLATES[todayBoss.bossTemplateId];
+  const bossTpl = ENEMY_TEMPLATES[activeBoss.bossTemplateId];
   const bossClass = bossTpl ? TROOP_CLASSES[bossTpl.defaultClass] : null;
   const bossElem = bossTpl ? ELEMENT_INFO[bossTpl.element] : null;
-  const enemyFormName = FORMATIONS[todayBoss.enemyFormationId].name.split(' ')[0];
+  const enemyFormName = FORMATIONS[activeBoss.enemyFormationId].name.split(' ')[0];
 
   return (
     <div
@@ -107,12 +115,12 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
         </div>
 
         <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${compact ? 'p-2.5 space-y-2.5' : 'p-4 space-y-4'}`}>
-          {/* Today's Boss Wanted-Poster Showcase */}
+          {/* Selected Boss Wanted-Poster Showcase */}
           {bossTpl && bossClass && bossElem && (
             <div className="relative overflow-hidden rounded-xl border-2 border-[#A64236] bg-[#1F1411] p-4 flex flex-col @sm:flex-row items-start @sm:items-center gap-3.5 shadow-xl">
               <SmartImg
                 src={BACKDROP_WORLD_BOSS}
-                alt={todayBoss.name}
+                alt={activeBoss.name}
                 className="absolute inset-0 w-full h-full object-cover opacity-60 pointer-events-none"
               />
               <div
@@ -131,51 +139,48 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
                 isEnemy
                 onClick={() =>
                   inspectEnemy({
-                    enemyId: todayBoss.bossTemplateId,
-                    customName: todayBoss.name,
-                    customTitle: todayBoss.title,
-                    level: selectedTier === 1 ? 10 : selectedTier === 2 ? 20 : 30,
+                    enemyId: activeBoss.bossTemplateId,
+                    customName: activeBoss.name,
+                    customTitle: activeBoss.title,
+                    level: mission.recommendedLevel,
                     isBoss: true,
                     bossMechanicId: resolveBossMechanicForMission(mission)?.id,
                   })
                 }
-                title={`${todayBoss.name} 상세정보`}
+                title={`${activeBoss.name} 상세정보`}
                 className="relative z-10 border-[#F2C15A] shrink-0 shadow-2xl"
               />
               <div className="relative z-10 min-w-0 flex-1 space-y-1">
                 <div className="text-[11px] font-extrabold text-[#FF9B8C]">
-                  금일 토벌 수배 · {todayBoss.title}
+                  {isSelectedToday ? '금일 수배 · 전공 +25% 보너스' : '상시 토벌 시나리오'} · {activeBoss.title}
                 </div>
                 <div className="text-base sm:text-lg font-black text-[#FFF2E4] truncate">
-                  {todayBoss.name}
+                  {activeBoss.name}
                 </div>
-                <p className="text-xs text-[#E2CFBA]">{todayBoss.description}</p>
-                <p className="text-[11px] text-[#F5C469] italic">“{todayBoss.loreQuote}”</p>
+                <p className="text-xs text-[#E2CFBA]">{activeBoss.description}</p>
+                <p className="text-[11px] text-[#F5C469] italic">“{activeBoss.loreQuote}”</p>
               </div>
             </div>
           )}
 
-          {/* Boss Rotation Portrait Preview */}
+          {/* 8 Boss Scenarios Selector Grid */}
           <div className="grid grid-cols-2 @sm:grid-cols-4 gap-2">
             {WORLD_BOSS_DEFS.map((b) => {
               const isToday = b.id === todayBoss.id;
+              const isSelected = b.id === activeBoss.id;
               const rotTpl = ENEMY_TEMPLATES[b.bossTemplateId];
               return (
-                <div
+                <button
                   key={b.id}
-                  onClick={() =>
-                    inspectEnemy({
-                      enemyId: b.bossTemplateId,
-                      customName: b.name,
-                      customTitle: b.title,
-                      level: selectedTier === 1 ? 10 : selectedTier === 2 ? 20 : 30,
-                      isBoss: true,
-                    })
-                  }
-                  title={`${b.name} 상세정보`}
-                  className={`rounded-xl border-2 p-2 flex flex-col items-center text-center gap-1.5 cursor-pointer transition-all hover:brightness-110 ${
-                    isToday
-                      ? 'bg-gradient-to-b from-[#331915] to-[#1F110F] border-[#E05A47] text-[#FFE8E0] shadow-md'
+                  type="button"
+                  data-testid={`wb-select-${b.id}`}
+                  onClick={() => setSelectedBossId(b.id)}
+                  title={`${b.name} 토벌 시나리오 선택`}
+                  className={`rounded-xl border-2 p-2 flex flex-col items-center text-center gap-1 cursor-pointer transition-all hover:brightness-110 ${
+                    isSelected
+                      ? 'bg-gradient-to-b from-[#3A1E18] to-[#21110E] border-[#F2C15A] text-[#FFF4DC] shadow-md'
+                      : isToday
+                      ? 'bg-gradient-to-b from-[#2F1815] to-[#1D110F] border-[#E05A47]/80 text-[#FFE8E0]'
                       : 'bg-[#14100D] border-[#382B1F] text-[#9E8E78] opacity-85 hover:opacity-100 hover:border-[#8D6C3E]'
                   }`}
                 >
@@ -186,14 +191,14 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
                       element={rotTpl.element}
                       size="xs"
                       isEnemy
-                      className={isToday ? 'border-[#F2C15A]' : 'border-[#4A3828]'}
+                      className={isSelected ? 'border-[#F2C15A]' : isToday ? 'border-[#E05A47]' : 'border-[#4A3828]'}
                     />
                   )}
-                  <div className="text-[11px] font-extrabold truncate w-full">{b.name}</div>
-                  <div className={`text-[10px] font-bold ${isToday ? 'text-[#FF9E8E]' : 'text-[#8F806C]'}`}>
-                    {isToday ? '금일 출현' : '순환 대기'}
+                  <div className="text-[10.5px] font-extrabold truncate w-full">{b.name}</div>
+                  <div className={`text-[9.5px] font-bold ${isToday ? 'text-[#FF9E8E]' : isSelected ? 'text-[#F2C15A]' : 'text-[#8F806C]'}`}>
+                    {isToday ? '금일 수배 +25%' : isSelected ? '선택됨' : '도전 가능'}
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -320,30 +325,42 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
             </h2>
           </div>
 
-          {/* 3 Challenge Intensities */}
+          {/* 5 Challenge Intensities */}
           <div className="space-y-1.5">
-            <div className="text-xs font-bold text-[#DFCAA2]">토벌 난이도 선택</div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="flex items-center justify-between text-xs font-bold text-[#DFCAA2]">
+              <span>토벌 난이도 선택 (5단계)</span>
+              {isSelectedToday && (
+                <span className="text-[10px] text-[#5ED098]">금일 수배 전공 +25%</span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 @sm:grid-cols-5 gap-1.5">
               {([
-                { tier: 1 as const, label: '정예 토벌', lv: 10, ptLabel: '승리 +130pt' },
-                { tier: 2 as const, label: '패왕 토벌', lv: 20, ptLabel: '승리 +240pt' },
-                { tier: 3 as const, label: '무신 극한', lv: 30, ptLabel: '승리 +400pt' },
+                { tier: 1 as const, label: '정예', lv: 11, basePt: 130 },
+                { tier: 2 as const, label: '패왕', lv: 21, basePt: 240 },
+                { tier: 3 as const, label: '무신', lv: 33, basePt: 400 },
+                { tier: 4 as const, label: '수라', lv: 42, basePt: 560 },
+                { tier: 5 as const, label: '신화', lv: 52, basePt: 760 },
               ]).map((item) => {
                 const active = selectedTier === item.tier;
+                const finalPt = isSelectedToday ? Math.round(item.basePt * 1.25) : item.basePt;
                 return (
                   <button
                     key={item.tier}
                     type="button"
+                    data-testid={`wb-tier-${item.tier}`}
                     onClick={() => setSelectedTier(item.tier)}
-                    className={`rounded-lg border p-2 text-left transition-colors cursor-pointer ${
+                    className={`rounded-lg border p-1.5 text-center transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#361A16] border-[#F2C15A] text-[#FFF4DC]'
                         : 'bg-[#15110D] border-[#3A2E22] text-[#A89780] hover:border-[#7A5E3B]'
                     }`}
                   >
-                    <div className="text-xs font-bold truncate">{item.label}</div>
-                    <div className="text-[10.5px] font-mono-num mt-0.5 text-[#E5BC66]">
-                      Lv.{item.lv} · {item.ptLabel}
+                    <div className="text-[11px] font-bold truncate">{item.label}</div>
+                    <div className="text-[9.5px] font-mono-num mt-0.5 text-[#E5BC66]">
+                      Lv.{item.lv}
+                    </div>
+                    <div className="text-[9px] font-mono-num text-[#DFCAA2]">
+                      +{finalPt}pt
                     </div>
                   </button>
                 );
@@ -433,4 +450,4 @@ export const WorldBossPanel: React.FC<WorldBossPanelProps> = ({
       </div>
     </div>
   );
-};
+});

@@ -942,6 +942,54 @@ export const WORLD_BOSS_DEFS: WorldBossDef[] = [
     description: '병성 손무와 천리 기병 곽거병이 합류한 역대 병법가들의 총력 포진입니다.',
     loreQuote: '죽을 땅에 들어선 뒤에야 비로소 살아날 길이 열린다!',
   },
+  {
+    id: 'wb_baiqi',
+    name: '살신 무안군 백기',
+    title: '장평 혈곡 포위 섬멸군',
+    bossTemplateId: 'en_baiqi',
+    escortIds: ['en_lianpo', 'en_limu', 'en_dianwei', 'en_gaoshun'],
+    weather: 'FOG',
+    terrainFocus: 'MOUNTAIN',
+    enemyFormationId: 'CRESCENT',
+    description: '백전백승의 살신 백기가 산악 지형에서 퇴로를 차단하고 섬멸을 노립니다.',
+    loreQuote: '전장에 자비는 없다. 살아 돌아가는 적도 남기지 않는다!',
+  },
+  {
+    id: 'wb_sunwu',
+    name: '병성 손무',
+    title: '손자병법 오행 허실진',
+    bossTemplateId: 'en_sunwu',
+    escortIds: ['en_guojia', 'en_pangtong', 'en_jiangwei', 'en_zhangjiao'],
+    weather: 'WIND',
+    terrainFocus: 'FOREST',
+    enemyFormationId: 'BAGUA',
+    description: '기정과 허실을 자유자재로 뒤바꾸는 병성 손무의 정예 책략 연합군입니다.',
+    loreQuote: '지피지기면 백전불태라. 승패는 싸우기 전에 이미 정해졌다!',
+  },
+  {
+    id: 'wb_huoqubing',
+    name: '표기장군 곽거병',
+    title: '막북 질풍 천리기병단',
+    bossTemplateId: 'en_huoqubing',
+    escortIds: ['en_xiahoudun', 'en_pangde', 'en_yanliang', 'en_ganning'],
+    weather: 'WIND',
+    terrainFocus: 'PLAIN',
+    enemyFormationId: 'PURSUIT',
+    description: '천리를 질주해 적 본진을 단숨에 분쇄하는 곽거병의 초고속 기마 군단입니다.',
+    loreQuote: '흉노가 남아 있는 한, 어찌 내 집을 돌볼 겨를이 있으랴!',
+  },
+  {
+    id: 'wb_limu_lianpo',
+    name: '북방 철벽 이목 · 염파',
+    title: '조나라 쌍벽 불패 수성진',
+    bossTemplateId: 'en_limu',
+    escortIds: ['en_lianpo', 'en_caoren', 'en_huangzhong', 'en_taishici'],
+    weather: 'CLEAR',
+    terrainFocus: 'FORTRESS',
+    enemyFormationId: 'IRON_BUCKET',
+    description: '명장 이목과 노익장 염파가 난공불락의 성채를 지키며 반격을 노립니다.',
+    loreQuote: '우리가 관문을 지키는 한, 어떤 대군도 한 치를 넘지 못한다!',
+  },
 ];
 
 export const WORLD_BOSS_MILESTONES: WorldBossMilestoneDef[] = [
@@ -974,6 +1022,24 @@ export const WORLD_BOSS_MILESTONES: WorldBossMilestoneDef[] = [
     pointsRequired: 2000,
     label: '무쌍 패왕 정복상',
     reward: { gold: 3000, tickets: 3, seals: 8, legendBooks: 2, masterBooks: 250 },
+  },
+  {
+    id: 'wb_ms_6',
+    pointsRequired: 3000,
+    label: '천하 수라 평정상',
+    reward: { gold: 4200, tickets: 4, seals: 12, legendBooks: 2, masterBooks: 360 },
+  },
+  {
+    id: 'wb_ms_7',
+    pointsRequired: 4400,
+    label: '태고 명장 제압상',
+    reward: { gold: 5600, tickets: 5, seals: 16, legendBooks: 3, horseSummon: 1, masterBooks: 480 },
+  },
+  {
+    id: 'wb_ms_8',
+    pointsRequired: 6000,
+    label: '신화 절명 패왕상',
+    reward: { gold: 8000, tickets: 7, seals: 22, legendBooks: 4, horseSummon: 2, masterBooks: 650 },
   },
 ];
 
@@ -1475,12 +1541,21 @@ export function buildProvinceSiegeMission(provinceId: string): MissionDef {
   };
 }
 
-export function buildWorldBossMission(bossId: string, tier: 1 | 2 | 3): MissionDef {
+export type WorldBossTier = 1 | 2 | 3 | 4 | 5;
+
+export function buildWorldBossMission(bossId: string, tier: WorldBossTier): MissionDef {
   const boss = WORLD_BOSS_DEFS.find((b) => b.id === bossId) ?? WORLD_BOSS_DEFS[0];
   const bossTpl = ENEMY_TEMPLATES[boss.bossTemplateId] ?? Object.values(ENEMY_TEMPLATES)[0];
-  const diffMap: Record<1 | 2 | 3, MissionDifficulty> = { 1: 4, 2: 7, 3: 10 };
-  const lvMap: Record<1 | 2 | 3, number> = { 1: 11, 2: 21, 3: 33 };
-  const tierLabel = tier === 1 ? '정예 토벌' : tier === 2 ? '패왕 토벌' : '무신 극한';
+  const diffMap: Record<WorldBossTier, MissionDifficulty> = { 1: 4, 2: 7, 3: 10, 4: 12, 5: 14 };
+  const lvMap: Record<WorldBossTier, number> = { 1: 11, 2: 21, 3: 33, 4: 42, 5: 52 };
+  const tierLabelMap: Record<WorldBossTier, string> = {
+    1: '정예 토벌',
+    2: '패왕 토벌',
+    3: '무신 극한',
+    4: '천하 수라',
+    5: '신화 절명',
+  };
+  const tierLabel = tierLabelMap[tier];
   const difficulty = diffMap[tier];
   const recLevel = lvMap[tier];
 
@@ -1489,6 +1564,7 @@ export function buildWorldBossMission(bossId: string, tier: 1 | 2 | 3): MissionD
       if (x <= 1) return 'PLAIN';
       if (boss.terrainFocus === 'FORTRESS' && x >= 11 && (y === 1 || y === 4)) return 'FORTRESS';
       if (boss.terrainFocus === 'RIVER' && x === 6 && y >= 1 && y <= 4) return 'RIVER';
+      if (boss.terrainFocus === 'MOUNTAIN' && (x === 7 || x === 8) && (y === 0 || y === 5)) return 'MOUNTAIN';
       if (boss.terrainFocus === 'FOREST' && (x + y) % 3 === 0) return 'FOREST';
       return 'PLAIN';
     })
@@ -1501,9 +1577,15 @@ export function buildWorldBossMission(bossId: string, tier: 1 | 2 | 3): MissionD
     { x: 13, y: 1 },
     { x: 13, y: 4 },
     { x: 13, y: 3 },
+    { x: 12, y: 2 },
   ];
   const baseEnemyIds = [boss.bossTemplateId, ...boss.escortIds].slice(0, 5);
-  const enemyIds = tier === 3 ? [...baseEnemyIds, boss.escortIds[0]] : baseEnemyIds;
+  const enemyIds =
+    tier >= 5
+      ? [...baseEnemyIds, boss.escortIds[0], boss.escortIds[1]]
+      : tier >= 3
+      ? [...baseEnemyIds, boss.escortIds[0]]
+      : baseEnemyIds;
   const enemies = enemyIds.map((tid, idx) => {
     const tpl = ENEMY_TEMPLATES[tid] ?? bossTpl;
     const isBoss = idx === 0;
@@ -1517,10 +1599,10 @@ export function buildWorldBossMission(bossId: string, tier: 1 | 2 | 3): MissionD
       troopClass: cls,
       roleTag: (isBoss ? '총수' : '선봉') as '총수' | '선봉',
       element: tpl.element,
-      level: recLevel + (isBoss ? 3 : 0),
+      level: recLevel + (isBoss ? (tier >= 4 ? 4 : 3) : 0),
       isBoss,
       equippedSkillIds: Array.from(new Set([...tpl.equippedSkillIds, 'tac_iron_aegis'])).slice(0, 6),
-      skillGradeLevel: tier === 3 ? 9 : tier === 2 ? 6 : 4,
+      skillGradeLevel: tier === 5 ? 12 : tier === 4 ? 10 : tier === 3 ? 9 : tier === 2 ? 6 : 4,
       x: coord.x,
       y: coord.y,
     };
@@ -1539,18 +1621,18 @@ export function buildWorldBossMission(bossId: string, tier: 1 | 2 | 3): MissionD
     raidBossId: boss.id,
     enemyFormationId: boss.enemyFormationId,
     tacticalDoctrine: `${boss.title} (${tierLabel})`,
-    tacticalDoctrineDesc: '패왕 토벌전은 승패와 무관하게 토벌 전공 점수를 획득해 누적 마일스톤 보상을 열 수 있습니다.',
+    tacticalDoctrineDesc: '패왕 토벌전은 승패와 무관하게 토벌 전공 점수를 획득하며, 금일 수배 보스 공략 시 전공 +25% 보너스를 받습니다.',
     bonusDropHint: `토벌 점수 획득 · 누적 마일스톤 보상`,
     description: boss.description,
     rewardsPreview: {
-      gold: 400 + tier * 350,
-      fame: 60 + tier * 50,
-      stones: 2 + tier * 2,
+      gold: 400 + tier * 420,
+      fame: 60 + tier * 60,
+      stones: 2 + tier * 3,
       wood: 30 * tier,
       iron: 30 * tier,
       stoneMat: 30 * tier,
       exp: 0,
-      lootTier: tier === 3 ? 'LEGENDARY' : tier === 2 ? 'EPIC' : 'RARE',
+      lootTier: tier >= 3 ? 'LEGENDARY' : tier === 2 ? 'EPIC' : 'RARE',
     },
     enemies,
     tiles,

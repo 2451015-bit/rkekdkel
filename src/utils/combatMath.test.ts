@@ -3590,7 +3590,7 @@ test('Updated recruit and Wang Yuanji hero portraits use bespoke jpg assets', ()
     zhanghe: '/src/assets/images/hero_zhanghe_1795974373406.jpg',
     zhangxingcai: '/src/assets/images/hero_zhangxingcai_1795974373206.jpg',
     guanyinping: '/src/assets/images/hero_guanyinping_1795974374408.jpg',
-    wangyuanji: '/src/assets/images/hero_wangyuanji_1795974376180.jpg',
+    wangyuanji: '/src/assets/images/hero_wangyuanji_manhwa_1798208641935.jpg',
   };
 
   for (const [heroId, expectedPath] of Object.entries(expectedPortraits)) {

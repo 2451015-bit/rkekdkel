@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Award, CheckCircle2, Flame, Lock, Play, Shield, Swords, Trophy } from 'lucide-react';
 import { MissionDef } from '../types/game';
 import {
@@ -29,6 +29,17 @@ export const WarlordGauntletPanel: React.FC<WarlordGauntletPanelProps> = React.m
   );
   const [notice, setNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    const syncProgress = () => setProgress(loadWarlordGauntletProgress());
+    syncProgress();
+    window.addEventListener('focus', syncProgress);
+    window.addEventListener('storage', syncProgress);
+    return () => {
+      window.removeEventListener('focus', syncProgress);
+      window.removeEventListener('storage', syncProgress);
+    };
+  }, [avgPartyLv]);
+
   const selectedCampaign = useMemo(
     () =>
       WARLORD_GAUNTLET_CAMPAIGNS.find((c) => c.id === selectedCampaignId) ??
@@ -38,6 +49,10 @@ export const WarlordGauntletPanel: React.FC<WarlordGauntletPanelProps> = React.m
 
   const clearedCount = progress.clearedWaves[selectedCampaign.id] ?? 0;
   const isGrandClaimed = progress.claimedGrandRewards.includes(selectedCampaign.id);
+  const totalWavesAll = useMemo(
+    () => WARLORD_GAUNTLET_CAMPAIGNS.reduce((sum, c) => sum + c.waves.length, 0),
+    []
+  );
   const totalClearedAll = useMemo(
     () =>
       WARLORD_GAUNTLET_CAMPAIGNS.reduce(
@@ -74,19 +89,19 @@ export const WarlordGauntletPanel: React.FC<WarlordGauntletPanelProps> = React.m
           <div className="flex items-center gap-2 flex-wrap">
             <Flame className="w-4 h-4 text-[#F97316] shrink-0" />
             <h2 className="text-sm sm:text-base font-black text-[#FFF2D4] tracking-tight">
-              군웅 쟁패전 · 3연전 연환 토벌
+              군웅 쟁패전 · {WARLORD_GAUNTLET_CAMPAIGNS.length}대 연환 토벌
             </h2>
             <span className="px-2 py-0.5 rounded bg-[#2E1E14] border border-[#8E6A3D]/60 text-[10px] font-bold text-[#F5C469]">
               연무장 별개 특수전장
             </span>
           </div>
           <p className="mt-1 text-xs text-[#CDB99C]">
-            시대별 3연속 교전을 돌파해 세력 인장을 완성하고 최종 제패 보상을 획득하세요. (아군 모집 장수 중복 제외 규칙 미적용)
+            시대별 3~5연속 교전을 돌파해 세력 인장을 완성하고 최종 제패 보상을 획득하세요. (아군 모집 장수 중복 제외 규칙 미적용)
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0 font-mono-num text-xs">
           <span className="px-2.5 py-1 rounded-lg bg-[#120E0B] border border-[#5A4228] text-[#E8D5B3] font-bold">
-            총 돌파 {totalClearedAll} / {WARLORD_GAUNTLET_CAMPAIGNS.length * 3}
+            총 돌파 {totalClearedAll} / {totalWavesAll}
           </span>
         </div>
       </div>
@@ -105,7 +120,7 @@ export const WarlordGauntletPanel: React.FC<WarlordGauntletPanelProps> = React.m
       )}
 
       {/* Campaign Selector Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
         {WARLORD_GAUNTLET_CAMPAIGNS.map((camp) => {
           const active = camp.id === selectedCampaign.id;
           const campCleared = Math.min(camp.waves.length, progress.clearedWaves[camp.id] ?? 0);
@@ -185,13 +200,21 @@ export const WarlordGauntletPanel: React.FC<WarlordGauntletPanelProps> = React.m
                   ? '수령 완료'
                   : clearedCount >= selectedCampaign.waves.length
                   ? '제패 보상 수령'
-                  : `${clearedCount}/3 진행중`}
+                  : `${clearedCount}/${selectedCampaign.waves.length} 진행중`}
               </span>
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div
+          className={`grid grid-cols-1 gap-3 ${
+            selectedCampaign.waves.length >= 5
+              ? 'md:grid-cols-3 xl:grid-cols-5'
+              : selectedCampaign.waves.length === 4
+              ? 'md:grid-cols-2 xl:grid-cols-4'
+              : 'md:grid-cols-3'
+          }`}
+        >
           {selectedCampaign.waves.map((wave) => {
             const isCleared = clearedCount > wave.waveIndex;
             const isUnlocked = wave.waveIndex <= clearedCount;
@@ -241,7 +264,7 @@ export const WarlordGauntletPanel: React.FC<WarlordGauntletPanelProps> = React.m
                           {en.isBoss ? '★ ' : ''}{en.name}
                         </span>
                         <span className="text-[10px] text-[#9E8B70]">
-                          {en.roleTag} · Lv.{Math.max(1, Math.round(avgPartyLv) + en.levelOffset)}
+                          {en.roleTag} · Lv.{Math.max(1, Math.max(selectedCampaign.recommendedLevel, Math.round(avgPartyLv)) + en.levelOffset)}
                         </span>
                       </div>
                     ))}

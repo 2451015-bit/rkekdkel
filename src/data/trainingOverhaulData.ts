@@ -7,6 +7,7 @@ import {
 export { FORMATION_GRID_ORDER };
 import { TRAINING_GROUND_SKILL_IDS, TRAINING_GROUND_SKILLS } from './skillExpansionData';
 import {
+  BossSkillMechanicId,
   CoreStats,
   DailyTrainingDrillState,
   ElementType,
@@ -263,8 +264,22 @@ export interface TrainingBattlefieldDef {
   terrainFocus: TerrainType;
   bossId: string;
   bossCustomName?: string;
+  bossCustomTitle?: string;
+  bossCustomPortraitUrl?: string;
+  bossCustomClass?: TroopClassId;
+  bossCustomElement?: ElementType;
+  bossSkillMechanicId?: BossSkillMechanicId;
   escortIds: string[];
   escortCustomNames?: string[];
+  escortOverrides?: Array<{
+    name?: string;
+    portraitUrl?: string;
+    troopClass?: TroopClassId;
+    element?: ElementType;
+    roleTag?: '선봉' | '책사';
+  }>;
+  isExtremeApex?: boolean;
+  fixedTargetLv?: number;
   tokenReward: number;
   goldReward: number;
   description: string;
@@ -543,6 +558,213 @@ export const TRAINING_BATTLEFIELDS: TrainingBattlefieldDef[] = [
     description:
       '요동의 철옹성 안시성 성루에서 제국의 총공세와 토산 축조를 끝까지 막아낸 고구려 최고의 수성전입니다.',
   },
+  {
+    id: 'tb_napoleon_austerlitz',
+    name: '[세계사] 나폴레옹 · 아우스터리츠 태양 포병전',
+    subtitle: '삼제회전 · 프라첸 고지 중앙 돌파 포격',
+    eraCategory: 'WORLD_HISTORY',
+    eraLabel: '세계사 명전투',
+    difficulty: 13,
+    recommendedLv: 28,
+    buffId: 'BUFF_THUNDER_STRIKE',
+    imageUrl: '/src/assets/images/en_huoqubing_1796747275056.jpg',
+    weather: 'FOG',
+    terrainFocus: 'PLAIN',
+    bossId: 'en_hanxin',
+    bossCustomName: '나폴레옹 보나파르트',
+    bossCustomTitle: '프랑스 제국 황제 · 포병의 신',
+    bossCustomClass: 'siege',
+    bossCustomElement: 'FIRE',
+    bossSkillMechanicId: 'INFERNO_DOMAIN',
+    escortIds: ['en_huoqubing', 'en_pangde', 'en_guojia', 'en_taishici'],
+    escortCustomNames: ['뮈라 흉갑기병 원수', '다부 제3군단장', '그리보발 야포 총관', '제국 근위 척탄병'],
+    tokenReward: 340,
+    goldReward: 5400,
+    description:
+      '짙은 새벽 안개 속에서 프라첸 고지를 꿰뚫어 두 황제의 연합군을 분쇄한 나폴레옹 최고의 명전투입니다. 막대한 연무 증표와 황금을 획득하세요.',
+  },
+  {
+    id: 'tb_qinshihuang_terracotta',
+    name: '[고대 황제] 진시황 · 함양 병마용 천하통일전',
+    subtitle: '불멸의 철갑군단 · 시황제 절대 방벽 돌파',
+    eraCategory: 'WORLD_HISTORY',
+    eraLabel: '고대 황제전',
+    difficulty: 14,
+    recommendedLv: 34,
+    buffId: 'BUFF_IRON_CITADEL',
+    imageUrl: '/src/assets/images/world_boss_altar_2026_hd_1797867505970.jpg',
+    weather: 'CLEAR',
+    terrainFocus: 'FORTRESS',
+    bossId: 'en_yuanshao',
+    bossCustomName: '진시황제 영정',
+    bossCustomTitle: '최초의 천하통일 황제 · 시황',
+    bossCustomClass: 'shield_infantry',
+    bossCustomElement: 'EARTH',
+    bossSkillMechanicId: 'HEGEMON_BARRIER',
+    escortIds: ['en_baiqi', 'en_lianpo', 'en_huangzhong', 'en_gaoshun'],
+    escortCustomNames: ['무안군 백기 [병마용]', '상장군 왕전 [진궁대]', '진나라 강노 총수', '철갑 병마 근위대'],
+    tokenReward: 420,
+    goldReward: 6800,
+    description:
+      '육국을 하나로 합친 시황제의 병마용 불멸 군단이 함양성 대전에 집결했습니다. 절대 방벽을 깨고 천하의 보물을 차지하세요.',
+  },
+  {
+    id: 'tb_alexander_gaugamela',
+    name: '[세계사] 알렉산더 대왕 · 가우가멜라 팔랑크스 돌격',
+    subtitle: '컴패니언 기병 사선 돌파 · 제국 붕괴전',
+    eraCategory: 'WORLD_HISTORY',
+    eraLabel: '세계사 명전투',
+    difficulty: 13,
+    recommendedLv: 30,
+    buffId: 'BUFF_BLITZ_VANGUARD',
+    imageUrl: '/src/assets/images/en_hanxin_1796747273983.jpg',
+    weather: 'WIND',
+    terrainFocus: 'PLAIN',
+    bossId: 'en_huoqubing',
+    bossCustomName: '알렉산더 대왕',
+    bossCustomTitle: '마케도니아 정복왕 · 무패의 제왕',
+    bossCustomClass: 'heavy_cavalry',
+    bossCustomElement: 'METAL',
+    bossSkillMechanicId: 'BLOOD_BERSERK',
+    escortIds: ['en_xuchu', 'en_yanliang', 'en_wenchou', 'en_caoren'],
+    escortCustomNames: ['팔랑크스 장창 대장', '헤타이로이 기병 선봉', '히파스피스트 근위장', '테살리아 측면 기병'],
+    tokenReward: 360,
+    goldReward: 5800,
+    description:
+      '장창 밀집 방진이 적의 정면을 묶고 대왕의 정예 기병이 사선으로 심장부를 꿰뚫는 전설의 가우가멜라 결전입니다.',
+  },
+  {
+    id: 'tb_genghis_steppe',
+    name: '[세계사] 칭기즈 칸 · 초원 만리 철기 정복전',
+    subtitle: '망구다이 유인 사격 · 천리 기습 포위망',
+    eraCategory: 'WORLD_HISTORY',
+    eraLabel: '세계사 명전투',
+    difficulty: 14,
+    recommendedLv: 36,
+    buffId: 'BUFF_BLITZ_VANGUARD',
+    imageUrl: '/src/assets/images/en_menghuo_1796747252619.jpg',
+    weather: 'WIND',
+    terrainFocus: 'PLAIN',
+    bossId: 'en_xiangyu',
+    bossCustomName: '칭기즈 칸 테무친',
+    bossCustomTitle: '초원의 대칸 · 정복의 폭풍',
+    bossCustomClass: 'light_cavalry',
+    bossCustomElement: 'FIRE',
+    bossSkillMechanicId: 'INFERNO_DOMAIN',
+    escortIds: ['en_huoqubing', 'en_taishici', 'en_pangde', 'en_guojia'],
+    escortCustomNames: ['수부타이 천리 선봉', '제베 신궁 만호장', '케시크 황금 친위대', '화포 공성 기술관'],
+    tokenReward: 450,
+    goldReward: 7200,
+    description:
+      '동서를 가로지른 몽골 철기 만호대와 유인 기마 궁수들의 파상 공세를 견뎌내고 대칸의 천막을 돌파하십시오.',
+  },
+  {
+    id: 'tb_yisunsin_hansando',
+    name: '[한국사] 충무공 이순신 · 한산도 학익진 대첩',
+    subtitle: '판옥선 집중 포화 · 해상 반달 포위 섬멸',
+    eraCategory: 'WORLD_HISTORY',
+    eraLabel: '조선 수군전',
+    difficulty: 14,
+    recommendedLv: 38,
+    buffId: 'BUFF_ARCANE_CONDUIT',
+    imageUrl: '/src/assets/images/en_ganning_1796747246879.jpg',
+    weather: 'WIND',
+    terrainFocus: 'RIVER',
+    bossId: 'en_sunwu',
+    bossCustomName: '충무공 이순신',
+    bossCustomTitle: '삼도수군통제사 · 불패의 성웅',
+    bossCustomClass: 'strategist',
+    bossCustomElement: 'WATER',
+    bossSkillMechanicId: 'FROST_SHACKLE',
+    escortIds: ['en_ganning', 'en_huangzhong', 'en_limu', 'en_pangtong'],
+    escortCustomNames: ['거북선 돌격대장', '천자총통 화포장', '판옥선 좌익 사령관', '우수영 학익 참모'],
+    tokenReward: 480,
+    goldReward: 7800,
+    description:
+      '거센 물살 위 학이 날개를 펴듯 둘러싸는 학익진과 천자총통·거북선 돌격을 정면으로 돌파해야 하는 바다의 대결전입니다.',
+  },
+  {
+    id: 'tb_caesar_pharsalus',
+    name: '[세계사] 율리우스 카이사르 · 파르살루스 제국 결전',
+    subtitle: '제4열 숨은 창병진 · 로마 내전 종결전',
+    eraCategory: 'WORLD_HISTORY',
+    eraLabel: '세계사 명전투',
+    difficulty: 13,
+    recommendedLv: 32,
+    buffId: 'BUFF_IRON_CITADEL',
+    imageUrl: '/src/assets/images/en_baiqi_1796747273475.jpg',
+    weather: 'CLEAR',
+    terrainFocus: 'FORTRESS',
+    bossId: 'en_baiqi',
+    bossCustomName: '율리우스 카이사르',
+    bossCustomTitle: '로마 종신 독재관 · 제10군단 총수',
+    bossCustomClass: 'blade_infantry',
+    bossCustomElement: 'EARTH',
+    bossSkillMechanicId: 'HEGEMON_BARRIER',
+    escortIds: ['en_caoren', 'en_gaoshun', 'en_dianwei', 'en_guojia'],
+    escortCustomNames: ['제10군단 기수장', '제4열 필룸 창병장', '베테랑 백인대장', '안토니우스 좌익장'],
+    tokenReward: 390,
+    goldReward: 6200,
+    description:
+      '불리한 병력에도 숨겨둔 제4열 정예 창병진으로 대역전승을 거둔 카이사르의 파르살루스 결전입니다.',
+  },
+  {
+    id: 'tb_zhugeliang_apex',
+    name: '[역대급 극한] 제갈량 · 오장원 칠성등 절대 팔진도',
+    subtitle: '천명 초월 · 와룡 신산 + 사대 책사 총출동 [최고 난이도]',
+    eraCategory: 'THREE_KINGDOMS',
+    eraLabel: '역대급 극한전',
+    difficulty: 15,
+    recommendedLv: 65,
+    fixedTargetLv: 65,
+    isExtremeApex: true,
+    buffId: 'BUFF_THUNDER_STRIKE',
+    imageUrl: '/src/assets/images/hero_zhugeliang_dynamic_1798200686976.jpg',
+    weather: 'FOG',
+    terrainFocus: 'MOUNTAIN',
+    bossId: 'en_guojia',
+    bossCustomName: '제갈량 공명 · 오장원 칠성신군',
+    bossCustomTitle: '역대급 극한 · 천명 와룡',
+    bossCustomPortraitUrl: '/src/assets/images/hero_zhugeliang_dynamic_1798200686976.jpg',
+    bossCustomClass: 'strategist',
+    bossCustomElement: 'WATER',
+    bossSkillMechanicId: 'THUNDER_JUDGMENT',
+    escortIds: ['en_pangtong', 'en_jiangwei', 'en_guojia', 'en_huangzhong'],
+    escortOverrides: [
+      {
+        name: '황월영 · 목우유마 천뢰기관',
+        portraitUrl: '/src/assets/images/hero_huangyueying_manhwa_1798208643900.jpg',
+        troopClass: 'siege',
+        element: 'EARTH',
+        roleTag: '책사',
+      },
+      {
+        name: '강유 · 구벌중원 계승자',
+        portraitUrl: '/src/assets/images/en_jiangwei_1796747252469.jpg',
+        troopClass: 'light_cavalry',
+        element: 'WOOD',
+        roleTag: '선봉',
+      },
+      {
+        name: '방통 · 연환계 봉추',
+        portraitUrl: '/src/assets/images/en_pangtong_1796747251251.jpg',
+        troopClass: 'strategist',
+        element: 'FIRE',
+        roleTag: '책사',
+      },
+      {
+        name: '곽가 · 십승십패 귀재',
+        portraitUrl: '/src/assets/images/en_guojia_1796747249673.jpg',
+        troopClass: 'strategist',
+        element: 'WATER',
+        roleTag: '책사',
+      },
+    ],
+    tokenReward: 950,
+    goldReward: 18000,
+    description:
+      '연무장 최강의 역대급 극한 시나리오! 오장원 칠성등을 밝힌 제갈량과 황월영·강유·방통·곽가가 절대 팔진도로 포진합니다. Lv.65 초고난이도 돌파 시 증표 950개·황금 18,000·전설 성혼보주를 획득합니다.',
+  },
 ];
 
 export function buildTrainingBattlefieldMission(
@@ -554,7 +776,13 @@ export function buildTrainingBattlefieldMission(
     TRAINING_BATTLEFIELDS.find((b) => b.id === fieldId) ?? TRAINING_BATTLEFIELDS[0];
   const buff = TRAINING_BATTLEFIELD_BUFFS[def.buffId];
   const diff = (overrideDifficulty ?? def.difficulty) as MissionDifficulty;
-  const targetLv = Math.max(def.recommendedLv + Math.max(0, diff - def.difficulty) * 2, Math.min(35, Math.round(avgPartyLv) + Math.max(0, diff - 7)));
+  const computedBaseLv = def.fixedTargetLv
+    ? def.fixedTargetLv + Math.max(0, diff - def.difficulty) * 2
+    : Math.max(
+        def.recommendedLv + Math.max(0, diff - def.difficulty) * 2,
+        Math.min(Math.max(35, def.recommendedLv), Math.round(avgPartyLv) + Math.max(0, diff - 7))
+      );
+  const targetLv = computedBaseLv;
   const bossTpl = ENEMY_TEMPLATES[def.bossId] ?? Object.values(ENEMY_TEMPLATES)[0];
   const scaleMult = diff > def.difficulty ? 1 + (diff - def.difficulty) * 0.14 : 1;
 
@@ -570,40 +798,46 @@ export function buildTrainingBattlefieldMission(
     {
       enemyTemplateId: bossTpl.id,
       name: def.bossCustomName ?? `${bossTpl.name} [연무 교관]`,
-      title: def.eraLabel,
+      title: def.bossCustomTitle ?? def.eraLabel,
+      portraitUrl: def.bossCustomPortraitUrl ?? bossTpl.portraitUrl,
       era: bossTpl.era,
-      troopClass: bossTpl.defaultClass,
+      troopClass: def.bossCustomClass ?? bossTpl.defaultClass,
       roleTag: '총수',
-      element: bossTpl.element,
-      level: targetLv + (diff >= 11 ? 4 : 2),
+      element: def.bossCustomElement ?? bossTpl.element,
+      level: targetLv + (def.isExtremeApex ? 6 : diff >= 11 ? 4 : 2),
       isBoss: true,
       equippedSkillIds: bossTpl.equippedSkillIds,
-      skillGradeLevel: Math.min(9, Math.max(2, diff)),
+      skillGradeLevel: def.isExtremeApex ? 9 : Math.min(9, Math.max(2, diff)),
       bossSkillMechanicId:
-        diff >= 11
+        def.bossSkillMechanicId ??
+        (diff >= 11
           ? 'INFERNO_DOMAIN'
           : diff >= 7
           ? 'THUNDER_JUDGMENT'
           : diff >= 5
           ? 'HEGEMON_BARRIER'
-          : undefined,
+          : undefined),
       x: coords[0].x,
       y: coords[0].y,
     },
     ...def.escortIds.slice(0, 4).map((eid, idx) => {
       const tpl = ENEMY_TEMPLATES[eid] ?? bossTpl;
+      const ov = def.escortOverrides?.[idx];
       return {
         enemyTemplateId: tpl.id,
-        name: def.escortCustomNames?.[idx] ?? tpl.name,
+        name: ov?.name ?? def.escortCustomNames?.[idx] ?? tpl.name,
         title: def.eraLabel,
+        portraitUrl: ov?.portraitUrl ?? tpl.portraitUrl,
         era: tpl.era,
-        troopClass: tpl.defaultClass,
-        roleTag: (idx % 2 === 0 ? '선봉' : '책사') as '선봉' | '책사',
-        element: tpl.element,
-        level: targetLv,
+        troopClass: ov?.troopClass ?? tpl.defaultClass,
+        roleTag: (ov?.roleTag ?? (idx % 2 === 0 ? '선봉' : '책사')) as '선봉' | '책사',
+        element: ov?.element ?? tpl.element,
+        level: targetLv + (def.isExtremeApex ? 2 : 0),
         isBoss: false,
-        equippedSkillIds: tpl.equippedSkillIds.slice(0, 3),
-        skillGradeLevel: Math.min(9, Math.max(1, diff - 1)),
+        equippedSkillIds: def.isExtremeApex
+          ? tpl.equippedSkillIds.slice(0, 4)
+          : tpl.equippedSkillIds.slice(0, 3),
+        skillGradeLevel: def.isExtremeApex ? 9 : Math.min(9, Math.max(1, diff - 1)),
         x: coords[idx + 1].x,
         y: coords[idx + 1].y,
       };
@@ -639,20 +873,30 @@ export function buildTrainingBattlefieldMission(
     trainingBattlefieldId: def.id,
     trainingBattlefieldBuffId: def.buffId,
     trainingTokenReward: estTokens,
-    enemyFormationId: diff >= 10 ? 'PURSUIT' : diff >= 6 ? 'IRON_BUCKET' : diff >= 4 ? 'BAGUA' : 'CRANE',
+    enemyFormationId: def.isExtremeApex
+      ? 'BAGUA'
+      : diff >= 10
+      ? 'PURSUIT'
+      : diff >= 6
+      ? 'IRON_BUCKET'
+      : diff >= 4
+      ? 'BAGUA'
+      : 'CRANE',
     tacticalDoctrine: `${buff.name} (${buff.hanja})`,
     tacticalDoctrineDesc: buff.summary,
-    bonusDropHint: `전용 재화 [연무 증표] +${estTokens} 확정 드롭`,
+    bonusDropHint: def.isExtremeApex
+      ? `역대급 극한 드롭 · [연무 증표] +${estTokens} 확정 + 대량 재화`
+      : `전용 재화 [연무 증표] +${estTokens} 확정 드롭`,
     description: `${def.description} (전장 버프: ${buff.summary})`,
     rewardsPreview: {
       gold: estGold,
-      fame: 25 + diff * 18,
-      stones: Math.max(1, Math.floor(diff / 2)),
-      wood: 20 + diff * 12,
-      iron: 20 + diff * 12,
-      stoneMat: 15 + diff * 10,
+      fame: def.isExtremeApex ? 900 : 25 + diff * 18,
+      stones: def.isExtremeApex ? 28 : Math.max(1, Math.floor(diff / 2)),
+      wood: def.isExtremeApex ? 650 : 20 + diff * 12,
+      iron: def.isExtremeApex ? 650 : 20 + diff * 12,
+      stoneMat: def.isExtremeApex ? 520 : 15 + diff * 10,
       exp: 0,
-      lootTier: diff >= 11 ? 'MYTHIC' : diff >= 6 ? 'LEGENDARY' : diff >= 4 ? 'EPIC' : 'RARE',
+      lootTier: def.isExtremeApex || diff >= 11 ? 'MYTHIC' : diff >= 6 ? 'LEGENDARY' : diff >= 4 ? 'EPIC' : 'RARE',
     },
     enemies,
     tiles,
@@ -1228,13 +1472,14 @@ export function getTrainingBattlefieldMastery(
     firstReward: {
       tokens: Math.max(12, Math.round(bf.tokenReward * 0.45)),
       gold: Math.max(250, Math.round(bf.goldReward * 0.5)),
-      formationFragments: bf.difficulty >= 10 ? 4 : 2,
+      formationFragments: bf.isExtremeApex ? 12 : bf.difficulty >= 10 ? 4 : 2,
+      orbGrade: bf.isExtremeApex ? 'EPIC' : undefined,
     },
     masterReward: {
       tokens: Math.max(25, Math.round(bf.tokenReward * 0.8)),
       gold: Math.max(600, Math.round(bf.goldReward * 0.9)),
-      formationFragments: bf.difficulty >= 10 ? 8 : 5,
-      orbGrade: bf.difficulty >= 11 ? 'EPIC' : 'RARE',
+      formationFragments: bf.isExtremeApex ? 25 : bf.difficulty >= 10 ? 8 : 5,
+      orbGrade: bf.isExtremeApex ? 'LEGENDARY' : bf.difficulty >= 11 ? 'EPIC' : 'RARE',
     },
   };
 }

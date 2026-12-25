@@ -1,19 +1,25 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   CalendarCheck,
   CheckCircle2,
+  Coins,
+  Flame,
   Gift,
   PartyPopper,
   Shield,
   ShoppingBag,
   Sparkles,
   Snowflake,
+  Star,
   Swords,
   Target,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import {
+  GOLD_CHARIOT_STAMP_MILESTONES,
+  IMPERIAL_BANQUET_MILESTONES,
   NEWYEAR_FORTUNES,
   SEASONAL_CHECKINS,
   SEASONAL_EVENT_META,
@@ -22,6 +28,7 @@ import {
   SEASONAL_SHOP_ITEMS,
   SPECIAL_TROOP_MILESTONES,
   WELCOME_EVENT_REWARD,
+  WINTER_FEVER_MILESTONES,
   canClaimEventCheckin,
   countClaimableForEvent,
   formatRewardBundleSummary,
@@ -60,15 +67,38 @@ interface SeasonalEventsModalProps {
   onClaimNewYearSebae: () => void;
   onClaimTroopMilestone: (milestoneCount: number) => void;
   onDrawTroopSupply: (count: 1 | 5) => void;
+  onClaimWinterFeverBoost: () => void;
+  onDrawWinterFeverCube: (count: 1 | 5) => void;
+  onClaimWinterFeverMilestone: (milestoneCount: number) => void;
+  onClaimGoldChariotStamp: () => void;
+  onSpinGoldChariot: (count: 1 | 5) => void;
+  onClaimStarFestivalWish: () => void;
+  onDrawStarFestival: (count: 1 | 5) => void;
+  onClaimBanquetToast: () => void;
+  onDrawBanquetFeast: (count: 1 | 5) => void;
+  onClaimBanquetMilestone: (milestoneCount: number) => void;
   onOpenTroopHall: () => void;
 }
 
 type EventSubTab = 'SPECIAL' | 'CHECKIN' | 'MISSIONS' | 'SHOP';
 
 function getEventTabIcon(id: SeasonalEventId) {
-  if (id === 'christmas') return <Snowflake className="w-4 h-4 text-[#FCA5A5]" />;
-  if (id === 'newyear') return <PartyPopper className="w-4 h-4 text-[#FDE047]" />;
-  return <Shield className="w-4 h-4 text-[#93C5FD]" />;
+  switch (id) {
+    case 'winter_fever':
+      return <Flame className="w-4 h-4 text-[#FB923C]" />;
+    case 'gold_chariot':
+      return <Coins className="w-4 h-4 text-[#FACC15]" />;
+    case 'star_festival':
+      return <Star className="w-4 h-4 text-[#C084FC]" />;
+    case 'imperial_banquet':
+      return <UtensilsCrossed className="w-4 h-4 text-[#34D399]" />;
+    case 'christmas':
+      return <Snowflake className="w-4 h-4 text-[#FCA5A5]" />;
+    case 'newyear':
+      return <PartyPopper className="w-4 h-4 text-[#FDE047]" />;
+    default:
+      return <Shield className="w-4 h-4 text-[#93C5FD]" />;
+  }
 }
 
 function getRarityStyle(rarity: 'COMMON' | 'RARE' | 'EPIC' | 'LEGENDARY'): string {
@@ -98,10 +128,30 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
   onClaimNewYearSebae,
   onClaimTroopMilestone,
   onDrawTroopSupply,
+  onClaimWinterFeverBoost,
+  onDrawWinterFeverCube,
+  onClaimWinterFeverMilestone,
+  onClaimGoldChariotStamp,
+  onSpinGoldChariot,
+  onClaimStarFestivalWish,
+  onDrawStarFestival,
+  onClaimBanquetToast,
+  onDrawBanquetFeast,
+  onClaimBanquetMilestone,
   onOpenTroopHall,
 }) => {
-  const [activeEventId, setActiveEventId] = useState<SeasonalEventId>('christmas');
+  const [activeEventId, setActiveEventId] = useState<SeasonalEventId>('winter_fever');
   const [subTab, setSubTab] = useState<EventSubTab>('SPECIAL');
+  const [hiddenRevealNonce, setHiddenRevealNonce] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   const evState = useMemo(
     () => normalizeSeasonalEventsState(save.seasonalEvents),
@@ -125,7 +175,7 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
 
   const unlockedRegimentsCount = useMemo(
     () => getUnlockedSpecialRegimentCountForEvents(save),
-    [save]
+    [save.specialRegiments]
   );
 
   const lastFortuneDef = useMemo(() => {
@@ -140,7 +190,21 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
     (m) => !evState.claimedMissionIds.includes(m.id) && m.getProgress(save) >= m.target
   ).length;
   const readySpecialBadge =
-    activeEventId === 'newyear'
+    activeEventId === 'winter_fever'
+      ? (evState.winterFeverLastBoostDay < save.day ? 1 : 0) +
+        WINTER_FEVER_MILESTONES.filter(
+          (ms) => evState.winterFeverDrawCount >= ms.count && !evState.claimedFeverMilestones.includes(ms.count)
+        ).length
+      : activeEventId === 'gold_chariot'
+      ? evState.goldChariotLastStampDay < save.day ? 1 : 0
+      : activeEventId === 'star_festival'
+      ? evState.starFestivalLastWishDay < save.day ? 1 : 0
+      : activeEventId === 'imperial_banquet'
+      ? (evState.imperialBanquetLastToastDay < save.day ? 1 : 0) +
+        IMPERIAL_BANQUET_MILESTONES.filter(
+          (ms) => evState.imperialBanquetFeastCount >= ms.count && !evState.claimedBanquetMilestones.includes(ms.count)
+        ).length
+      : activeEventId === 'newyear'
       ? (evState.newYearLastFortuneDay < save.day ? 1 : 0) +
         (evState.newYearLastSebaeDay < save.day ? 1 : 0)
       : activeEventId === 'special_troop'
@@ -151,12 +215,14 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
         ).length
       : 0;
 
+  const showReveal = lastReveal && lastReveal.nonce !== hiddenRevealNonce;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-2 @md:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="시즌 및 특수 이벤트 센터"
+      aria-label="시즌 및 방학 대축전 이벤트 센터"
       data-testid="seasonal-events-modal"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -175,11 +241,11 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
                   군웅전 특별 이벤트 센터
                 </h2>
                 <span className="px-2 py-0.5 rounded border border-[#F5C451]/55 bg-[#33220D] text-[10px] font-bold text-[#FDE68A]">
-                  3대 축전 동시 진행 중
+                  {SEASONAL_EVENT_ORDER.length}대 방학 축전 동시 진행 중
                 </span>
               </div>
               <p className="text-[11px] text-[#BFB3A2] truncate">
-                크리스마스 설원 축전 · 신년 원단 대제 · 특수병종 사열제 — 제{save.day}일
+                하이퍼 버닝 · 황금 마차 · 은하 성좌 · 천하 대연회 · 성탄 · 신년 · 특수병종 — 제{save.day}일
               </p>
             </div>
           </div>
@@ -220,8 +286,8 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
           </div>
         )}
 
-        {/* 3 Event Selector Tabs */}
-        <div className="shrink-0 grid grid-cols-3 gap-2 p-2.5 border-b border-[#2D2620] bg-[#141317]">
+        {/* 7 Event Selector Tabs (Horizontal Scroll) */}
+        <div className="shrink-0 flex gap-2 p-2.5 border-b border-[#2D2620] bg-[#141317] overflow-x-auto no-scrollbar">
           {SEASONAL_EVENT_ORDER.map((eid) => {
             const m = SEASONAL_EVENT_META[eid];
             const active = activeEventId === eid;
@@ -235,24 +301,25 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
                   playSfx('tab_switch');
                   setActiveEventId(eid);
                   setSubTab('SPECIAL');
+                  if (lastReveal) setHiddenRevealNonce(lastReveal.nonce);
                 }}
-                className={`relative flex items-center gap-2 p-2 rounded-xl border text-left transition-all cursor-pointer overflow-hidden ${
+                className={`relative flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-all cursor-pointer overflow-hidden shrink-0 min-w-[140px] ${
                   active
                     ? `bg-gradient-to-r ${m.cardBgClass} ${m.borderClass} shadow-lg`
                     : 'border-[#2E2A26] bg-[#1A191D] hover:border-[#6A563C]'
                 }`}
               >
-                <div className="hidden @sm:block w-14 h-9 rounded-md overflow-hidden border border-white/15 shrink-0">
+                <div className="hidden @sm:block w-11 h-8 rounded-md overflow-hidden border border-white/15 shrink-0">
                   <SmartImg src={m.bannerUrl} alt={m.title} className="w-full h-full object-cover" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1">
                     {getEventTabIcon(eid)}
-                    <span className="font-display font-bold text-xs @md:text-sm text-[#FFF4DE] truncate">
-                      {eid === 'christmas' ? '크리스마스' : eid === 'newyear' ? '신년 대제' : '특수병종'}
+                    <span className="font-display font-bold text-xs text-[#FFF4DE] whitespace-nowrap">
+                      {m.shortLabel}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-mono-num text-[#CFC2AF]">
+                  <div className="flex items-center gap-1 mt-0.5 text-[10px] font-mono-num text-[#CFC2AF] tabular-nums">
                     <span>{m.currencyEmoji}</span>
                     <span className="font-bold text-[#FDE68A]">
                       {(evState.currencies[m.currencyKey] ?? 0).toLocaleString()}
@@ -309,7 +376,7 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
           </div>
 
           {/* Last Reward Reveal Banner */}
-          {lastReveal && (
+          {showReveal && lastReveal && (
             <div
               className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-lg ${getRarityStyle(
                 lastReveal.rarity
@@ -375,6 +442,437 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
           </div>
 
           {/* Sub-Tab 1: Special Interactive Content */}
+          {subTab === 'SPECIAL' && activeEventId === 'winter_fever' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 @md:grid-cols-12 gap-3">
+                <div className="rounded-xl border border-[#FB923C]/75 bg-gradient-to-b from-[#3B190D] to-[#141115] p-4 @md:col-span-7 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-display text-base font-black text-[#FFEDD5] flex items-center gap-1.5">
+                        <Flame className="w-4 h-4 text-[#FB923C]" />
+                        하이퍼 버닝 큐브 상자
+                      </h4>
+                      <span className="font-mono-num text-[11px] text-[#FED7AA]">
+                        누적 {evState.winterFeverDrawCount}회
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#E4C9B8] mt-1 leading-relaxed">
+                      역대급 겨울방학 버닝 보상! 전설 <strong>하이퍼 버닝 잭팟 상자</strong>에서 명장비결 220 + 등용권 3장 + 승급 인장 3개 + 금화 5,000이 한 번에 터집니다.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="wf-draw-1"
+                      disabled={currencyBal < meta.drawCostSingle}
+                      onClick={() => onDrawWinterFeverCube(1)}
+                      className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all ${
+                        currencyBal >= meta.drawCostSingle
+                          ? 'border-[#FB923C] bg-gradient-to-b from-[#B45309] to-[#6B2110] text-[#FFF7ED] hover:brightness-110 cursor-pointer'
+                          : 'border-[#3B2A20] bg-[#1D1614] text-[#6E5C50] cursor-not-allowed'
+                      }`}
+                    >
+                      1회 열기 ({meta.currencyEmoji} {meta.drawCostSingle})
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="wf-draw-5"
+                      disabled={currencyBal < meta.drawCostFive}
+                      onClick={() => onDrawWinterFeverCube(5)}
+                      className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all ${
+                        currencyBal >= meta.drawCostFive
+                          ? 'border-[#FDE047] bg-gradient-to-b from-[#CA8A04] to-[#713F12] text-[#FEF9C3] hover:brightness-110 cursor-pointer shadow'
+                          : 'border-[#3D3324] bg-[#1D1A15] text-[#6E6352] cursor-not-allowed'
+                      }`}
+                    >
+                      5회 폭주 ({meta.currencyEmoji} {meta.drawCostFive} · 할인!)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#FDE047]/60 bg-gradient-to-b from-[#33220B] to-[#171312] p-4 @md:col-span-5 flex flex-col justify-between gap-3">
+                  <div>
+                    <h4 className="font-display text-base font-black text-[#FEF08A] flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-[#FDE047]" />
+                      일일 하이퍼 버닝 부스트
+                    </h4>
+                    <p className="text-xs text-[#DFD0B8] mt-1">
+                      매일 무료로 버닝 코어 +45, 금화 +2,500, 명장비결 +120, 연무 증표 +40이 즉시 지급됩니다!
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="wf-daily-boost"
+                    disabled={evState.winterFeverLastBoostDay >= save.day}
+                    onClick={onClaimWinterFeverBoost}
+                    className={`w-full py-2.5 rounded-xl border-2 text-xs font-black transition-all ${
+                      evState.winterFeverLastBoostDay < save.day
+                        ? 'border-[#FDE047] bg-gradient-to-b from-[#EAB308] to-[#A16207] text-[#1C1206] hover:brightness-110 cursor-pointer shadow-lg'
+                        : 'border-[#403628] bg-[#1E1A16] text-[#7A7063] cursor-not-allowed'
+                    }`}
+                  >
+                    {evState.winterFeverLastBoostDay < save.day
+                      ? '오늘의 버닝 부스트 받기'
+                      : '오늘 부스트 수령 완료'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 @lg:grid-cols-4 gap-2">
+                {WINTER_FEVER_MILESTONES.map((ms) => {
+                  const claimed = evState.claimedFeverMilestones.includes(ms.count);
+                  const reached = evState.winterFeverDrawCount >= ms.count;
+                  return (
+                    <div
+                      key={ms.count}
+                      className={`rounded-xl border p-2.5 flex flex-col justify-between gap-2 ${
+                        claimed
+                          ? 'border-[#2D4F3E] bg-[#13211A]/80 opacity-80'
+                          : reached
+                          ? 'border-[#FDE047] bg-gradient-to-b from-[#3A2810] to-[#1E1409]'
+                          : 'border-[#2E3038] bg-[#16171C]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between text-xs font-black">
+                          <span className={reached ? 'text-[#FEF08A]' : 'text-[#C2C6CE]'}>{ms.title}</span>
+                          {claimed && <CheckCircle2 className="w-3.5 h-3.5 text-[#34D399]" />}
+                        </div>
+                        <div className="mt-1 flex flex-col gap-0.5 text-[10px] text-[#D8CBB8]">
+                          {formatRewardBundleSummary(ms.rewards).map((t) => (
+                            <span key={t}>{t}</span>
+                          ))}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!reached || claimed}
+                        onClick={() => onClaimWinterFeverMilestone(ms.count)}
+                        className={`w-full py-1.5 rounded-lg border text-[11px] font-extrabold ${
+                          claimed
+                            ? 'border-[#2E4F3D] bg-[#15281E] text-[#6EE7B7]'
+                            : reached
+                            ? 'border-[#FDE047] bg-[#854D0E] text-[#FEF9C3] hover:brightness-110 cursor-pointer'
+                            : 'border-[#33363E] bg-[#1C1E24] text-[#6C707A] cursor-not-allowed'
+                        }`}
+                      >
+                        {claimed ? '수령 완료' : reached ? '보상 받기' : `${evState.winterFeverDrawCount}/${ms.count}`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {subTab === 'SPECIAL' && activeEventId === 'gold_chariot' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 @md:grid-cols-12 gap-3">
+                <div className="rounded-xl border border-[#FACC15]/75 bg-gradient-to-b from-[#3A2B0A] to-[#16130E] p-4 @md:col-span-7 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-display text-base font-black text-[#FEF08A] flex items-center gap-1.5">
+                        <Coins className="w-4 h-4 text-[#FACC15]" />
+                        황금 마차 룰렛 스핀
+                      </h4>
+                      <span className="font-mono-num text-[11px] text-[#FDE68A]">
+                        누적 {evState.goldChariotSpinCount}회
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#E5D7B2] mt-1 leading-relaxed">
+                      황금 주화로 대박 룰렛을 돌려보세요! <strong>황금 대마차 잭팟</strong> 당첨 시 금화 12,000 + 명장비결 300 + 제련석 10개가 즉시 쏟아집니다.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="gc-spin-1"
+                      disabled={currencyBal < meta.drawCostSingle}
+                      onClick={() => onSpinGoldChariot(1)}
+                      className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all ${
+                        currencyBal >= meta.drawCostSingle
+                          ? 'border-[#FACC15] bg-gradient-to-b from-[#A16207] to-[#593506] text-[#FEF9C3] hover:brightness-110 cursor-pointer'
+                          : 'border-[#3B3320] bg-[#1D1A13] text-[#6E644C] cursor-not-allowed'
+                      }`}
+                    >
+                      1회 회전 ({meta.currencyEmoji} {meta.drawCostSingle})
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="gc-spin-5"
+                      disabled={currencyBal < meta.drawCostFive}
+                      onClick={() => onSpinGoldChariot(5)}
+                      className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all ${
+                        currencyBal >= meta.drawCostFive
+                          ? 'border-[#FDE047] bg-gradient-to-b from-[#CA8A04] to-[#713F12] text-[#FEF9C3] hover:brightness-110 cursor-pointer shadow'
+                          : 'border-[#3D3324] bg-[#1D1A15] text-[#6E6352] cursor-not-allowed'
+                      }`}
+                    >
+                      5회 연속 ({meta.currencyEmoji} {meta.drawCostFive} · 할인!)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#F59E0B]/65 bg-gradient-to-b from-[#2F210B] to-[#161310] p-4 @md:col-span-5 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-display text-base font-black text-[#FDE68A]">황금 마차 일일 도장</h4>
+                      <span className="font-mono-num text-xs font-black text-[#FACC15]">
+                        {evState.goldChariotStampCount}개
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#DFD0B8] mt-1">
+                      매일 무료 도장을 찍어 황금 주화 +50과 금화 +2,000을 챙기고, 누적 1·3·6·10회 보너스를 획득하세요!
+                    </p>
+                    <div className="mt-2 h-2 rounded-full bg-black/50 border border-white/10 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#F59E0B] to-[#FEF08A]"
+                        style={{ width: `${Math.min(100, (evState.goldChariotStampCount / 10) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="gc-stamp"
+                    disabled={evState.goldChariotLastStampDay >= save.day}
+                    onClick={onClaimGoldChariotStamp}
+                    className={`w-full py-2.5 rounded-xl border-2 text-xs font-black transition-all ${
+                      evState.goldChariotLastStampDay < save.day
+                        ? 'border-[#FDE047] bg-gradient-to-b from-[#D97706] to-[#92400E] text-[#FFFBEB] hover:brightness-110 cursor-pointer shadow'
+                        : 'border-[#3E3426] bg-[#1E1A14] text-[#786D5B] cursor-not-allowed'
+                    }`}
+                  >
+                    {evState.goldChariotLastStampDay < save.day
+                      ? '오늘의 황금 도장 찍기'
+                      : '오늘 도장 완료 (누적 보상 자동 지급)'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 @lg:grid-cols-4 gap-2">
+                {GOLD_CHARIOT_STAMP_MILESTONES.map((ms) => {
+                  const reached = evState.goldChariotStampCount >= ms.count;
+                  return (
+                    <div
+                      key={ms.count}
+                      className={`rounded-xl border p-2.5 flex flex-col justify-between gap-1.5 ${
+                        reached
+                          ? 'border-[#FACC15]/80 bg-[#2E220D]'
+                          : 'border-[#2E3038] bg-[#16171C]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-xs font-black">
+                        <span className={reached ? 'text-[#FEF08A]' : 'text-[#C2C6CE]'}>{ms.title}</span>
+                        {reached && <CheckCircle2 className="w-3.5 h-3.5 text-[#34D399]" />}
+                      </div>
+                      <div className="flex flex-col gap-0.5 text-[10px] text-[#D8CBB8]">
+                        {formatRewardBundleSummary(ms.rewards).map((t) => (
+                          <span key={t}>{t}</span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {subTab === 'SPECIAL' && activeEventId === 'star_festival' && (
+            <div className="grid grid-cols-1 @md:grid-cols-12 gap-3">
+              <div className="rounded-xl border border-[#C084FC]/75 bg-gradient-to-b from-[#2A1846] to-[#111322] p-4 @md:col-span-7 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="font-display text-base font-black text-[#F3E8FF] flex items-center gap-1.5">
+                      <Star className="w-4 h-4 text-[#C084FC]" />
+                      은하 성좌 신물 소환
+                    </h4>
+                    <span className="font-mono-num text-[11px] text-[#D8B4FE]">
+                      누적 {evState.starFestivalDrawCount}회
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#D5CBE8] mt-1 leading-relaxed">
+                    별빛 조각을 바쳐 은하 신물을 소환하세요! 전설 <strong>은하 신화 성물함</strong>에서 명장비결 260 + 등용권 4장 + 승급 인장 4개 + 제련석 8개가 쏟아집니다.
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    data-testid="sf-draw-1"
+                    disabled={currencyBal < meta.drawCostSingle}
+                    onClick={() => onDrawStarFestival(1)}
+                    className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all ${
+                      currencyBal >= meta.drawCostSingle
+                        ? 'border-[#C084FC] bg-gradient-to-b from-[#7E22CE] to-[#4C1D95] text-[#FAF5FF] hover:brightness-110 cursor-pointer'
+                        : 'border-[#332A40] bg-[#191620] text-[#6B617A] cursor-not-allowed'
+                    }`}
+                  >
+                    1회 소환 ({meta.currencyEmoji} {meta.drawCostSingle})
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="sf-draw-5"
+                    disabled={currencyBal < meta.drawCostFive}
+                    onClick={() => onDrawStarFestival(5)}
+                    className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all ${
+                      currencyBal >= meta.drawCostFive
+                        ? 'border-[#38BDF8] bg-gradient-to-b from-[#0284C7] to-[#1E3A8A] text-[#E0F2FE] hover:brightness-110 cursor-pointer shadow'
+                        : 'border-[#25303F] bg-[#141920] text-[#5B697A] cursor-not-allowed'
+                    }`}
+                  >
+                    5회 연성 ({meta.currencyEmoji} {meta.drawCostFive} · 할인!)
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#38BDF8]/65 bg-gradient-to-b from-[#132944] to-[#111524] p-4 @md:col-span-5 flex flex-col justify-between gap-3">
+                <div>
+                  <h4 className="font-display text-base font-black text-[#BAE6FD] flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-[#38BDF8]" />
+                    오늘의 별자리 소원
+                  </h4>
+                  <p className="text-xs text-[#C8DAEC] mt-1 leading-relaxed">
+                    매일 밤하늘에 소원을 빌어 별빛 조각 +45, 등용권 +2, 승급 인장 +2, 금화 +2,000을 받으세요!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="sf-daily-wish"
+                  disabled={evState.starFestivalLastWishDay >= save.day}
+                  onClick={onClaimStarFestivalWish}
+                  className={`w-full py-2.5 rounded-xl border-2 text-xs font-black transition-all ${
+                    evState.starFestivalLastWishDay < save.day
+                      ? 'border-[#38BDF8] bg-gradient-to-b from-[#0EA5E9] to-[#0369A1] text-[#F0F9FF] hover:brightness-110 cursor-pointer shadow'
+                      : 'border-[#283645] bg-[#141B22] text-[#617488] cursor-not-allowed'
+                  }`}
+                >
+                  {evState.starFestivalLastWishDay < save.day
+                    ? '오늘의 별자리 소원 빌기'
+                    : '오늘 소원 완료'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {subTab === 'SPECIAL' && activeEventId === 'imperial_banquet' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 @md:grid-cols-12 gap-3">
+                <div className="rounded-xl border border-[#34D399]/75 bg-gradient-to-b from-[#11352A] to-[#111715] p-4 @md:col-span-7 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-display text-base font-black text-[#D1FAE5] flex items-center gap-1.5">
+                        <UtensilsCrossed className="w-4 h-4 text-[#34D399]" />
+                        어선 진수성찬 보따리
+                      </h4>
+                      <span className="font-mono-num text-[11px] text-[#A7F3D0]">
+                        누적 {evState.imperialBanquetFeastCount}회
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#C1DBD1] mt-1 leading-relaxed">
+                      연회 인장으로 진수성찬을 열어보세요! 전설 <strong>만한전석 어선 특상</strong>에서 군량 1,200 + 금화 5,500 + 명장비결 200 + 등용권 3장이 지급됩니다.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      data-testid="ib-draw-1"
+                      disabled={currencyBal < meta.drawCostSingle}
+                      onClick={() => onDrawBanquetFeast(1)}
+                      className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all ${
+                        currencyBal >= meta.drawCostSingle
+                          ? 'border-[#34D399] bg-gradient-to-b from-[#059669] to-[#065F46] text-[#ECFDF5] hover:brightness-110 cursor-pointer'
+                          : 'border-[#253831] bg-[#131B18] text-[#5B7068] cursor-not-allowed'
+                      }`}
+                    >
+                      1회 진연 ({meta.currencyEmoji} {meta.drawCostSingle})
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="ib-draw-5"
+                      disabled={currencyBal < meta.drawCostFive}
+                      onClick={() => onDrawBanquetFeast(5)}
+                      className={`py-2.5 px-3 rounded-xl border-2 text-xs font-black transition-all ${
+                        currencyBal >= meta.drawCostFive
+                          ? 'border-[#FBBF24] bg-gradient-to-b from-[#B45309] to-[#78350F] text-[#FFFBEB] hover:brightness-110 cursor-pointer shadow'
+                          : 'border-[#3D3324] bg-[#1D1A15] text-[#6E6352] cursor-not-allowed'
+                      }`}
+                    >
+                      5회 진연 ({meta.currencyEmoji} {meta.drawCostFive} · 할인!)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#FBBF24]/65 bg-gradient-to-b from-[#2F2411] to-[#171310] p-4 @md:col-span-5 flex flex-col justify-between gap-3">
+                  <div>
+                    <h4 className="font-display text-base font-black text-[#FDE68A]">군주 일일 건배 포상</h4>
+                    <p className="text-xs text-[#DFD0B8] mt-1 leading-relaxed">
+                      장수들과 건배하며 매일 군량 +600, 금화 +3,000, 연회 인장 +45, 명장비결 +100을 수령하세요!
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="ib-daily-toast"
+                    disabled={evState.imperialBanquetLastToastDay >= save.day}
+                    onClick={onClaimBanquetToast}
+                    className={`w-full py-2.5 rounded-xl border-2 text-xs font-black transition-all ${
+                      evState.imperialBanquetLastToastDay < save.day
+                        ? 'border-[#34D399] bg-gradient-to-b from-[#10B981] to-[#047857] text-[#052E16] hover:brightness-110 cursor-pointer shadow'
+                        : 'border-[#2E3A35] bg-[#151B18] text-[#607069] cursor-not-allowed'
+                    }`}
+                  >
+                    {evState.imperialBanquetLastToastDay < save.day
+                      ? '오늘의 건배 진연 올리기'
+                      : '오늘 건배 완료'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 @lg:grid-cols-4 gap-2">
+                {IMPERIAL_BANQUET_MILESTONES.map((ms) => {
+                  const claimed = evState.claimedBanquetMilestones.includes(ms.count);
+                  const reached = evState.imperialBanquetFeastCount >= ms.count;
+                  return (
+                    <div
+                      key={ms.count}
+                      className={`rounded-xl border p-2.5 flex flex-col justify-between gap-2 ${
+                        claimed
+                          ? 'border-[#2D4F3E] bg-[#13211A]/80 opacity-80'
+                          : reached
+                          ? 'border-[#34D399] bg-gradient-to-b from-[#11352A] to-[#0D1E18]'
+                          : 'border-[#2E3038] bg-[#16171C]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between text-xs font-black">
+                          <span className={reached ? 'text-[#A7F3D0]' : 'text-[#C2C6CE]'}>{ms.title}</span>
+                          {claimed && <CheckCircle2 className="w-3.5 h-3.5 text-[#34D399]" />}
+                        </div>
+                        <div className="mt-1 flex flex-col gap-0.5 text-[10px] text-[#D8CBB8]">
+                          {formatRewardBundleSummary(ms.rewards).map((t) => (
+                            <span key={t}>{t}</span>
+                          ))}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!reached || claimed}
+                        onClick={() => onClaimBanquetMilestone(ms.count)}
+                        className={`w-full py-1.5 rounded-lg border text-[11px] font-extrabold ${
+                          claimed
+                            ? 'border-[#2E4F3D] bg-[#15281E] text-[#6EE7B7]'
+                            : reached
+                            ? 'border-[#34D399] bg-[#065F46] text-[#ECFDF5] hover:brightness-110 cursor-pointer'
+                            : 'border-[#33363E] bg-[#1C1E24] text-[#6C707A] cursor-not-allowed'
+                        }`}
+                      >
+                        {claimed ? '수령 완료' : reached ? '보상 받기' : `${evState.imperialBanquetFeastCount}/${ms.count}`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {subTab === 'SPECIAL' && activeEventId === 'christmas' && (
             <div className="grid grid-cols-1 @md:grid-cols-12 gap-3">
               <div className="rounded-xl border border-[#E06C75]/60 bg-gradient-to-b from-[#2B161A] to-[#14171D] p-4 @md:col-span-7 flex flex-col justify-between gap-3">
@@ -389,7 +887,7 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
                     </span>
                   </div>
                   <p className="text-xs text-[#D6C5C7] mt-1">
-                    성야의 종을 울려 소원 트리의 선물을 열어보세요. 전설 등급 <strong>성탄 대선물함</strong>에서는 명장비결 2권 + 금화 2,500 + 제련석 5개가 쏟아집니다!
+                    성야의 종을 울려 소원 트리의 선물을 열어보세요. 전설 등급 <strong>성탄 대선물함</strong>에서는 명장비결 140 + 금화 3,500 + 제련석 6 + 등용권 2장이 쏟아집니다!
                   </p>
                 </div>
 

@@ -762,9 +762,9 @@ test('9. Combo skills and AoE fire stratagems are completely removed while singl
 test('10. Legacy save import, equipment-skill isolation, and protected data invariants remain intact', () => {
   // Protected counts check
   const audit = auditSkillDuplicationSummary(SKILLS);
-  assert.equal(audit.totalSkillsRecordCount, 237);
+  assert.equal(audit.totalSkillsRecordCount, 238);
   assert.equal(audit.heroUniquePreservedCount, 80);
-  assert.equal(audit.regimentPreservedCount, 35);
+  assert.equal(audit.regimentPreservedCount, 36);
   assert.equal(audit.exactIdenticalTotalCount, 0);
   assert.equal(audit.generalExactDuplicateGroups.length, 0);
   assert.equal(audit.equipmentExactDuplicateGroups.length, 0);
@@ -1343,9 +1343,11 @@ test('21. Grand War Chronicle records milestones without duplication and imports
   assert.equal(imp.ok, true);
 });
 
-test('22. Achievement expansion (39 total) evaluates Samgong, Equipment Sets, Chronicle, and Tactics counts', () => {
-  assert.equal(ACHIEVEMENT_DEFS.length, 39);
+test('22. Achievement expansion (41 total) evaluates Samgong, Equipment Sets, Chronicle, and Tactics counts', () => {
+  assert.equal(ACHIEVEMENT_DEFS.length, 41);
   for (const newAchId of [
+    'ach_tower_40',
+    'ach_tower_50',
     'ach_hero_30',
     'ach_hero_45',
     'ach_samgong_3',

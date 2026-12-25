@@ -54,7 +54,11 @@ interface ActiveDuelState {
   rewardSummaryLabel: string;
 }
 
-export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
+const DUEL_ENEMY_PROFILES_BY_ID = new Map(
+  DUEL_STAGES.map((stage) => [stage.id, buildDuelEnemyCombatant(stage)])
+);
+
+export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = React.memo(({
   save,
   compact = false,
   onRecordDuelResult,
@@ -75,7 +79,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
     DUEL_STAGES[nextStageOrder - 1]?.id ?? DUEL_STAGES[0].id
   );
 
-  // Sort roster heroes by duel power descending
+  // Sort roster heroes by duel power descending (only recompute when combat-relevant state changes)
   const sortedCandidates = useMemo(() => {
     return Object.values(save.roster)
       .map((hero) => ({
@@ -83,7 +87,30 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
         profile: buildDuelPlayerCombatant(hero, save),
       }))
       .sort((a, b) => b.profile.power - a.profile.power);
-  }, [save]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    save.roster,
+    save.inventory,
+    save.buildings,
+    save.formationId,
+    save.formationLevels,
+    save.bonds,
+    save.deployedIds,
+    save.activeCitadelEdicts,
+    save.specialRegiments,
+    save.strategicFlags,
+    save.warArts,
+    save.commandSeals,
+    save.horses,
+    save.masterTreasures,
+    save.equippedMasterTreasures,
+    save.rpgTraitLevels,
+    save.heroStatShopLevels,
+    save.masterEmblems,
+    save.specialTalismans,
+    save.sacredRelics,
+    save.duelClearedStages,
+  ]);
 
   const [selectedHeroId, setSelectedHeroId] = useState<string>(
     sortedCandidates[0]?.hero.id ?? ''
@@ -95,7 +122,7 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
     DUEL_STAGES.find((s) => s.id === selectedStageId) ?? DUEL_STAGES[0];
 
   const enemyProfile = useMemo(
-    () => buildDuelEnemyCombatant(selectedStage),
+    () => DUEL_ENEMY_PROFILES_BY_ID.get(selectedStage.id) ?? buildDuelEnemyCombatant(selectedStage),
     [selectedStage]
   );
 
@@ -314,7 +341,8 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
             const cleared = clearedSet.has(stage.id);
             const isNext = stage.order === nextStageOrder && clearedCount < DUEL_STAGES.length;
             const isSel = stage.id === selectedStage.id;
-            const eProfile = buildDuelEnemyCombatant(stage);
+            const eProfile =
+              DUEL_ENEMY_PROFILES_BY_ID.get(stage.id) ?? buildDuelEnemyCombatant(stage);
 
             return (
               <button
@@ -956,4 +984,4 @@ export const DuelArenaPanel: React.FC<DuelArenaPanelProps> = ({
       </div>
     </div>
   );
-};
+});

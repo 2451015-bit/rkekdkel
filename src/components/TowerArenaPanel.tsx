@@ -22,12 +22,15 @@ import {
 } from '../data/gameData';
 import {
   MAX_TOWER_FLOORS,
+  TOWER_DIFFICULTIES,
+  TOWER_FLOOR_MODIFIERS,
   TOWER_FLOOR_SPECS,
   buildTowerFloorMission,
   formatRewardBundleLabel,
+  getTowerDifficultyDef,
 } from '../data/progressionData';
 import { resolveBossMechanicForMission } from '../data/bossMechanicsData';
-import { FormationId, GameSaveState, MissionDef, SkillDef } from '../types/game';
+import { FormationId, GameSaveState, MissionDef, SkillDef, TowerDifficultyId } from '../types/game';
 import { calculateEnemyDerived } from '../utils/combatMath';
 import {
   canSweepMission,
@@ -51,7 +54,18 @@ const TOWER_FORMATION_POOL_BY_TIER: Record<'LOW' | 'MID' | 'HIGH', FormationId[]
   HIGH: ['BAGUA', 'HEXAGRAM', 'IRON_BUCKET', 'BAISHUI', 'CRESCENT', 'ARROW'],
 };
 
-export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
+const FLOOR_BANDS = [
+  { id: 'ALL', label: '전체', min: 1, max: 50 },
+  { id: '1-10', label: '1~10', min: 1, max: 10 },
+  { id: '11-20', label: '11~20', min: 11, max: 20 },
+  { id: '21-30', label: '21~30', min: 21, max: 30 },
+  { id: '31-40', label: '31~40', min: 31, max: 40 },
+  { id: '41-50', label: '41~50', min: 41, max: 50 },
+] as const;
+
+type FloorBandId = (typeof FLOOR_BANDS)[number]['id'];
+
+export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = React.memo(({
   save,
   compact = false,
   compactLandscape = false,
@@ -63,6 +77,8 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
   const highestCleared = save.highestTowerFloor ?? 0;
   const nextChallengeFloor = Math.min(MAX_TOWER_FLOORS, highestCleared + 1);
   const [selectedFloor, setSelectedFloor] = useState<number>(nextChallengeFloor);
+  const [selectedDifficulty, setSelectedDifficulty] = useState<TowerDifficultyId>('NORMAL');
+  const [floorBand, setFloorBand] = useState<FloorBandId>('ALL');
   const [formationMode, setFormationMode] = useState<'FIXED' | 'RANDOM'>('FIXED');
   const [randomSeed, setRandomSeed] = useState<number>(1);
   const [sweepNotice, setSweepNotice] = useState<string | null>(null);
@@ -72,10 +88,20 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
     [save.towerClaimedFloors]
   );
 
+  const visibleFloorSpecs = useMemo(() => {
+    const band = FLOOR_BANDS.find((b) => b.id === floorBand) ?? FLOOR_BANDS[0];
+    return TOWER_FLOOR_SPECS.filter((s) => s.floor >= band.min && s.floor <= band.max);
+  }, [floorBand]);
+
+  const activeDiffDef = useMemo(
+    () => getTowerDifficultyDef(selectedDifficulty),
+    [selectedDifficulty]
+  );
+
   const selectedSpec = TOWER_FLOOR_SPECS[selectedFloor - 1] ?? TOWER_FLOOR_SPECS[0];
   const baseMission = useMemo(
-    () => buildTowerFloorMission(selectedFloor),
-    [selectedFloor]
+    () => buildTowerFloorMission(selectedFloor, { difficultyId: selectedDifficulty }),
+    [selectedFloor, selectedDifficulty]
   );
 
   const selectedMission = useMemo<MissionDef>(() => {
@@ -141,23 +167,43 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
   const isCleared = selectedFloor <= highestCleared;
   const isFirstClearClaimed = claimedFloors.has(selectedFloor);
 
+  const activeModifier = useMemo(
+    () =>
+      selectedMission.towerModifierId
+        ? TOWER_FLOOR_MODIFIERS[selectedMission.towerModifierId]
+        : null,
+    [selectedMission.towerModifierId]
+  );
+
   const bossTpl = ENEMY_TEMPLATES[selectedSpec.bossId];
-  const bossClass = bossTpl ? TROOP_CLASSES[bossTpl.defaultClass] : null;
-  const bossElem = bossTpl ? ELEMENT_INFO[bossTpl.element] : null;
-  const bossDerived = bossTpl
-    ? calculateEnemyDerived(
-        selectedSpec.bossId,
-        bossTpl.defaultClass,
-        selectedSpec.recommendedLevel,
-        selectedSpec.floor % 5 === 0,
-        selectedMission.difficulty
-      )
-    : null;
-  const bossSkills: SkillDef[] = bossTpl
-    ? [...new Set([bossTpl.signatureSkillId, ...bossTpl.equippedSkillIds])]
-        .map((id) => SKILLS[id])
-        .filter((sk): sk is SkillDef => Boolean(sk))
-    : [];
+  const resolvedBossClassId = selectedSpec.bossCustomClass ?? bossTpl?.defaultClass;
+  const resolvedBossElemId = selectedSpec.bossCustomElement ?? bossTpl?.element;
+  const bossClass = resolvedBossClassId ? TROOP_CLASSES[resolvedBossClassId] : null;
+  const bossElem = resolvedBossElemId ? ELEMENT_INFO[resolvedBossElemId] : null;
+  const bossDerived = useMemo(() => {
+    if (!bossTpl || !resolvedBossClassId) return null;
+    return calculateEnemyDerived(
+      selectedSpec.bossId,
+      resolvedBossClassId,
+      selectedMission.recommendedLevel,
+      selectedSpec.floor % 5 === 0,
+      selectedMission.difficulty
+    );
+  }, [
+    bossTpl,
+    resolvedBossClassId,
+    selectedSpec.bossId,
+    selectedSpec.floor,
+    selectedMission.recommendedLevel,
+    selectedMission.difficulty,
+  ]);
+
+  const bossSkills: SkillDef[] = useMemo(() => {
+    if (!bossTpl) return [];
+    return [...new Set([bossTpl.signatureSkillId, ...bossTpl.equippedSkillIds])]
+      .map((id) => SKILLS[id])
+      .filter((sk): sk is SkillDef => Boolean(sk));
+  }, [bossTpl]);
 
   const activeEnemyFormId: FormationId =
     selectedMission.enemyFormationId ?? selectedSpec.enemyFormationId;
@@ -195,11 +241,11 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-xs @xl:text-sm font-extrabold text-[#FFF0CE] truncate">
-                천하비무탑 · 30층 단계별 시련
+                천하비무탑 · {MAX_TOWER_FLOORS}층 단계별 시련
               </div>
               {!compact && (
                 <div className="text-[10.5px] text-[#CEB896] truncate">
-                  매 5층 수호 보스 · 등용패·명장비결·전설 병서
+                  독립 등반 콘텐츠(패왕토벌 별개) · 매 5층 수호보스 · 층별 전장 규칙
                 </div>
               )}
             </div>
@@ -209,15 +255,50 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
           </div>
         </div>
 
+        {/* Floor Band Filter Strip + Quick Jump */}
+        <div className="shrink-0 flex items-center justify-between gap-1.5 px-2 py-1.5 border-b border-[#3D2F21] bg-[#140F0B] overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1">
+            {FLOOR_BANDS.map((band) => {
+              const active = floorBand === band.id;
+              return (
+                <button
+                  key={band.id}
+                  type="button"
+                  onClick={() => setFloorBand(band.id)}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap cursor-pointer border ${
+                    active
+                      ? 'bg-[#352616] border-[#F2C15A] text-[#FFF0CE]'
+                      : 'bg-[#19130D] border-[#3A2D20] text-[#B7A68F] hover:border-[#7B5D38]'
+                  }`}
+                >
+                  {band.label}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setFloorBand('ALL');
+              setSelectedFloor(nextChallengeFloor);
+              setSweepNotice(null);
+            }}
+            className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-[#261B10] border border-[#D4A853]/70 text-[#F2C15A] hover:brightness-110 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            목표 {nextChallengeFloor}F
+          </button>
+        </div>
+
         {/* Scrollable Floor Ladder */}
         <div className={`flex-1 min-h-[140px] @xl:min-h-0 overflow-y-auto overscroll-contain ${isCompactView ? 'p-1.5 space-y-1' : 'p-2.5 space-y-1.5'}`}>
-          {TOWER_FLOOR_SPECS.map((spec) => {
+          {visibleFloorSpecs.map((spec) => {
             const floorUnlocked = spec.floor <= highestCleared + 1;
             const floorCleared = spec.floor <= highestCleared;
             const isCurrentTarget = spec.floor === nextChallengeFloor && highestCleared < MAX_TOWER_FLOORS;
             const isSel = spec.floor === selectedFloor;
             const isBossFloor = spec.floor % 5 === 0;
             const tpl = ENEMY_TEMPLATES[spec.bossId];
+            const modDef = spec.modifierId ? TOWER_FLOOR_MODIFIERS[spec.modifierId] : null;
 
             return (
               <button
@@ -261,29 +342,38 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
 
                   {tpl && (
                     <HeroPortrait
-                      src={tpl.portraitUrl}
-                      name={tpl.name}
-                      element={tpl.element}
+                      src={spec.bossCustomPortraitUrl ?? tpl.portraitUrl}
+                      name={spec.bossCustomName ?? tpl.name}
+                      element={spec.bossCustomElement ?? tpl.element}
                       size="xs"
                       isEnemy
                       onClick={(e) => {
                         e.stopPropagation();
                         inspectEnemy({
                           enemyId: spec.bossId,
+                          customName: spec.bossCustomName,
                           level: spec.recommendedLevel,
                           isBoss: isBossFloor,
                         });
                       }}
-                      title={`${tpl.name} 상세정보`}
+                      title={`${spec.bossCustomName ?? tpl.name} 상세정보`}
                       className={isBossFloor ? 'border-[#F2C15A]' : 'border-[#6E4F32]'}
                     />
                   )}
 
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1 min-w-0">
                       <span className="text-xs font-bold text-[#FAF0DC] truncate">
                         {spec.title}
                       </span>
+                      {modDef && (
+                        <span
+                          className="text-[9.5px] font-bold shrink-0"
+                          style={{ color: modDef.accentHex }}
+                        >
+                          · {modDef.shortTag}
+                        </span>
+                      )}
                       {isCurrentTarget && (
                         <span className="text-[9.5px] font-bold text-[#F2C15A] shrink-0">
                           · 도전
@@ -291,7 +381,7 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
                       )}
                     </div>
                     <div className="text-[10px] text-[#A89780] truncate">
-                      {tpl?.name ?? spec.bossId} · Lv.{spec.recommendedLevel} ·{' '}
+                      {spec.bossCustomName ?? tpl?.name ?? spec.bossId} · Lv.{spec.recommendedLevel + activeDiffDef.levelBonus} ·{' '}
                       <span className="text-[#E5BC66]">
                         {formatRewardBundleLabel(spec.firstClearReward)}
                       </span>
@@ -323,19 +413,20 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
           >
             <div className="flex items-start gap-2">
               <HeroPortrait
-                src={bossTpl.portraitUrl}
-                name={bossTpl.name}
-                element={bossTpl.element}
+                src={selectedSpec.bossCustomPortraitUrl ?? bossTpl.portraitUrl}
+                name={selectedSpec.bossCustomName ?? bossTpl.name}
+                element={selectedSpec.bossCustomElement ?? bossTpl.element}
                 size={isCompactView ? 'xs' : 'md'}
                 isEnemy
                 onClick={() =>
                   inspectEnemy({
                     enemyId: selectedSpec.bossId,
+                    customName: selectedSpec.bossCustomName,
                     level: selectedSpec.recommendedLevel,
                     isBoss: selectedSpec.floor % 5 === 0,
                   })
                 }
-                title={`${bossTpl.name} 전체 상세정보`}
+                title={`${selectedSpec.bossCustomName ?? bossTpl.name} 전체 상세정보`}
                 className="border-[#F2C15A] shrink-0 shadow-lg"
               />
               <div className="min-w-0 flex-1 space-y-1">
@@ -343,14 +434,14 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
                   <div className="min-w-0 flex items-center gap-1.5">
                     <span className="text-xs @xl:text-sm font-black text-[#FFF4DC] truncate">
                       {selectedSpec.floor % 5 === 0 ? '★ ' : ''}
-                      {bossTpl.name}
+                      {selectedSpec.bossCustomName ?? bossTpl.name}
                     </span>
                     <span className="text-[10.5px] font-bold text-[#F2C15A] truncate">
-                      {bossTpl.title}
+                      {selectedSpec.bossCustomTitle ?? bossTpl.title}
                     </span>
                   </div>
                   <span className="text-[10.5px] font-mono-num text-[#DFCAA2] shrink-0">
-                    Lv.{selectedSpec.recommendedLevel} · {bossClass.name} ·{' '}
+                    Lv.{selectedMission.recommendedLevel} · {bossClass.name} ·{' '}
                     <span style={{ color: bossElem.color }}>{bossElem.name}</span>
                   </span>
                 </div>
@@ -399,7 +490,7 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
                   ))}
                   {!compact && (
                     <span className="text-[10px] italic text-[#A8967B] truncate ml-auto">
-                      “{bossTpl.quote}”
+                      “{selectedSpec.bossCustomQuote ?? bossTpl.quote}”
                     </span>
                   )}
                 </div>
@@ -423,13 +514,13 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
                 {selectedSpec.floor}층 · {selectedSpec.title}
               </span>
               <span className="font-mono-num font-bold text-[#E5BC66] shrink-0">
-                권장 Lv.{selectedSpec.recommendedLevel}
+                권장 Lv.{selectedMission.recommendedLevel} · 난이도 {selectedMission.difficulty}
               </span>
             </div>
             {!isCompactView && (
               <div className="flex items-baseline justify-between gap-2">
                 <h2 className="text-base @2xl:text-lg font-bold text-[#F8EBD2] truncate">
-                  {selectedSpec.title}
+                  {selectedMission.title}
                 </h2>
                 <span className="inline-flex items-center gap-1 text-[10.5px] text-[#C4B49C] shrink-0">
                   <MapPin className="w-3 h-3 text-[#D4A853]" />
@@ -438,6 +529,70 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
               </div>
             )}
           </div>
+
+          {/* 4-Tier Difficulty Selector */}
+          <div className={`rounded-lg border border-[#5D4329] bg-[#16110C] ${isCompactView ? 'p-1.5 space-y-1' : 'p-2 space-y-1.5'}`}>
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="font-bold text-[#F2C15A]">시련 난이도 상태</span>
+              <span className="font-mono-num" style={{ color: activeDiffDef.accentHex }}>
+                {activeDiffDef.label} · 전리품 ×{activeDiffDef.rewardMult.toFixed(2)}
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              {TOWER_DIFFICULTIES.map((diff) => {
+                const active = selectedDifficulty === diff.id;
+                return (
+                  <button
+                    key={diff.id}
+                    type="button"
+                    data-testid={`tower-diff-${diff.id.toLowerCase()}`}
+                    onClick={() => setSelectedDifficulty(diff.id)}
+                    className={`rounded border px-1.5 py-1 text-center cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#2E2013] border-[#F2C15A] text-[#FFF4DC]'
+                        : 'bg-[#120E0B] border-[#382B20] text-[#9E8E78] hover:border-[#7B5D38]'
+                    }`}
+                  >
+                    <div className="text-[10.5px] font-extrabold leading-tight" style={active ? { color: diff.accentHex } : undefined}>
+                      {diff.shortLabel}
+                    </div>
+                    <div className="text-[9px] font-mono-num text-[#B7A68F]">
+                      ×{diff.rewardMult}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="text-[9.5px] text-[#C8B89A] truncate">
+              {activeDiffDef.desc}
+            </div>
+          </div>
+
+          {/* Floor Modifier Gimmick Banner */}
+          {activeModifier && (
+            <div
+              className={`rounded-lg border ${isCompactView ? 'px-2 py-1 text-[9.5px]' : 'p-2 space-y-0.5 text-[10.5px]'}`}
+              style={{
+                borderColor: `${activeModifier.accentHex}70`,
+                backgroundColor: 'rgba(20, 15, 12, 0.94)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-extrabold truncate" style={{ color: activeModifier.accentHex }}>
+                  전장 변조 · {activeModifier.name}
+                </span>
+                <span className="text-[9.5px] font-bold text-[#DFCAA2] shrink-0">
+                  {activeModifier.shortTag}
+                </span>
+              </div>
+              {!isCompactView && (
+                <>
+                  <p className="text-[#E5D5BC] leading-snug">{activeModifier.desc}</p>
+                  <p className="text-[9.5px] text-[#5ED098]">{activeModifier.tip}</p>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Enemy Formation Mode Selector (고정 vs 난이도별 랜덤 변동) */}
           <div className={`rounded-lg border border-[#5D4329] bg-[#16110C] ${isCompactView ? 'p-1.5 space-y-1' : 'p-2 space-y-1.5'}`}>
@@ -625,4 +780,4 @@ export const TowerArenaPanel: React.FC<TowerArenaPanelProps> = ({
       </div>
     </div>
   );
-};
+});

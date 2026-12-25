@@ -1174,7 +1174,7 @@ export function simulateBattle(
       name: e.name,
       title: e.title ?? tpl.title,
       era: e.era ?? tpl.era,
-      portraitUrl: tpl.portraitUrl,
+      portraitUrl: e.portraitUrl ?? tpl.portraitUrl,
       team: 'ENEMY',
       row: spawnPos.row,
       formationId: enemyFormationId,

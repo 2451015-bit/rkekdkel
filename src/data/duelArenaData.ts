@@ -170,6 +170,120 @@ export const DUEL_STAGES: DuelStageDef[] = [
     },
     dailyRepeatReward: { gold: 2800, fame: 360, stones: 8, seals: 5, masterBooks: 50, trainingTokens: 32 },
   },
+  {
+    id: 'duel_stage_11',
+    order: 11,
+    title: '하비 독안의 맹세',
+    subtitle: '발시담안의 맹장 하후돈과의 혈전',
+    enemyTemplateId: 'en_xiahoudun',
+    enemyLevel: 72,
+    isBoss: true,
+    difficultyWeight: 16,
+    loreQuote: '부모의 정혈을 어찌 버릴 수 있으랴! 이 한 몸으로 너의 창을 막아주마!',
+    firstClearReward: { gold: 9800, fame: 1550, stones: 20, seals: 24, tickets: 4, masterBooks: 360, trainingTokens: 110 },
+    dailyRepeatReward: { gold: 3000, fame: 390, stones: 9, seals: 6, masterBooks: 60, trainingTokens: 36 },
+  },
+  {
+    id: 'duel_stage_12',
+    order: 12,
+    title: '천수의 기린아 결투',
+    subtitle: '와룡의 제자 강유와의 정면 대결',
+    enemyTemplateId: 'en_jiangwei',
+    enemyLevel: 76,
+    isBoss: true,
+    difficultyWeight: 17,
+    loreQuote: '승상의 뜻을 이은 이 창이 어찌 꺾이리오! 전력을 다해 오너라!',
+    firstClearReward: { gold: 10800, fame: 1700, stones: 22, seals: 26, highBooks: 3, masterBooks: 400, trainingTokens: 120 },
+    dailyRepeatReward: { gold: 3250, fame: 420, stones: 9, seals: 6, masterBooks: 70, trainingTokens: 40 },
+  },
+  {
+    id: 'duel_stage_13',
+    order: 13,
+    title: '정군산 신궁 노익장',
+    subtitle: '백발백중의 명장 황충과의 극한 일합',
+    enemyTemplateId: 'en_huangzhong',
+    enemyLevel: 80,
+    isBoss: true,
+    difficultyWeight: 18,
+    loreQuote: '늙었다 비웃는 자의 투구는 이미 내 화살 끝에 꿰뚫렸느니라!',
+    firstClearReward: { gold: 12000, fame: 1880, stones: 24, seals: 28, tickets: 5, legendBooks: 2, trainingTokens: 132 },
+    dailyRepeatReward: { gold: 3500, fame: 460, stones: 10, seals: 7, masterBooks: 80, trainingTokens: 44 },
+  },
+  {
+    id: 'duel_stage_14',
+    order: 14,
+    title: '안문관 북방 철벽전',
+    subtitle: '불패의 명장 이목과의 수비·반격 일기토',
+    enemyTemplateId: 'en_limu',
+    enemyLevel: 84,
+    isBoss: true,
+    difficultyWeight: 19,
+    loreQuote: '공격의 빈틈을 기다려 단 한 합에 끝내는 것이 나의 무도다.',
+    firstClearReward: { gold: 13500, fame: 2100, stones: 26, seals: 30, horseSummon: 1, masterBooks: 460, trainingTokens: 145 },
+    dailyRepeatReward: { gold: 3800, fame: 500, stones: 11, seals: 7, masterBooks: 90, trainingTokens: 48 },
+  },
+  {
+    id: 'duel_stage_15',
+    order: 15,
+    title: '장평 노장 불굴전',
+    subtitle: '천하 명장 염파와의 혼신의 힘겨루기',
+    enemyTemplateId: 'en_lianpo',
+    enemyLevel: 88,
+    isBoss: true,
+    difficultyWeight: 20,
+    loreQuote: '한 끼에 쌀 한 말과 고기 열 근을 먹거늘, 아직 전장에 설 힘은 차고 넘친다!',
+    firstClearReward: { gold: 15200, fame: 2350, stones: 28, seals: 34, tickets: 5, legendBooks: 2, trainingTokens: 160 },
+    dailyRepeatReward: { gold: 4100, fame: 540, stones: 12, seals: 8, masterBooks: 100, trainingTokens: 52 },
+  },
+  {
+    id: 'duel_stage_16',
+    order: 16,
+    title: '막북 질풍 표기 결전',
+    subtitle: '전설의 표기장군 곽거병과의 초고속 결투',
+    enemyTemplateId: 'en_huoqubing',
+    enemyLevel: 92,
+    isBoss: true,
+    difficultyWeight: 22,
+    loreQuote: '생각할 틈은 주지 않는다. 바람보다 빠른 내 창을 받아내 보아라!',
+    firstClearReward: { gold: 17000, fame: 2650, stones: 30, seals: 38, horseSummon: 2, masterBooks: 540, trainingTokens: 175 },
+    dailyRepeatReward: { gold: 4500, fame: 590, stones: 13, seals: 8, masterBooks: 115, trainingTokens: 56 },
+  },
+  {
+    id: 'duel_stage_17',
+    order: 17,
+    title: '살신 무안군 극한 결전',
+    subtitle: '백전백승의 살신 백기와의 사생결단',
+    enemyTemplateId: 'en_baiqi',
+    enemyLevel: 96,
+    isBoss: true,
+    difficultyWeight: 24,
+    loreQuote: '네 무예가 진정 천하를 베기에 족한지 이 자리에서 증명해 보아라!',
+    firstClearReward: { gold: 19500, fame: 3000, stones: 34, seals: 42, tickets: 6, legendBooks: 3, trainingTokens: 195 },
+    dailyRepeatReward: { gold: 4900, fame: 650, stones: 14, seals: 9, masterBooks: 130, trainingTokens: 60 },
+  },
+  {
+    id: 'duel_stage_18',
+    order: 18,
+    title: '만고의 병성 최종 일기토',
+    subtitle: '병법의 정점 손무와의 신화급 최후 승부',
+    enemyTemplateId: 'en_sunwu',
+    enemyLevel: 102,
+    isBoss: true,
+    difficultyWeight: 26,
+    loreQuote: '싸움의 극치는 칼과 지략이 하나로 어우러지는 경지니라. 마지막 일합을 겨루자!',
+    firstClearReward: {
+      gold: 24000,
+      fame: 3600,
+      stones: 40,
+      seals: 50,
+      tickets: 8,
+      legendBooks: 4,
+      masterBooks: 700,
+      trainingTokens: 230,
+      masterTreasureMaterials: { crimson_cloud_silk: 4, master_forge_jade: 4 },
+    },
+    dailyRepeatReward: { gold: 5600, fame: 750, stones: 16, seals: 10, masterBooks: 160, trainingTokens: 70 },
+  },
 ];
 
 export const DUEL_PRESTIGE_RANKS: DuelPrestigeRank[] = [
@@ -220,6 +334,22 @@ export const DUEL_PRESTIGE_RANKS: DuelPrestigeRank[] = [
     accentColor: '#E879F9',
     bonusDesc: '결투 시 전 능력 +22% · 일기토 패왕 칭호 달성',
     statPctBonus: 22,
+  },
+  {
+    minCleared: 14,
+    title: '만고의 투신',
+    hanja: '闘神',
+    accentColor: '#38BDF8',
+    bonusDesc: '결투 시 전 능력 +27% · 태고 명장 돌파',
+    statPctBonus: 27,
+  },
+  {
+    minCleared: 18,
+    title: '신화 절정 무신',
+    hanja: '武神',
+    accentColor: '#FDE047',
+    bonusDesc: '결투 시 전 능력 +32% · 일기토 18관문 완전 제패',
+    statPctBonus: 32,
   },
 ];
 
@@ -582,13 +712,14 @@ export function resolveDuelTurnExchange(params: {
   let actualEnemyDmg = enemyHit.damage;
   if (playerStrikesFirst && nextEnemyHp <= 0) {
     actualEnemyDmg = 0;
+    if (playerHeal > 0) {
+      nextPlayerHp = Math.min(params.player.maxHp, params.playerHp + playerHeal);
+    }
   } else {
-    nextPlayerHp = Math.max(0, Math.min(params.player.maxHp, params.playerHp + playerHeal) - actualEnemyDmg);
-  }
-  if (!playerStrikesFirst && nextPlayerHp > 0 && playerHeal > 0) {
-    nextPlayerHp = Math.min(params.player.maxHp, nextPlayerHp + playerHeal);
-  } else if (playerStrikesFirst && nextEnemyHp <= 0 && playerHeal > 0) {
-    nextPlayerHp = Math.min(params.player.maxHp, params.playerHp + playerHeal);
+    nextPlayerHp = Math.max(
+      0,
+      Math.min(params.player.maxHp, params.playerHp + playerHeal) - actualEnemyDmg
+    );
   }
 
   const nextPlayerSp =

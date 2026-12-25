@@ -111,8 +111,8 @@ function createTestSave(duelClearedStages: string[] = []): GameSaveState {
   };
 }
 
-test('All 10 DUEL_STAGES reference valid ENEMY_TEMPLATES and scale monotonically', () => {
-  assert.equal(DUEL_STAGES.length, 10);
+test('All 18 DUEL_STAGES reference valid ENEMY_TEMPLATES and scale monotonically', () => {
+  assert.equal(DUEL_STAGES.length, 18);
   let prevOrder = 0;
   let prevLevel = 0;
   for (const stage of DUEL_STAGES) {
@@ -126,16 +126,16 @@ test('All 10 DUEL_STAGES reference valid ENEMY_TEMPLATES and scale monotonically
   }
 });
 
-test('getDuelPrestigeRank advances monotonically from 0 to 10 cleared stages', () => {
+test('getDuelPrestigeRank advances monotonically from 0 to 18 cleared stages', () => {
   assert.equal(getDuelPrestigeRank(0).statPctBonus, 0);
   let prevBonus = -1;
-  for (let i = 0; i <= 10; i++) {
+  for (let i = 0; i <= 18; i++) {
     const rank = getDuelPrestigeRank(i);
     assert.ok(rank.statPctBonus >= prevBonus);
     prevBonus = rank.statPctBonus;
   }
   assert.equal(
-    getDuelPrestigeRank(10).title,
+    getDuelPrestigeRank(18).title,
     DUEL_PRESTIGE_RANKS[DUEL_PRESTIGE_RANKS.length - 1].title
   );
 });
@@ -179,7 +179,7 @@ test('buildDuelPlayerCombatant, buildDuelEnemyCombatant, and resolveDuelTurnExch
   assert.ok(turnRes.logLines.length >= 2);
 });
 
-test('All 10 DUEL_STAGES include trainingTokens rewards and scale monotonically', () => {
+test('All 18 DUEL_STAGES include trainingTokens rewards and scale monotonically', () => {
   for (const stage of DUEL_STAGES) {
     assert.ok((stage.firstClearReward.trainingTokens ?? 0) > 0, `Stage ${stage.id} firstClearReward.trainingTokens`);
     assert.ok((stage.dailyRepeatReward.trainingTokens ?? 0) > 0, `Stage ${stage.id} dailyRepeatReward.trainingTokens`);
