@@ -13437,7 +13437,7 @@ export default function App() {
         <div
           className={
             activeBattle
-              ? `flex-1 min-h-0 w-full flex flex-col ${isPhoneViewport ? 'px-1.5 py-1' : 'px-2 py-1.5'}`
+              ? `flex-1 min-h-0 w-full flex flex-col ${isPhoneViewport ? 'px-0.5 py-0.5' : 'px-1 py-0.5'}`
               : save.started && !isPortraitPhone
               ? `flex-1 min-h-0 h-full w-full max-w-[1360px] mx-auto flex flex-col overflow-hidden ${
                   isCompactLandscape

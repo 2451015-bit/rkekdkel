@@ -284,10 +284,9 @@ export const BattleLeftUnitDrawer: React.FC<BattleLeftUnitDrawerProps> = React.m
         data-testid="battle-left-drawer-open"
         onClick={onToggleOpen}
         title="부대 편성 목록 열기"
-        className="pointer-events-auto classic-lacquer-panel flex flex-col items-center gap-0.5 rounded-r-[6px] border-l-0 hover:brightness-125 px-1.5 py-2 text-[#F0D99B] cursor-pointer transition-all"
+        className="pointer-events-auto classic-lacquer-panel flex items-center gap-0.5 rounded-r-[6px] border-l-0 hover:brightness-125 px-1.5 py-2 text-[#F0D99B] cursor-pointer transition-all"
       >
         <Users className="w-3.5 h-3.5" />
-        <span className="font-mono-num text-[8px] font-bold">{allyAliveCount}</span>
         <ChevronRight className="w-3 h-3" />
       </button>
     );
@@ -488,15 +487,6 @@ export const BattleBottomTerrainBar: React.FC<BattleBottomTerrainBarProps> = Rea
           </span>
         )}
       </div>
-
-      <button
-        type="button"
-        data-testid="battle-toggle-minimap-btn"
-        onClick={onToggleMinimap}
-        className="pointer-events-auto shrink-0 rounded bg-[#1A130D]/90 border border-[#4A3B2C] px-2 py-1 text-[9.5px] font-bold text-[#E6D5B8] hover:text-white cursor-pointer whitespace-nowrap"
-      >
-        {minimapVisible ? '미니맵 닫기' : '미니맵 열기'}
-      </button>
     </div>
   );
 });

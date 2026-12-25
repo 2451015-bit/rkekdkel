@@ -1552,7 +1552,7 @@ header .imperial-seal-emblem:hover {
 }
 
 .aura-floor-diamond {
-  transform: perspective(180px) rotateX(58deg) rotateZ(45deg);
+  transform: rotate(45deg) scaleY(0.58);
   transform-origin: center center;
 }
 
