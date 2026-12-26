@@ -90,6 +90,11 @@ import { ItemArt } from './ItemArt';
 import { SmartImg } from './SmartImg';
 import { HistoricalBondUnionHub } from './HistoricalBondUnionHub';
 import { useDetailInspect } from '../context/DetailInspectContext';
+import {
+  canAffordFinanceCost,
+  getHeroTroopResources,
+  getJointTrainingFinanceCost,
+} from '../systems/domestic/lordFinanceSystem';
 
 interface InteractionViewProps {
   roster: Record<string, HeroInstance>;
@@ -1606,54 +1611,85 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
                       </div>
                     </button>
 
-                    <button
-                      type="button"
-                      data-testid="camp-joint-training-btn"
-                      disabled={lastJointTrainingDay >= day || gold < 100 || !onJointTraining}
-                      onClick={() => {
-                        if (!onJointTraining || !validA || !validB || validA === validB) return;
-                        setLastDialogue(onJointTraining(validA, validB));
-                      }}
-                      className={`@sm:col-span-2 flex items-start gap-2.5 ${compact ? 'p-2.5' : 'p-3'} rounded-lg border-2 text-left transition-all ${
-                        lastJointTrainingDay < day && gold >= 100 && onJointTraining
-                          ? 'bg-gradient-to-b from-[#242116] to-[#17150E] border-[#C99C4A] hover:border-[#F5D689] cursor-pointer shadow'
-                          : 'bg-[#16100C] border-[#382B1E] opacity-55 cursor-not-allowed'
-                      }`}
-                    >
-                      <ItemArt
-                        src={SUPPLY_ART.scroll}
-                        name="합동 특훈"
-                        rarity="EPIC"
-                        size="xs"
-                        title="합동 특훈 상세 보기"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          inspectGeneric({
-                            title: '일일 합동 특훈',
-                            hanja: '訓',
-                            subtitle: '1일 1회 · 은화 100',
-                            badge: 'EXP +1,500',
-                            accentColor: '#F5D689',
-                            imageUrl: SUPPLY_ART.scroll,
-                            summary: '두 장수가 하루 한 번 합동 특훈을 진행해 양측 모두 병서 EXP +1,500, 인연도 +20, 친화 +8을 동시에 얻습니다.',
-                            sourceText: '인연 교류 · 막사 연회',
-                          });
-                        }}
-                      />
-                      <div>
-                        <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6] flex items-center gap-1.5`}>
-                          <Sparkles className="w-3.5 h-3.5 text-[#F5D689] shrink-0" />
-                          <span>
-                            {lastJointTrainingDay >= day
-                              ? '금일 합동 특훈 완료 (내일 가능)'
-                              : '합동 특훈 (1일 1회 · 은화 100)'}
-                          </span>
-                        </div>
-                        <div className="text-[11px] @xl:text-xs text-[#CBBAA0] mt-0.5">
-                          두 장수 모두 병서 EXP +1,500 · 인연도 +20 · 친화 +8 동시 수련
-                        </div>
-                      </div>
-                    </button>
+                    {(() => {
+                      const effSave = (saveSnapshot ?? { gold, food, fame, roster }) as GameSaveState;
+                      const jtCost = getJointTrainingFinanceCost(
+                        roster[validA]?.level ?? 1,
+                        roster[validB]?.level ?? 1,
+                        effSave
+                      );
+                      const finRes = getHeroTroopResources(effSave);
+                      const afford = canAffordFinanceCost(effSave, {
+                        gold: jtCost.gold,
+                        munitions: jtCost.munitions,
+                      });
+                      const canJt = lastJointTrainingDay < day && afford.ok && Boolean(onJointTraining);
+                      return (
+                        <button
+                          type="button"
+                          data-testid="camp-joint-training-btn"
+                          disabled={!canJt}
+                          onClick={() => {
+                            if (!onJointTraining || !validA || !validB || validA === validB) return;
+                            setLastDialogue(onJointTraining(validA, validB));
+                          }}
+                          className={`@sm:col-span-2 flex items-start gap-2.5 ${compact ? 'p-2.5' : 'p-3'} rounded-lg border-2 text-left transition-all ${
+                            canJt
+                              ? 'bg-gradient-to-b from-[#242116] to-[#17150E] border-[#C99C4A] hover:border-[#F5D689] cursor-pointer shadow'
+                              : 'bg-[#16100C] border-[#382B1E] opacity-65 cursor-not-allowed'
+                          }`}
+                        >
+                          <ItemArt
+                            src={SUPPLY_ART.scroll}
+                            name="합동 특훈"
+                            rarity="EPIC"
+                            size="xs"
+                            title="합동 특훈 상세 보기"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              inspectGeneric({
+                                title: '일일 합동 특훈',
+                                hanja: '訓',
+                                subtitle: `1일 1회 · 은전 ${jtCost.gold} · 군수품 ${jtCost.munitions}`,
+                                badge: 'EXP +1,500',
+                                accentColor: '#F5D689',
+                                imageUrl: SUPPLY_ART.scroll,
+                                summary: '두 장수가 하루 한 번 합동 특훈을 진행해 양측 모두 병서 EXP +1,500, 인연도 +20, 친화 +8을 동시에 얻습니다.',
+                                sourceText: '인연 교류 · 막사 연회',
+                              });
+                            }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-[#FFF3D6] flex flex-wrap items-center gap-1.5`}>
+                              <Sparkles className="w-3.5 h-3.5 text-[#F5D689] shrink-0" />
+                              <span>
+                                {lastJointTrainingDay >= day
+                                  ? '금일 합동 특훈 완료 (내일 가능)'
+                                  : `합동 특훈 (1일 1회 · 은전 ${jtCost.gold} · 군수품 ${jtCost.munitions})`}
+                              </span>
+                              {jtCost.warArtDiscountPct > 0 && lastJointTrainingDay < day && (
+                                <span className="text-[10px] font-mono-num text-[#7AE0AC]">
+                                  병법 -{jtCost.warArtDiscountPct}%
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] @xl:text-xs text-[#CBBAA0] mt-0.5">
+                              두 장수 모두 병서 EXP +1,500 · 인연도 +20 · 친화 +8 동시 수련
+                            </div>
+                            <div className="text-[10px] font-mono-num mt-0.5 flex flex-wrap gap-2">
+                              <span className="text-[#C8B28E]">
+                                보유: 은전 {finRes.gold.toLocaleString()} · 군수품 {finRes.munitions.toLocaleString()}
+                              </span>
+                              {lastJointTrainingDay < day && !afford.ok && (
+                                <span className="text-[#F09A8E] font-bold">
+                                  부족: {afford.missing.join(' · ')}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })()}
                   </div>
 
                   {lastDialogue && (

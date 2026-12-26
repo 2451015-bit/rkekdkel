@@ -16,6 +16,7 @@ import { normalizeExtendedProvinceStates } from '../territory/territorySystem';
 import { advanceCaravanTaxOnDay } from '../domestic/caravanTaxSystem';
 import { advanceStableFeedStorageOnDay } from '../domestic/stableFeedSystem';
 import { advanceChisoIndustryOnDay } from '../domestic/chisoIndustrySystem';
+import { settleDailyLordFinanceOnSave } from '../domestic/lordFinanceSystem';
 
 export interface NationalOverviewSummary {
   gold: number;
@@ -257,25 +258,34 @@ export function applyIntegratedGovernanceTurnStep(params: {
   );
   const stableTurn = advanceStableFeedStorageOnDay(caravanTurn.nextSave, nextDay);
   const industryTurn = advanceChisoIndustryOnDay(stableTurn.nextSave, nextDay);
+  const lordFinanceTurn = settleDailyLordFinanceOnSave(industryTurn.nextSave, nextDay, {
+    alreadySettledBaseEconGoldUpkeep: econ.troopGoldUpkeep,
+    alreadySettledBaseEconFoodUpkeep: econ.troopFoodUpkeep,
+  });
+
   const extraNotices = [
     ...economyTurn.notices,
     ...(caravanTurn.notice ? [caravanTurn.notice] : []),
     ...(stableTurn.notice ? [stableTurn.notice] : []),
     ...(industryTurn.notice ? [industryTurn.notice] : []),
   ];
-  const finalWarnings =
-    industryTurn.nextSave.stableFeedStorage?.shortageAlert
-      ? [...ledger.shortageWarnings, '마구간 사료 부족 경고: 저장소에 말 먹이를 보충하세요!']
-      : ledger.shortageWarnings;
+  const baseWarnings = lordFinanceTurn.nextSave.stableFeedStorage?.shortageAlert
+    ? [...ledger.shortageWarnings, '마구간 사료 부족 경고: 저장소에 말 먹이를 보충하세요!']
+    : ledger.shortageWarnings;
+  const finalWarnings = [...baseWarnings, ...lordFinanceTurn.warnings];
+
+  const finalLedger: NationalDailyLedger = {
+    ...ledger,
+    ...lordFinanceTurn.ledgerPatch,
+    shortageWarnings: finalWarnings,
+    jobGrowthEvents: [...ledger.jobGrowthEvents, ...extraNotices].slice(0, 10),
+  };
+
   return {
-    nextSave: industryTurn.nextSave,
-    ledger:
-      extraNotices.length > 0 || finalWarnings.length !== ledger.shortageWarnings.length
-        ? {
-            ...ledger,
-            shortageWarnings: finalWarnings,
-            jobGrowthEvents: [...ledger.jobGrowthEvents, ...extraNotices].slice(0, 10),
-          }
-        : ledger,
+    nextSave: {
+      ...lordFinanceTurn.nextSave,
+      lastDailyLedger: finalLedger,
+    },
+    ledger: finalLedger,
   };
 }

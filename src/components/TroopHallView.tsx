@@ -100,7 +100,13 @@ import {
   WarArtState,
   LegendarySecretArtId,
   LegendarySecretArtState,
+  GameSaveState,
 } from '../types/game';
+import {
+  canAffordFinanceCost,
+  getHeroTroopResources,
+  getSpecialRegimentDevCost,
+} from '../systems/domestic/lordFinanceSystem';
 import {
   LEGENDARY_SECRET_ARTS,
   normalizeLegendarySecretArtsState,
@@ -154,6 +160,9 @@ import { ItemArt } from './ItemArt';
 export interface TroopHallViewProps {
   gold: number;
   classManuals: number;
+  militaryFund?: number;
+  munitions?: number;
+  saveSnapshot?: GameSaveState;
   roster?: Record<string, HeroInstance>;
   inventory?: InventoryItem[];
   specialRegiments?: Record<string, SpecialRegimentState>;
@@ -272,6 +281,9 @@ function diffRegimentStats(
 export const TroopHallView: React.FC<TroopHallViewProps> = ({
   gold,
   classManuals,
+  militaryFund,
+  munitions,
+  saveSnapshot,
   roster = {},
   inventory = [],
   specialRegiments,
@@ -554,6 +566,30 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     setFeedback(null);
   };
 
+  const getEffectiveSave = (): GameSaveState => {
+    if (saveSnapshot) return saveSnapshot;
+    return {
+      gold,
+      militaryFund: militaryFund ?? 0,
+      munitions: munitions ?? 0,
+      food: 0,
+      warArts,
+      specialRegiments,
+      buildings,
+      conqueredProvinceIds,
+    } as GameSaveState;
+  };
+
+  const financeBalances = useMemo(() => {
+    if (saveSnapshot) return getHeroTroopResources(saveSnapshot);
+    return {
+      gold: Math.max(0, Math.round(gold)),
+      militaryFund: Math.max(0, Math.round(militaryFund ?? 0)),
+      food: 0,
+      munitions: Math.max(0, Math.round(munitions ?? 0)),
+    };
+  }, [saveSnapshot, gold, militaryFund, munitions]);
+
   const handleUnlockClick = (reg: SpecialRegimentDef) => {
     const prereq = canUnlockSpecialRegiment(reg.id, specialRegiments);
     if (!prereq.ok) {
@@ -563,11 +599,19 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
       });
       return;
     }
-    const goldCost = reg.unlockGold ?? 400;
-    const manualCost = reg.unlockManuals ?? 1;
-    if (gold < goldCost || classManuals < manualCost) {
+    const effSave = getEffectiveSave();
+    const devCost = getSpecialRegimentDevCost(reg.id, true, 1, effSave);
+    const goldCost = devCost.goldCost > 0 ? devCost.goldCost : reg.unlockGold ?? 400;
+    const manualCost = devCost.manualCost || reg.unlockManuals || 1;
+    const afford = canAffordFinanceCost(effSave, {
+      gold: goldCost,
+      militaryFund: devCost.militaryFundCost,
+      munitions: devCost.munitionsCost,
+    });
+    if (!afford.ok || classManuals < manualCost) {
+      const extras = classManuals < manualCost ? [`교본 ${classManuals}/${manualCost}`] : [];
       setFeedback({
-        text: `${reg.name} 해금에는 은화 ${goldCost.toLocaleString()} · 병종 교본 ${manualCost}개가 필요합니다.`,
+        text: `${reg.name} 해금 자원 부족 — ${[...afford.missing, ...extras].join(' · ')}`,
         tone: 'WARN',
       });
       return;
@@ -575,24 +619,36 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     const ok = onUnlockRegiment?.(reg.id, goldCost, manualCost) ?? false;
     if (ok) {
       setFeedback({
-        text: `${reg.name} (${reg.hanja}) 편제를 Lv.1로 정식 개방했습니다. 아래에서 전담 장수를 배속해 주세요.`,
+        text: `${reg.name} (${reg.hanja}) 편제를 Lv.1로 정식 개방했습니다. (은전 -${goldCost.toLocaleString()}, 군자금 -${devCost.militaryFundCost.toLocaleString()}, 군수품 -${devCost.munitionsCost.toLocaleString()})`,
         tone: 'INFO',
+      });
+    } else {
+      setFeedback({
+        text: `${reg.name} 해금 실패: 재정 자원을 다시 확인해 주세요.`,
+        tone: 'WARN',
       });
     }
   };
 
   const handleTrainClick = (reg: SpecialRegimentDef, steps = 1) => {
-    const trainGold = reg.trainGold ?? 150;
     const count = Math.max(1, Math.min(4, Math.floor(steps)));
-    const totalCost = trainGold * count;
-    if (gold < totalCost) {
+    const effSave = getEffectiveSave();
+    const devCost = getSpecialRegimentDevCost(reg.id, false, count, effSave);
+    const unitGold = Math.max(1, Math.round((devCost.goldCost > 0 ? devCost.goldCost : (reg.trainGold ?? 150) * count) / count));
+    const totalGold = devCost.goldCost > 0 ? devCost.goldCost : (reg.trainGold ?? 150) * count;
+    const afford = canAffordFinanceCost(effSave, {
+      gold: totalGold,
+      militaryFund: devCost.militaryFundCost,
+      munitions: devCost.munitionsCost,
+    });
+    if (!afford.ok) {
       setFeedback({
-        text: `병종 훈련에는 은화 ${totalCost.toLocaleString()}가 필요합니다.`,
+        text: `병종 훈련 자원 부족 — ${afford.missing.join(' · ')}`,
         tone: 'WARN',
       });
       return;
     }
-    const ok = onTrainRegiment?.(reg.id, trainGold, count) ?? false;
+    const ok = onTrainRegiment?.(reg.id, unitGold, count) ?? false;
     if (ok) {
       const rawNext = selectedState.progress + 25 * count;
       if (rawNext >= 100) {
@@ -613,10 +669,15 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
         }
       } else {
         setFeedback({
-          text: `${reg.name} 훈련 완료 (Lv.${selectedState.level} · 진도 ${rawNext}%)`,
+          text: `${reg.name} 훈련 완료 (Lv.${selectedState.level} · 진도 ${rawNext}%) · 은전 -${totalGold.toLocaleString()} · 군자금 -${devCost.militaryFundCost.toLocaleString()} · 군수품 -${devCost.munitionsCost.toLocaleString()}`,
           tone: 'INFO',
         });
       }
+    } else {
+      setFeedback({
+        text: `${reg.name} 훈련 실패: 은전·군자금·군수품 잔액을 확인해 주세요.`,
+        tone: 'WARN',
+      });
     }
   };
 
@@ -6507,77 +6568,136 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        {!ljState.unlocked ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const ok = onUnlockRegiment?.(ljReg.id, ljReg.unlockGold ?? 460, ljReg.unlockManuals ?? 2);
-                              setSpecialRegFeedback({
-                                text: ok
-                                  ? `[${ljReg.name}] 창설 해금 완료!`
-                                  : `해금에는 은화 ${ljReg.unlockGold ?? 460} · 병종 교본 ${ljReg.unlockManuals ?? 2}개가 필요합니다.`,
-                                tone: ok ? 'INFO' : 'WARN',
-                              });
-                            }}
-                            className="px-3 py-1.5 rounded bg-gradient-to-b from-[#E58E52] to-[#B05722] hover:brightness-110 border border-[#FFC69E]/80 text-[#140A05] font-extrabold cursor-pointer"
-                          >
-                            창설 해금 (은화 {ljReg.unlockGold ?? 460} · 교본 {ljReg.unlockManuals ?? 2})
-                          </button>
-                        ) : ljState.level >= MAX_REGIMENT_LEVEL && ljState.progress >= 100 ? (
-                          <span className="px-3 py-1 rounded border border-[#55B985] bg-[#163022] text-[#87E6B0] font-bold">
-                            정예 훈련 완수
-                          </span>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (gold < ljTrainGold) {
-                                  setSpecialRegFeedback({
-                                    text: `${ljReg.name} 훈련에는 은화 ${ljTrainGold.toLocaleString()}가 필요합니다.`,
-                                    tone: 'WARN',
-                                  });
-                                  return;
-                                }
-                                const ok = onTrainRegiment?.(ljReg.id, ljTrainGold, 1) ?? false;
-                                if (ok) {
-                                  setSpecialRegFeedback({
-                                    text: `${ljReg.name} 훈련 완료 (+25%)`,
-                                    tone: 'INFO',
-                                  });
-                                }
-                              }}
-                              className="px-3 py-1.5 rounded bg-gradient-to-b from-[#B85722] to-[#7C3410] hover:brightness-110 border border-[#FFB885]/80 text-[#FFF2E8] font-bold cursor-pointer"
-                            >
-                              훈련 +25% (은화 {ljTrainGold})
-                            </button>
-                            {ljLvUpSteps > 1 && (
+                        {(() => {
+                          const effSave = getEffectiveSave();
+                          const ljUnlockCost = getSpecialRegimentDevCost(ljReg.id, true, 1, effSave);
+                          const ljTrain1 = getSpecialRegimentDevCost(ljReg.id, false, 1, effSave);
+                          const ljTrainBatch = getSpecialRegimentDevCost(ljReg.id, false, ljLvUpSteps, effSave);
+                          const ljUnlockGold = ljUnlockCost.goldCost > 0 ? ljUnlockCost.goldCost : ljReg.unlockGold ?? 460;
+                          const ljUnlockManuals = ljUnlockCost.manualCost || ljReg.unlockManuals || 2;
+                          const ljUnlockAfford = canAffordFinanceCost(effSave, {
+                            gold: ljUnlockGold,
+                            militaryFund: ljUnlockCost.militaryFundCost,
+                            munitions: ljUnlockCost.munitionsCost,
+                          });
+                          const canUnlockLj = ljUnlockAfford.ok && classManuals >= ljUnlockManuals;
+                          const canTrain1 = canAffordFinanceCost(effSave, {
+                            gold: ljTrain1.goldCost,
+                            militaryFund: ljTrain1.militaryFundCost,
+                            munitions: ljTrain1.munitionsCost,
+                          });
+                          const canTrainBatch = canAffordFinanceCost(effSave, {
+                            gold: ljTrainBatch.goldCost,
+                            militaryFund: ljTrainBatch.militaryFundCost,
+                            munitions: ljTrainBatch.munitionsCost,
+                          });
+                          return !ljState.unlocked ? (
+                            <div className="flex flex-col items-end gap-1">
                               <button
                                 type="button"
+                                disabled={!canUnlockLj}
                                 onClick={() => {
-                                  const need = ljTrainGold * ljLvUpSteps;
-                                  if (gold < need) {
-                                    setSpecialRegFeedback({
-                                      text: `일괄 훈련에는 은화 ${need.toLocaleString()}가 필요합니다.`,
-                                      tone: 'WARN',
-                                    });
-                                    return;
-                                  }
-                                  const ok = onTrainRegiment?.(ljReg.id, ljTrainGold, ljLvUpSteps) ?? false;
-                                  if (ok) {
-                                    setSpecialRegFeedback({
-                                      text: `${ljReg.name} +1레벨 일괄 훈련 완료!`,
-                                      tone: 'INFO',
-                                    });
-                                  }
+                                  const ok = onUnlockRegiment?.(ljReg.id, ljUnlockGold, ljUnlockManuals);
+                                  setSpecialRegFeedback({
+                                    text: ok
+                                      ? `[${ljReg.name}] 창설 해금 완료!`
+                                      : `자원 부족 — ${[...ljUnlockAfford.missing, ...(classManuals < ljUnlockManuals ? [`교본 ${classManuals}/${ljUnlockManuals}`] : [])].join(' · ')}`,
+                                    tone: ok ? 'INFO' : 'WARN',
+                                  });
                                 }}
-                                className="px-3 py-1.5 rounded border border-[#FFB07C] bg-[#361A0D] hover:brightness-110 text-[#FFE0C8] font-bold cursor-pointer"
+                                className={`px-3 py-1.5 rounded border font-extrabold ${
+                                  canUnlockLj
+                                    ? 'bg-gradient-to-b from-[#E58E52] to-[#B05722] hover:brightness-110 border-[#FFC69E]/80 text-[#140A05] cursor-pointer'
+                                    : 'bg-[#2A1B12] border-[#6E442C] text-[#9E7C68] cursor-not-allowed'
+                                }`}
                               >
-                                +1레벨 (은화 {(ljTrainGold * ljLvUpSteps).toLocaleString()})
+                                창설 해금 (은 {ljUnlockGold.toLocaleString()} · 자금 {ljUnlockCost.militaryFundCost} · 군수 {ljUnlockCost.munitionsCost} · 교본 {ljUnlockManuals}
+                                {ljUnlockCost.warArtDiscountPct > 0 ? ` · 병법 -${ljUnlockCost.warArtDiscountPct}%` : ''})
                               </button>
-                            )}
-                          </>
-                        )}
+                              <div className="text-[10px] font-mono-num text-[#DFCAA2]">
+                                보유: 은 {financeBalances.gold.toLocaleString()} · 자금 {financeBalances.militaryFund.toLocaleString()} · 군수 {financeBalances.munitions.toLocaleString()} · 교본 {classManuals}
+                                {!canUnlockLj && (
+                                  <span className="text-[#F09A8E] ml-1">
+                                    (부족)
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ) : ljState.level >= MAX_REGIMENT_LEVEL && ljState.progress >= 100 ? (
+                            <span className="px-3 py-1 rounded border border-[#55B985] bg-[#163022] text-[#87E6B0] font-bold">
+                              정예 훈련 완수
+                            </span>
+                          ) : (
+                            <div className="flex flex-col items-end gap-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={!canTrain1.ok}
+                                  onClick={() => {
+                                    if (!canTrain1.ok) {
+                                      setSpecialRegFeedback({
+                                        text: `${ljReg.name} 훈련 자원 부족 — ${canTrain1.missing.join(' · ')}`,
+                                        tone: 'WARN',
+                                      });
+                                      return;
+                                    }
+                                    const ok = onTrainRegiment?.(ljReg.id, ljTrain1.goldCost || ljTrainGold, 1) ?? false;
+                                    if (ok) {
+                                      setSpecialRegFeedback({
+                                        text: `${ljReg.name} 훈련 완료 (+25%)`,
+                                        tone: 'INFO',
+                                      });
+                                    }
+                                  }}
+                                  className={`px-3 py-1.5 rounded border font-bold ${
+                                    canTrain1.ok
+                                      ? 'bg-gradient-to-b from-[#B85722] to-[#7C3410] hover:brightness-110 border-[#FFB885]/80 text-[#FFF2E8] cursor-pointer'
+                                      : 'bg-[#2A1B12] border-[#6E442C] text-[#9E7C68] cursor-not-allowed'
+                                  }`}
+                                >
+                                  훈련 +25% (은 {ljTrain1.goldCost.toLocaleString()} · 자금 {ljTrain1.militaryFundCost} · 군수 {ljTrain1.munitionsCost}
+                                  {ljTrain1.warArtDiscountPct > 0 ? ` · -${ljTrain1.warArtDiscountPct}%` : ''})
+                                </button>
+                                {ljLvUpSteps > 1 && (
+                                  <button
+                                    type="button"
+                                    disabled={!canTrainBatch.ok}
+                                    onClick={() => {
+                                      if (!canTrainBatch.ok) {
+                                        setSpecialRegFeedback({
+                                          text: `일괄 훈련 자원 부족 — ${canTrainBatch.missing.join(' · ')}`,
+                                          tone: 'WARN',
+                                        });
+                                        return;
+                                      }
+                                      const unitG = Math.max(1, Math.round((ljTrainBatch.goldCost || ljTrainGold * ljLvUpSteps) / ljLvUpSteps));
+                                      const ok = onTrainRegiment?.(ljReg.id, unitG, ljLvUpSteps) ?? false;
+                                      if (ok) {
+                                        setSpecialRegFeedback({
+                                          text: `${ljReg.name} +1레벨 일괄 훈련 완료!`,
+                                          tone: 'INFO',
+                                        });
+                                      }
+                                    }}
+                                    className={`px-3 py-1.5 rounded border font-bold ${
+                                      canTrainBatch.ok
+                                        ? 'border-[#FFB07C] bg-[#361A0D] hover:brightness-110 text-[#FFE0C8] cursor-pointer'
+                                        : 'border-[#543726] bg-[#21150E] text-[#8F705D] cursor-not-allowed'
+                                    }`}
+                                  >
+                                    +1레벨 (은 {ljTrainBatch.goldCost.toLocaleString()} · 자금 {ljTrainBatch.militaryFundCost} · 군수 {ljTrainBatch.munitionsCost})
+                                  </button>
+                                )}
+                              </div>
+                              <div className="text-[10px] font-mono-num text-[#DFCAA2]">
+                                보유: 은 {financeBalances.gold.toLocaleString()} · 자금 {financeBalances.militaryFund.toLocaleString()} · 군수 {financeBalances.munitions.toLocaleString()}
+                                {ljTrain1.warArtDiscountPct > 0 && (
+                                  <span className="text-[#7AE0AC] ml-1">병법 할인 -{ljTrain1.warArtDiscountPct}% 적용</span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -7147,10 +7267,16 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
-            <div className="flex items-center gap-3 font-mono-num text-[#C8B79E] mr-1">
+          <div className="flex flex-col items-end gap-1.5 shrink-0 text-xs">
+            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 font-mono-num text-[#C8B79E]">
               <span>
-                은화 <strong className="text-[#F0C562] tabular-nums">{gold.toLocaleString()}</strong>
+                은전 <strong className="text-[#F0C562] tabular-nums">{financeBalances.gold.toLocaleString()}</strong>
+              </span>
+              <span>
+                군자금 <strong className="text-[#8AC4FF] tabular-nums">{financeBalances.militaryFund.toLocaleString()}</strong>
+              </span>
+              <span>
+                군수품 <strong className="text-[#F5B041] tabular-nums">{financeBalances.munitions.toLocaleString()}</strong>
               </span>
               <span>
                 교본 <strong className="text-[#5ED098] tabular-nums">{classManuals}</strong>
@@ -7160,24 +7286,57 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             {!selectedState.unlocked ? (
               (() => {
                 const prereq = canUnlockSpecialRegiment(selectedRegiment.id, specialRegiments);
+                const effSave = getEffectiveSave();
+                const unlockCost = getSpecialRegimentDevCost(selectedRegiment.id, true, 1, effSave);
+                const finalGold = unlockCost.goldCost > 0 ? unlockCost.goldCost : selectedRegiment.unlockGold ?? 400;
+                const finalManuals = unlockCost.manualCost || selectedRegiment.unlockManuals || 1;
+                const afford = canAffordFinanceCost(effSave, {
+                  gold: finalGold,
+                  militaryFund: unlockCost.militaryFundCost,
+                  munitions: unlockCost.munitionsCost,
+                });
+                const manualShort = classManuals < finalManuals;
+                const canUnlock = prereq.ok && afford.ok && !manualShort;
                 return (
-                  <button
-                    type="button"
-                    data-testid={`unlock-regiment-${selectedRegiment.id}`}
-                    onClick={() => handleUnlockClick(selectedRegiment)}
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded font-bold transition-all cursor-pointer whitespace-nowrap shadow ${
-                      prereq.ok
-                        ? 'bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A]'
-                        : 'border border-[#7A5B32] bg-[#24180D] text-[#E6B8A8] hover:border-[#C87D55]'
-                    }`}
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>
-                      {prereq.ok
-                        ? `해금하기 (은화 ${selectedRegiment.unlockGold ?? 400} · 교본 ${selectedRegiment.unlockManuals ?? 1})`
-                        : `${prereq.requiredName} Lv.${prereq.requiredLevel} 필요 (${prereq.currentLevel ?? 0}/${prereq.requiredLevel})`}
-                    </span>
-                  </button>
+                  <div className="flex flex-col items-end gap-1">
+                    <button
+                      type="button"
+                      data-testid={`unlock-regiment-${selectedRegiment.id}`}
+                      disabled={prereq.ok && !canUnlock}
+                      onClick={() => handleUnlockClick(selectedRegiment)}
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded font-bold transition-all whitespace-nowrap shadow ${
+                        !prereq.ok
+                          ? 'border border-[#7A5B32] bg-[#24180D] text-[#E6B8A8] hover:border-[#C87D55] cursor-pointer'
+                          : canUnlock
+                          ? 'bg-gradient-to-b from-[#E3B860] to-[#C29237] hover:brightness-110 text-[#14100A] cursor-pointer'
+                          : 'border border-[#6B4A3A] bg-[#261914] text-[#B8988A] cursor-not-allowed'
+                      }`}
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>
+                        {prereq.ok
+                          ? `해금하기 (은전 ${finalGold.toLocaleString()} · 군자금 ${unlockCost.militaryFundCost.toLocaleString()} · 군수품 ${unlockCost.munitionsCost.toLocaleString()} · 교본 ${finalManuals})`
+                          : `${prereq.requiredName} Lv.${prereq.requiredLevel} 필요 (${prereq.currentLevel ?? 0}/${prereq.requiredLevel})`}
+                      </span>
+                    </button>
+                    {prereq.ok && (
+                      <div className="text-[10px] font-mono-num flex flex-wrap items-center justify-end gap-2">
+                        <span className="text-[#C8B79E]">
+                          최종 비용: 은 {finalGold.toLocaleString()} · 자금 {unlockCost.militaryFundCost.toLocaleString()} · 군수 {unlockCost.munitionsCost.toLocaleString()}
+                        </span>
+                        {unlockCost.warArtDiscountPct > 0 ? (
+                          <span className="text-[#7AE0AC] font-bold">병법 할인 -{unlockCost.warArtDiscountPct}%</span>
+                        ) : (
+                          <span className="text-[#8E7C64]">병법 할인 0%</span>
+                        )}
+                        {(!afford.ok || manualShort) && (
+                          <span className="text-[#F09A8E] font-bold">
+                            부족: {[...afford.missing, ...(manualShort ? [`교본 ${classManuals}/${finalManuals}`] : [])].join(' · ')}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 );
               })()
             ) : selectedState.level >= MAX_REGIMENT_LEVEL && selectedState.progress >= 100 ? (
@@ -7187,33 +7346,68 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             ) : (
               (() => {
                 const lvUpSteps = Math.max(1, Math.ceil((100 - selectedState.progress) / 25));
-                const trainGold = selectedRegiment.trainGold ?? 150;
-                const lvUpGold = trainGold * lvUpSteps;
+                const effSave = getEffectiveSave();
+                const train1 = getSpecialRegimentDevCost(selectedRegiment.id, false, 1, effSave);
+                const trainBatch = getSpecialRegimentDevCost(selectedRegiment.id, false, lvUpSteps, effSave);
+                const afford1 = canAffordFinanceCost(effSave, {
+                  gold: train1.goldCost,
+                  militaryFund: train1.militaryFundCost,
+                  munitions: train1.munitionsCost,
+                });
+                const affordBatch = canAffordFinanceCost(effSave, {
+                  gold: trainBatch.goldCost,
+                  militaryFund: trainBatch.militaryFundCost,
+                  munitions: trainBatch.munitionsCost,
+                });
                 return (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleTrainClick(selectedRegiment, 1)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-gradient-to-b from-[#9E2B1E] to-[#6B180F] hover:brightness-110 border border-[#E5BC66]/80 text-[#FFF2CE] font-bold transition-all cursor-pointer whitespace-nowrap shadow"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-[#F3CA67]" />
-                      <span>훈련하기 +25% (은화 {trainGold})</span>
-                    </button>
-                    {lvUpSteps > 1 && (
+                  <div className="flex flex-col items-end gap-1">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => handleTrainClick(selectedRegiment, lvUpSteps)}
-                        className="inline-flex items-center gap-1 px-3 py-2 rounded bg-[#5E1C14] hover:brightness-110 border border-[#F3CA67]/80 text-[#FFEAB0] font-bold transition-all cursor-pointer whitespace-nowrap shadow"
+                        disabled={!afford1.ok}
+                        onClick={() => handleTrainClick(selectedRegiment, 1)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded border font-bold transition-all whitespace-nowrap shadow ${
+                          afford1.ok
+                            ? 'bg-gradient-to-b from-[#9E2B1E] to-[#6B180F] hover:brightness-110 border-[#E5BC66]/80 text-[#FFF2CE] cursor-pointer'
+                            : 'bg-[#261914] border-[#6B4A3A] text-[#B8988A] cursor-not-allowed'
+                        }`}
                       >
+                        <Sparkles className="w-3.5 h-3.5 text-[#F3CA67]" />
                         <span>
-                          {selectedState.level >= MAX_REGIMENT_LEVEL
-                            ? `만렙 완성 +${100 - selectedState.progress}%`
-                            : '+1레벨 일괄'}{' '}
-                          (은화 {lvUpGold.toLocaleString()})
+                          훈련하기 +25% (은 {train1.goldCost.toLocaleString()} · 자금 {train1.militaryFundCost.toLocaleString()} · 군수 {train1.munitionsCost.toLocaleString()})
                         </span>
                       </button>
-                    )}
-                  </>
+                      {lvUpSteps > 1 && (
+                        <button
+                          type="button"
+                          disabled={!affordBatch.ok}
+                          onClick={() => handleTrainClick(selectedRegiment, lvUpSteps)}
+                          className={`inline-flex items-center gap-1 px-3 py-2 rounded border font-bold transition-all whitespace-nowrap shadow ${
+                            affordBatch.ok
+                              ? 'bg-[#5E1C14] hover:brightness-110 border-[#F3CA67]/80 text-[#FFEAB0] cursor-pointer'
+                              : 'bg-[#21150E] border-[#593F30] text-[#9E8070] cursor-not-allowed'
+                          }`}
+                        >
+                          <span>
+                            {selectedState.level >= MAX_REGIMENT_LEVEL
+                              ? `만렙 완성 +${100 - selectedState.progress}%`
+                              : '+1레벨 일괄'}{' '}
+                            (은 {trainBatch.goldCost.toLocaleString()} · 자금 {trainBatch.militaryFundCost.toLocaleString()} · 군수 {trainBatch.munitionsCost.toLocaleString()})
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="text-[10px] font-mono-num flex flex-wrap items-center justify-end gap-2">
+                      {train1.warArtDiscountPct > 0 ? (
+                        <span className="text-[#7AE0AC] font-bold">병법 할인 -{train1.warArtDiscountPct}% 적용</span>
+                      ) : (
+                        <span className="text-[#8E7C64]">병법 할인 0%</span>
+                      )}
+                      {!afford1.ok && (
+                        <span className="text-[#F09A8E] font-bold">부족: {afford1.missing.join(' · ')}</span>
+                      )}
+                    </div>
+                  </div>
                 );
               })()
             )}

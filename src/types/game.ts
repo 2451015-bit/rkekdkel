@@ -908,6 +908,20 @@ export interface HeroInstance {
     magPct?: number;
     expiresDay: number;
   };
+  /** 장수별 현재 보유 병력 (실제 전투 진입 병력과 동기화 — 생존 및 출전 가능 병력 기준) */
+  currentTroops?: number;
+  /** 장수별 최대 편제 병력 */
+  maxTroops?: number;
+  /** 전투 후 치료 가능한 부상 병력 */
+  woundedTroops?: number;
+  /** 누적 전투 전사 병력 (치료 불가 실제 손실) */
+  battleDeadTroops?: number;
+  /** 전투 중 장수 쓰러짐(사망 이벤트) 대기 상태 — 영구 삭제 없이 복귀/장례 분리 관리 */
+  isFallenInBattle?: boolean;
+  /** 사망 비용이 이미 청구된 battleRunId (중복 청구 방지) */
+  fallenBattleRunId?: string;
+  /** 마지막으로 병력 손실/부상 분류가 반영된 battleRunId */
+  lastCasualtyBattleRunId?: string;
 }
 
 export type BondCategory = 'OATH' | 'TRUST' | 'MENTOR' | 'RIVAL' | 'COMRADE';
@@ -1456,6 +1470,13 @@ export interface BattleUnit {
   ldr?: number;
   troopClass: TroopClassId;
   element: ElementType;
+  elementLevel?: number;
+  /** 전투 시작 시 실제 진입 병력(HP 상한 — 회복이 시작 병력을 초과하지 않도록 보장) */
+  battleStartHp?: number;
+  /** 전투 중 실제 회복된 누적 병력 */
+  inBattleHealedTotal?: number;
+  /** 동일 턴 중복 자체 회복 방지용 마지막 발동 턴 */
+  lastSelfHealTurn?: number;
   traits: string[];
   stats: DerivedStats;
   hp: number;
@@ -1548,6 +1569,67 @@ export interface BattleResultSummary {
   battleRunId?: string;
   defeatedEnemyIds?: string[];
   battleLootRewards?: BattleLootDropEntry[];
+  /** 전투 종료 시 장수별 잔존 병력 비율 (0..1) — 실제 장수 병력 손실/회복 반영용 */
+  heroEndTroopRatios?: Record<string, number>;
+  /** 전투 시 소모된 출정 보급 군량 */
+  supplyFoodConsumed?: number;
+  /** 전투 승리 전리품 군자금·군수품 */
+  militaryFundEarned?: number;
+  munitionsEarned?: number;
+  /** 4차 통합 개선: 전투 종료 후 병력 분류 · 회복 · 무료 치료 · 장수 사망 비용 요약 */
+  recoveryReport?: BattleRecoveryReport;
+}
+
+export interface BattleHeroTroopReport {
+  heroId: string;
+  heroName: string;
+  startTroops: number;
+  inBattleHealed: number;
+  survivingTroops: number;
+  woundedTroops: number;
+  deadTroops: number;
+  element: ElementType;
+  elementAffinityScore: number;
+  elementAffinityMult: number;
+  healSkillNames: string[];
+  freeHealCoveredTroops: number;
+  estimatedTreatmentGold: number;
+  estimatedTreatmentFood: number;
+  estimatedTreatmentMunitions: number;
+  treatmentDiscountReasons: string[];
+  isFallen: boolean;
+}
+
+export interface BattleHeroDeathCostEntry {
+  heroId: string;
+  heroName: string;
+  baseGrade: 'B' | 'A' | 'S' | 'EX';
+  officeTitle: string | null;
+  funeralCost: number;
+  condolenceCost: number;
+  commandReplacementCost: number;
+  regimentReorgCost: number;
+  totalGoldCost: number;
+  totalFoodCost: number;
+  totalMunitionsCost: number;
+  basisSummary: string;
+  revivalFeeGold: number;
+  revivalFeeFood: number;
+  revivalFeeMunitions: number;
+}
+
+export interface BattleRecoveryReport {
+  battleRunId: string;
+  heroReports: BattleHeroTroopReport[];
+  deathCosts: BattleHeroDeathCostEntry[];
+  totalStartTroops: number;
+  totalInBattleHealed: number;
+  totalSurvivingTroops: number;
+  totalWoundedTroops: number;
+  totalDeadTroops: number;
+  totalDeathGoldCost: number;
+  totalDeathFoodCost: number;
+  totalDeathMunitionsCost: number;
 }
 
 export interface CollectionDef {
@@ -2453,6 +2535,22 @@ export interface GameSaveState {
   stableFeedStorage?: StableFeedStorageState;
   // 치소 체계화 생산·채집(농업/축산/어류/광산/벌목)·요리·보석세공·가구 배치 시스템
   chisoIndustry?: ChisoIndustryState;
+  // 통합 군주 재정 및 군대 유지 시스템 (기존 gold=은전, food=군량 재사용)
+  /** 군자금: 병종 개발, 특수 병종 해금, 군영·연무장 시설 투자 */
+  militaryFund?: number;
+  /** 군수품: 특수 병종 개발·유지, 고급·특화 훈련, 군사 장비 비용 */
+  munitions?: number;
+  /** 마지막 정기 재정 정산이 완료된 게임 날짜 (중복 정산 방지) */
+  lastFinanceSettleDay?: number;
+  /** 최근 수입 및 지출 통합 원장 내역 */
+  financeLedger?: FinanceTransactionRecord[];
+  lastAppliedBattleRunId?: string;
+  /** 사망 비용 중복 차감 방지용 battleRunId 이력 (최대 30건 보관) */
+  appliedDeathFeeBattleRunIds?: string[];
+  /** 가장 최근 전투의 병력 분류 · 회복 · 사망 비용 보고서 */
+  lastBattleRecoveryReport?: BattleRecoveryReport;
+  /** 재정 부족 경고 및 누적 상태 (장수 영구 이탈 없음) */
+  financeShortageState?: FinanceShortageState;
   soundMuted: boolean;
   missionsSeed: number;
 }
@@ -3361,9 +3459,62 @@ export interface NationalDailyLedger {
   ironProduced: number;
   stoneProduced: number;
   herbsProduced: number;
+  /** 통합 군주 재정 확장 필드 (구버전 세이브 호환 optional) */
+  militaryFundProduced?: number;
+  militaryFundExpense?: number;
+  netMilitaryFund?: number;
+  munitionsProduced?: number;
+  munitionsConsumed?: number;
+  netMunitions?: number;
+  heroStipendTotal?: number;
+  troopGoldUpkeep?: number;
+  troopFoodUpkeep?: number;
+  specialRegimentMunitionsUpkeep?: number;
+  facilityUpkeepGold?: number;
+  facilityUpkeepFund?: number;
+  territoryAdminGold?: number;
+  territoryAdminFund?: number;
   shortageWarnings: string[];
   rebelledProvinces: string[];
   jobGrowthEvents: string[];
 }
+
+export type FinanceResourceKey = 'gold' | 'militaryFund' | 'food' | 'munitions';
+
+export type FinanceCategoryId =
+  | 'CITADEL_INCOME'
+  | 'HERO_STIPEND'
+  | 'TROOP_UPKEEP'
+  | 'TROOP_REPLENISH'
+  | 'TROOP_DEVELOPMENT'
+  | 'TRAINING'
+  | 'EXPEDITION_SUPPLY'
+  | 'BATTLE_REWARD'
+  | 'MUNITIONS_CRAFT'
+  | 'WOUNDED_TREATMENT'
+  | 'HERO_DEATH_COST'
+  | 'HERO_REVIVAL'
+  | 'SETTLEMENT';
+
+export interface FinanceTransactionRecord {
+  id: string;
+  day: number;
+  category: FinanceCategoryId;
+  label: string;
+  goldDelta?: number;
+  militaryFundDelta?: number;
+  foodDelta?: number;
+  munitionsDelta?: number;
+  detail?: string;
+}
+
+export interface FinanceShortageState {
+  stipendShortageDays: number;
+  supplyShortageDays: number;
+  lastWarning?: string;
+  lastEmergencySupplyDay?: number;
+  emergencySupplyCountToday?: number;
+}
+
 
 

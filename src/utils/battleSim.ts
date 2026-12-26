@@ -39,6 +39,7 @@ import {
 } from '../data/specialTalismans';
 import { getArmySacredRelicTotals } from '../data/sacredRelics';
 import { MAX_REGIMENT_LEVEL } from '../data/specialRegiments';
+import { computeBattleHealAmount } from '../systems/domestic/battleRecoverySystem';
 import {
   BattleUnit,
   BuildingId,
@@ -1013,6 +1014,9 @@ export function simulateBattle(
       ldr: core.ldr,
       troopClass: activeTroopClass,
       element: tpl.element,
+      elementLevel: hero.elementLevel ?? 1,
+      battleStartHp: Math.max(1, Math.round(derived.maxHp * (campaignMods.allyStartHpPct / 100))),
+      inBattleHealedTotal: 0,
       traits: [...hero.activeTraits],
       stats: derived,
       hp: Math.max(1, Math.round(derived.maxHp * (campaignMods.allyStartHpPct / 100))),
@@ -1485,8 +1489,31 @@ export function simulateBattle(
       const weatherHealMult = getWeatherHealMultiplier(currentWeather);
       const healAllies = affected.filter((u) => u.team === caster.team);
       for (const ally of healAllies) {
-        const healAmt = Math.round((caster.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) * weaponHealMult * castleHealMult * weatherHealMult);
-        ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
+        const rawBase = Math.round(
+          (caster.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) *
+            weaponHealMult *
+            castleHealMult *
+            weatherHealMult
+        );
+        const healCalc = computeBattleHealAmount({
+          caster: {
+            id: caster.heroId,
+            element: caster.element,
+            elementLevel: caster.elementLevel ?? 1,
+            affection: caster.affection ?? 10,
+            activeTraits: caster.traits,
+          },
+          skill,
+          skillLevel: 1, // scaleMult already included in rawBase to avoid double-scaling
+          baseHeal: rawBase,
+          targetCurrentHp: ally.hp,
+          targetMaxHp: ally.stats.maxHp,
+          targetBattleStartHp: ally.battleStartHp ?? ally.stats.maxHp,
+        });
+        if (healCalc.finalHeal > 0) {
+          ally.hp = Math.min(ally.stats.maxHp, ally.hp + healCalc.finalHeal);
+          ally.inBattleHealedTotal = (ally.inBattleHealedTotal ?? 0) + healCalc.finalHeal;
+        }
       }
       applySkillHealExtraEffects({
         caster,
@@ -1509,7 +1536,13 @@ export function simulateBattle(
               syncPostHardCcImmunityOnStatusClear(ally, hadHardCcBefore);
             }
             applyStatus(ally, 'SHIELD', 2);
-            ally.hp = Math.min(ally.stats.maxHp, ally.hp + Math.max(8, Math.round(ally.stats.maxHp * healPct)));
+            const rawSancHeal = Math.max(8, Math.round(ally.stats.maxHp * healPct));
+            const maxAllowedHp = Math.min(ally.stats.maxHp, ally.battleStartHp ?? ally.stats.maxHp);
+            const actualSancHeal = Math.max(0, Math.min(maxAllowedHp, ally.hp + rawSancHeal) - ally.hp);
+            if (actualSancHeal > 0) {
+              ally.hp += actualSancHeal;
+              ally.inBattleHealedTotal = (ally.inBattleHealedTotal ?? 0) + actualSancHeal;
+            }
           }
         }
       }

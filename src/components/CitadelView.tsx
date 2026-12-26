@@ -555,6 +555,15 @@ interface CitadelViewProps {
   onAssignChisoFieldOfficer?: (fieldId: import('../types/game').ChisoPrimaryFieldId, heroId: string | null) => void;
   onRemovePlacedFurniture?: (materialId: string) => void;
   onUpgradeJinhaeChangryong?: () => string;
+  onReplenishHeroTroops?: (heroId: string, amount?: number) => { ok: boolean; message: string };
+  onReplenishAllHeroTroops?: () => { ok: boolean; message: string };
+  onCraftMunitions?: (mode: 'IRON_WOOD' | 'GOLD_RATION') => { ok: boolean; message: string };
+  onTreatWoundedHero?: (
+    heroId: string,
+    mode?: import('../systems/domestic/battleRecoverySystem').TreatmentMode,
+    options?: { amount?: number; useHerbs?: boolean }
+  ) => { ok: boolean; message: string };
+  onReviveFallenHero?: (heroId: string) => { ok: boolean; message: string };
   onMythicEnhanceItem?: (instanceId: string) => { ok: boolean; success: boolean; message: string };
   onOpenPetModal?: () => void;
   compact?: boolean;
@@ -832,6 +841,11 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
   jinhaeNamMokCount = 0,
   jinhaeChangryongUpgraded = false,
   onUpgradeJinhaeChangryong,
+  onReplenishHeroTroops,
+  onReplenishAllHeroTroops,
+  onCraftMunitions,
+  onTreatWoundedHero,
+  onReviveFallenHero,
   onMythicEnhanceItem,
   onOpenPetModal,
   compact = false,
@@ -6237,6 +6251,12 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           onDrillTroops={onDrillTroops}
           onAppointProvinceGovernor={onAppointProvinceGovernor}
           onUpgradeProvinceSector={onUpgradeProvinceSector}
+          fullSave={fullSave}
+          onReplenishHeroTroops={onReplenishHeroTroops}
+          onReplenishAllHeroTroops={onReplenishAllHeroTroops}
+          onCraftMunitions={onCraftMunitions}
+          onTreatWoundedHero={onTreatWoundedHero}
+          onReviveFallenHero={onReviveFallenHero}
         />
       )}
       {activeTab === 'ECONOMY' && fullSave && onBuyChisoItem && onCraftLifeItem && onBuyRegionalItem && onSellRegionalItem && onListAuctionItem && onBidAuctionItem && onBuyoutAuctionItem && onCancelAuctionListing && (

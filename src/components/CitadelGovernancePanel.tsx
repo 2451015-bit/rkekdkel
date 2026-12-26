@@ -48,6 +48,8 @@ import {
 } from '../systems/rpg/heroJobSystem';
 import { SPECIALTY_LABELS, normalizeExtendedProvinceStates } from '../systems/territory/territorySystem';
 import { NationalOverviewSummary } from '../systems/simulation/dailyTurnSystem';
+import { LordFinanceOverviewCard } from './LordFinanceOverviewCard';
+import type { TreatmentMode } from '../systems/domestic/battleRecoverySystem';
 
 type GovernanceSubView = 'PERSONNEL' | 'ECONOMY' | 'MILITARY' | 'TERRITORY';
 
@@ -81,6 +83,16 @@ export interface CitadelGovernancePanelProps {
   onDrillTroops?: () => { ok: boolean; message: string };
   onAppointProvinceGovernor?: (provinceId: string, heroId: string | null) => { ok: boolean; message: string };
   onUpgradeProvinceSector?: (provinceId: string, sector: 'AGRICULTURE' | 'COMMERCE') => { ok: boolean; message: string };
+  fullSave?: GameSaveState;
+  onReplenishHeroTroops?: (heroId: string, amount?: number) => { ok: boolean; message: string };
+  onReplenishAllHeroTroops?: () => { ok: boolean; message: string };
+  onCraftMunitions?: (mode: 'IRON_WOOD' | 'GOLD_RATION') => { ok: boolean; message: string };
+  onTreatWoundedHero?: (
+    heroId: string,
+    mode?: TreatmentMode,
+    options?: { amount?: number; useHerbs?: boolean }
+  ) => { ok: boolean; message: string };
+  onReviveFallenHero?: (heroId: string) => { ok: boolean; message: string };
 }
 
 export const CitadelGovernancePanel: React.FC<CitadelGovernancePanelProps> = ({
@@ -113,6 +125,12 @@ export const CitadelGovernancePanel: React.FC<CitadelGovernancePanelProps> = ({
   onDrillTroops,
   onAppointProvinceGovernor,
   onUpgradeProvinceSector,
+  fullSave,
+  onReplenishHeroTroops,
+  onReplenishAllHeroTroops,
+  onCraftMunitions,
+  onTreatWoundedHero,
+  onReviveFallenHero,
 }) => {
   const [subView, setSubView] = useState<GovernanceSubView>('PERSONNEL');
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -577,6 +595,16 @@ export const CitadelGovernancePanel: React.FC<CitadelGovernancePanelProps> = ({
               )}
             </div>
           </div>
+
+          <LordFinanceOverviewCard
+            save={fullSave ?? syntheticSave}
+            mode="FULL"
+            onReplenishHeroTroops={onReplenishHeroTroops}
+            onReplenishAllHeroTroops={onReplenishAllHeroTroops}
+            onCraftMunitions={onCraftMunitions}
+            onTreatWoundedHero={onTreatWoundedHero}
+            onReviveFallenHero={onReviveFallenHero}
+          />
         </div>
       )}
 
@@ -651,6 +679,15 @@ export const CitadelGovernancePanel: React.FC<CitadelGovernancePanelProps> = ({
               </button>
             </div>
           </div>
+
+          <LordFinanceOverviewCard
+            save={fullSave ?? syntheticSave}
+            mode="TROOPS_ONLY"
+            onReplenishHeroTroops={onReplenishHeroTroops}
+            onReplenishAllHeroTroops={onReplenishAllHeroTroops}
+            onTreatWoundedHero={onTreatWoundedHero}
+            onReviveFallenHero={onReviveFallenHero}
+          />
         </div>
       )}
 

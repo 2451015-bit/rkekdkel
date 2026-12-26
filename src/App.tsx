@@ -234,6 +234,33 @@ import {
   useCatalogItemOnHeroOrArmy,
 } from './systems/items/itemInventorySystem';
 import {
+  INITIAL_MILITARY_FUND,
+  INITIAL_MUNITIONS,
+  appendFinanceLedgerEntry,
+  applyBattleTroopLossesToRoster,
+  canAffordFinanceCost,
+  computeBattleLordFinanceLoot,
+  computeExpeditionSupplyCost,
+  craftMunitionsFromCitadelOnSave,
+  getHeroTroopResources,
+  getHeroStatShopFinanceCost,
+  getJointTrainingFinanceCost,
+  getFormationNurtureFinanceCost,
+  getSpecialRegimentDevCost,
+  getTrainingActionCost,
+  getTroopClassDevCost,
+  migrateLegacyFinanceSave,
+  replenishAllHeroTroopsOnSave,
+  replenishHeroTroopsOnSave,
+} from './systems/domestic/lordFinanceSystem';
+import {
+  TreatmentMode,
+  applyHeroDeathCostsOnSave,
+  buildBattleRecoveryReport,
+  reviveFallenHeroOnSave,
+  treatHeroWoundedTroopsOnSave,
+} from './systems/domestic/battleRecoverySystem';
+import {
   BattleResultSummary,
   BuildingId,
   CitadelAffairId,
@@ -1082,6 +1109,14 @@ function createEmptySave(): GameSaveState {
     jinhaeNamMokCount: 0,
     jinhaeChangryongUpgraded: false,
     rouletteSpinCount: 0,
+    militaryFund: INITIAL_MILITARY_FUND,
+    munitions: INITIAL_MUNITIONS,
+    lastFinanceSettleDay: 1,
+    financeLedger: [],
+    financeShortageState: {
+      stipendShortageDays: 0,
+      supplyShortageDays: 0,
+    },
   };
 }
 
@@ -2112,7 +2147,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
     warChronicle: syncWarChronicleMilestones(merged),
   };
 
-  return syncDailySupplyState(withChronicle);
+  return migrateLegacyFinanceSave(syncDailySupplyState(withChronicle));
 }
 
 function mergedBaseFormationId(fid: FormationId | undefined): FormationId {
@@ -4484,20 +4519,38 @@ export default function App() {
       const h = prev.roster[heroId];
       if (!h) return prev;
       const already = h.unlockedClasses.includes(classId);
+      const devCost = getTroopClassDevCost(classId, prev);
       if (!already) {
-        if (prev.gold < cls.goldCost || prev.classManuals < cls.manualCost) {
-          return prev;
-        }
+        if (prev.classManuals < devCost.manualCost) return prev;
+        const afford = canAffordFinanceCost(prev, {
+          gold: devCost.goldCost,
+          militaryFund: devCost.militaryFundCost,
+          munitions: devCost.munitionsCost,
+        });
+        if (!afford.ok) return prev;
       }
       playSfx('levelup');
       const nextEq = { ...h.equippedItems };
       if (nextEq.TROOP) {
         delete nextEq.TROOP;
       }
+      const res = getHeroTroopResources(prev);
       return {
         ...prev,
-        gold: already ? prev.gold : prev.gold - cls.goldCost,
-        classManuals: already ? prev.classManuals : prev.classManuals - cls.manualCost,
+        gold: already ? prev.gold : Math.max(0, res.gold - devCost.goldCost),
+        militaryFund: already ? res.militaryFund : Math.max(0, res.militaryFund - devCost.militaryFundCost),
+        munitions: already ? res.munitions : Math.max(0, res.munitions - devCost.munitionsCost),
+        classManuals: already ? prev.classManuals : prev.classManuals - devCost.manualCost,
+        financeLedger: already
+          ? prev.financeLedger
+          : appendFinanceLedgerEntry(prev.financeLedger, {
+              day: prev.day,
+              category: 'TROOP_DEVELOPMENT',
+              label: `${HERO_TEMPLATES[heroId]?.name ?? heroId} · ${cls.name} 해금 (${devCost.tierLabel})`,
+              goldDelta: devCost.goldCost > 0 ? -devCost.goldCost : undefined,
+              militaryFundDelta: devCost.militaryFundCost > 0 ? -devCost.militaryFundCost : undefined,
+              munitionsDelta: devCost.munitionsCost > 0 ? -devCost.munitionsCost : undefined,
+            }),
         roster: {
           ...prev.roster,
           [heroId]: {
@@ -4514,15 +4567,46 @@ export default function App() {
   const handleUnlockSpecialRegiment = (regimentId: string, goldCost: number, manualCost: number): boolean => {
     const prereq = canUnlockSpecialRegiment(regimentId, save.specialRegiments);
     if (!prereq.ok) return false;
-    if (save.gold < goldCost || save.classManuals < manualCost) return false;
+    const devCost = getSpecialRegimentDevCost(regimentId, true, 1, save);
+    const effGold = Math.min(goldCost, devCost.goldCost || goldCost);
+    const effManuals = manualCost;
+    if (save.classManuals < effManuals) return false;
+    const afford = canAffordFinanceCost(save, {
+      gold: effGold,
+      militaryFund: devCost.militaryFundCost,
+      munitions: devCost.munitionsCost,
+    });
+    if (!afford.ok) return false;
     playSfx('levelup');
     setSave((prev) => {
       if (!canUnlockSpecialRegiment(regimentId, prev.specialRegiments).ok) return prev;
-      if (prev.gold < goldCost || prev.classManuals < manualCost) return prev;
+      const pCost = getSpecialRegimentDevCost(regimentId, true, 1, prev);
+      const pGold = Math.min(goldCost, pCost.goldCost || goldCost);
+      if (prev.classManuals < effManuals) return prev;
+      if (
+        !canAffordFinanceCost(prev, {
+          gold: pGold,
+          militaryFund: pCost.militaryFundCost,
+          munitions: pCost.munitionsCost,
+        }).ok
+      ) {
+        return prev;
+      }
+      const res = getHeroTroopResources(prev);
       return {
         ...prev,
-        gold: prev.gold - goldCost,
-        classManuals: prev.classManuals - manualCost,
+        gold: Math.max(0, res.gold - pGold),
+        militaryFund: Math.max(0, res.militaryFund - pCost.militaryFundCost),
+        munitions: Math.max(0, res.munitions - pCost.munitionsCost),
+        classManuals: prev.classManuals - effManuals,
+        financeLedger: appendFinanceLedgerEntry(prev.financeLedger, {
+          day: prev.day,
+          category: 'TROOP_DEVELOPMENT',
+          label: `특수 병종 해금 (${regimentId})`,
+          goldDelta: pGold > 0 ? -pGold : undefined,
+          militaryFundDelta: pCost.militaryFundCost > 0 ? -pCost.militaryFundCost : undefined,
+          munitionsDelta: pCost.munitionsCost > 0 ? -pCost.munitionsCost : undefined,
+        }),
         specialRegiments: normalizeSpecialRegiments({
           ...(prev.specialRegiments ?? {}),
           [regimentId]: { unlocked: true, level: 1, progress: 0 },
@@ -4534,14 +4618,30 @@ export default function App() {
 
   const handleTrainSpecialRegiment = (regimentId: string, goldCost: number, steps = 1): boolean => {
     const count = Math.max(1, Math.min(4, Math.floor(steps)));
-    const totalGold = goldCost * count;
-    if (save.gold < totalGold) return false;
+    const devCost = getSpecialRegimentDevCost(regimentId, false, count, save);
+    const totalGold = Math.min(goldCost * count, devCost.goldCost || goldCost * count);
+    const afford = canAffordFinanceCost(save, {
+      gold: totalGold,
+      militaryFund: devCost.militaryFundCost,
+      munitions: devCost.munitionsCost,
+    });
+    if (!afford.ok) return false;
     const initialCur = getSpecialRegimentState(regimentId, save.specialRegiments);
     if (!initialCur.unlocked) return false;
     if (initialCur.level >= MAX_REGIMENT_LEVEL && initialCur.progress >= 100) return false;
     playSfx('select');
     setSave((prev) => {
-      if (prev.gold < totalGold) return prev;
+      const pCost = getSpecialRegimentDevCost(regimentId, false, count, prev);
+      const pGold = Math.min(goldCost * count, pCost.goldCost || goldCost * count);
+      if (
+        !canAffordFinanceCost(prev, {
+          gold: pGold,
+          militaryFund: pCost.militaryFundCost,
+          munitions: pCost.munitionsCost,
+        }).ok
+      ) {
+        return prev;
+      }
       const cur = getSpecialRegimentState(regimentId, prev.specialRegiments);
       if (!cur.unlocked) return prev;
       if (cur.level >= MAX_REGIMENT_LEVEL && cur.progress >= 100) return prev;
@@ -4556,9 +4656,20 @@ export default function App() {
             ? Math.min(100, rawNext)
             : 0
           : rawNext % 100;
+      const res = getHeroTroopResources(prev);
       return {
         ...prev,
-        gold: prev.gold - totalGold,
+        gold: Math.max(0, res.gold - pGold),
+        militaryFund: Math.max(0, res.militaryFund - pCost.militaryFundCost),
+        munitions: Math.max(0, res.munitions - pCost.munitionsCost),
+        financeLedger: appendFinanceLedgerEntry(prev.financeLedger, {
+          day: prev.day,
+          category: 'TROOP_DEVELOPMENT',
+          label: `특수 병종 조련 (${regimentId} ×${count})`,
+          goldDelta: pGold > 0 ? -pGold : undefined,
+          militaryFundDelta: pCost.militaryFundCost > 0 ? -pCost.militaryFundCost : undefined,
+          munitionsDelta: pCost.munitionsCost > 0 ? -pCost.munitionsCost : undefined,
+        }),
         specialRegiments: normalizeSpecialRegiments({
           ...(prev.specialRegiments ?? {}),
           [regimentId]: {
@@ -8574,6 +8685,47 @@ export default function App() {
     return `${tpl.name} 친화 90 충의 답례 수령! (은화 +500 · 상급병서 +1 · 두강주 +1 · 병서EXP +2,000)`;
   };
 
+  const applyExpeditionSupplyToSave = (prev: GameSaveState, m: MissionDef): GameSaveState => {
+    const supply = computeExpeditionSupplyCost(m, prev);
+    const prevShortage = prev.financeShortageState ?? {
+      stipendShortageDays: 0,
+      supplyShortageDays: 0,
+    };
+    const nextShortage = supply.isFreeStarterSupply
+      ? {
+          ...prevShortage,
+          lastEmergencySupplyDay: prev.day,
+          emergencySupplyCountToday:
+            prevShortage.lastEmergencySupplyDay === prev.day
+              ? (prevShortage.emergencySupplyCountToday ?? 0) + 1
+              : 1,
+        }
+      : prevShortage;
+    const nextMilitary =
+      supply.repeatEmptyFoodPenalty && prev.nationalMilitary
+        ? {
+            ...prev.nationalMilitary,
+            morale: Math.max(20, prev.nationalMilitary.morale - 3),
+          }
+        : prev.nationalMilitary;
+    return {
+      ...prev,
+      food: Math.max(0, (prev.food ?? 0) - supply.foodCost),
+      financeShortageState: nextShortage,
+      nationalMilitary: nextMilitary,
+      financeLedger:
+        supply.foodCost > 0 || supply.isFreeStarterSupply || supply.repeatEmptyFoodPenalty
+          ? appendFinanceLedgerEntry(prev.financeLedger, {
+              day: prev.day,
+              category: 'EXPEDITION_SUPPLY',
+              label: `${m.title} 출정 보급`,
+              foodDelta: supply.foodCost > 0 ? -supply.foodCost : undefined,
+              detail: supply.reason,
+            })
+          : prev.financeLedger,
+    };
+  };
+
   const handleJointTraining = (heroA: string, heroB: string): string => {
     if (heroA === heroB || !save.roster[heroA] || !save.roster[heroB]) {
       return '서로 다른 두 명의 아군 장수를 선택해 주세요.';
@@ -8581,15 +8733,26 @@ export default function App() {
     if ((save.lastJointTrainingDay ?? 0) >= save.day) {
       return '오늘의 합동 특훈은 이미 실시했습니다. (일일 1회)';
     }
-    if (save.gold < 100) {
-      return '합동 특훈 비용 은화 100이 부족합니다.';
+    const jtCost = getJointTrainingFinanceCost(
+      save.roster[heroA]?.level ?? 1,
+      save.roster[heroB]?.level ?? 1,
+      save
+    );
+    const munitionsCost = jtCost.munitions;
+    const afford = canAffordFinanceCost(save, { gold: jtCost.gold, munitions: munitionsCost });
+    if (!afford.ok) {
+      return `합동 특훈 자원 부족 — ${afford.message}`;
     }
     playSfx('combo');
     setSave((prev) => {
-      if ((prev.lastJointTrainingDay ?? 0) >= prev.day || prev.gold < 100) return prev;
+      if ((prev.lastJointTrainingDay ?? 0) >= prev.day) return prev;
       const hA = prev.roster[heroA];
       const hB = prev.roster[heroB];
       if (!hA || !hB) return prev;
+      const pJt = getJointTrainingFinanceCost(hA.level ?? 1, hB.level ?? 1, prev);
+      const pMun = pJt.munitions;
+      if (!canAffordFinanceCost(prev, { gold: pJt.gold, munitions: pMun }).ok) return prev;
+      const res = getHeroTroopResources(prev);
       const trainedA = applyBookExpGain(hA, 1500, getHeroActiveTroopClass(hA, prev.inventory)).nextHero;
       const trainedB = applyBookExpGain(hB, 1500, getHeroActiveTroopClass(hB, prev.inventory)).nextHero;
       const nextA: HeroInstance = {
@@ -8614,8 +8777,16 @@ export default function App() {
       const nextLv = (nextAff >= 220 ? 3 : nextAff >= 120 ? 2 : nextAff >= 60 ? 1 : 0) as 0 | 1 | 2 | 3;
       return {
         ...prev,
-        gold: prev.gold - 100,
+        gold: Math.max(0, res.gold - 100),
+        munitions: Math.max(0, res.munitions - pMun),
         lastJointTrainingDay: prev.day,
+        financeLedger: appendFinanceLedgerEntry(prev.financeLedger, {
+          day: prev.day,
+          category: 'TRAINING',
+          label: `합동 특훈 (${HERO_TEMPLATES[heroA]?.name ?? heroA}·${HERO_TEMPLATES[heroB]?.name ?? heroB})`,
+          goldDelta: -100,
+          munitionsDelta: pMun > 0 ? -pMun : undefined,
+        }),
         dailyQuests: incrementDailyQuest(prev.dailyQuests, 'daily_bond'),
         roster: { ...prev.roster, [heroA]: nextA, [heroB]: nextB },
         bonds: {
@@ -8624,7 +8795,7 @@ export default function App() {
         },
       };
     });
-    return `${HERO_TEMPLATES[heroA]?.name ?? heroA} · ${HERO_TEMPLATES[heroB]?.name ?? heroB} 합동 특훈 완료! (양측 병서EXP +1,500 · 친화 +8 · 인연 +20)`;
+    return `${HERO_TEMPLATES[heroA]?.name ?? heroA} · ${HERO_TEMPLATES[heroB]?.name ?? heroB} 합동 특훈 완료! (은전 -100 · 군수품 -${munitionsCost} · 양측 병서EXP +1,500 · 친화 +8 · 인연 +20)`;
   };
 
   const handleLaunchTrainingBattle = (
@@ -8639,14 +8810,10 @@ export default function App() {
       partyLevels.length > 0
         ? partyLevels.reduce((sum, v) => sum + v, 0) / partyLevels.length
         : 5;
-    const rationDef = EXPEDITION_RATION_MODES[save.expeditionRationMode ?? 'STANDARD'];
-    setSave((prev) => ({
-      ...prev,
-      food: Math.max(0, (prev.food ?? 0) - (rationDef?.foodCostPerBattle ?? 0)),
-    }));
     const mission = randomizeMissionTerrainOnEntry(
       buildTrainingBattlefieldMission(def.id, avgLv, overrideDifficulty)
     );
+    setSave((prev) => applyExpeditionSupplyToSave(prev, mission));
     playSfx('skill');
     setActiveBattle(mission);
   };
@@ -8739,22 +8906,41 @@ export default function App() {
     const curLv = save.heroStatShopLevels?.[key] ?? 0;
     const cost = getHeroStatShopCost(key, curLv);
     if (!cost) return { ok: false, message: `[${def.name}] 최대 단계에 도달했습니다.` };
-    if (save.gold < cost.gold || save.fame < cost.fame) {
+    const finCost = getHeroStatShopFinanceCost(cost.gold, cost.fame, curLv, save);
+    const fundCost = finCost.militaryFund;
+    if (save.fame < finCost.fame) {
       return {
         ok: false,
-        message: `은화 ${cost.gold} · 위명 ${cost.fame}이 필요합니다.`,
+        message: `은전 ${finCost.gold} · 군자금 ${fundCost} · 위명 ${finCost.fame}이 필요합니다.`,
       };
+    }
+    const afford = canAffordFinanceCost(save, { gold: finCost.gold, militaryFund: fundCost });
+    if (!afford.ok) {
+      return { ok: false, message: afford.message };
     }
     playSfx('levelup');
     setSave((prev) => {
       const lvNow = prev.heroStatShopLevels?.[key] ?? 0;
       const req = getHeroStatShopCost(key, lvNow);
-      if (!req || prev.gold < req.gold || prev.fame < req.fame) return prev;
+      if (!req) return prev;
+      const pFin = getHeroStatShopFinanceCost(req.gold, req.fame, lvNow, prev);
+      if (prev.fame < pFin.fame) return prev;
+      const pFund = pFin.militaryFund;
+      if (!canAffordFinanceCost(prev, { gold: pFin.gold, militaryFund: pFund }).ok) return prev;
+      const res = getHeroTroopResources(prev);
       const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
       return {
         ...prev,
-        gold: prev.gold - req.gold,
+        gold: Math.max(0, res.gold - pFin.gold),
+        militaryFund: Math.max(0, res.militaryFund - pFund),
         fame: prev.fame - req.fame,
+        financeLedger: appendFinanceLedgerEntry(prev.financeLedger, {
+          day: prev.day,
+          category: 'TRAINING',
+          label: `연무장 훈련 강화 (${def.name} Lv.${lvNow + 1})`,
+          goldDelta: req.gold > 0 ? -req.gold : undefined,
+          militaryFundDelta: -pFund,
+        }),
         heroStatShopLevels: {
           ...(prev.heroStatShopLevels ?? {}),
           [key]: lvNow + 1,
@@ -9459,10 +9645,18 @@ export default function App() {
     const useScroll = mode === 'SCROLL' && scrollQty > 0;
     const goldCost = useScroll ? TRAINING_FORMATION_NURTURE_GOLD_COST : TRAINING_FORMATION_SCROLL_SHOP_COST.gold;
     const tokenCost = useScroll ? 0 : TRAINING_FORMATION_SCROLL_SHOP_COST.tokens;
-    if (save.gold < goldCost || (save.trainingTokens ?? 0) < tokenCost) {
+    const finCost = getFormationNurtureFinanceCost(
+      curLv,
+      useScroll ? 'SCROLL' : 'BUY',
+      goldCost,
+      tokenCost,
+      save
+    );
+    const advFundCost = finCost.militaryFund;
+    if ((save.trainingTokens ?? 0) < finCost.tokens || !canAffordFinanceCost(save, { gold: finCost.gold, militaryFund: advFundCost }).ok) {
       return {
         ok: false,
-        message: `[${fDef.name}] 배양·강화 비용이 부족합니다. (은화 ${goldCost}${tokenCost > 0 ? ` · 증표 ${tokenCost}` : ''})`,
+        message: `[${fDef.name}] 배양·강화 비용이 부족합니다. (은전 ${finCost.gold}${advFundCost > 0 ? ` · 군자금 ${advFundCost}` : ''}${finCost.tokens > 0 ? ` · 증표 ${finCost.tokens}` : ''})`,
       };
     }
     playSfx('levelup');
@@ -9472,20 +9666,33 @@ export default function App() {
       const curInv = normalizeTrainingNurtureInventory(prev.trainingNurtureInventory);
       const curQty = curInv.formationScrolls[fid] ?? 0;
       const reallyUseScroll = mode === 'SCROLL' && curQty > 0;
-      const gReq = reallyUseScroll ? TRAINING_FORMATION_NURTURE_GOLD_COST : TRAINING_FORMATION_SCROLL_SHOP_COST.gold;
-      const tReq = reallyUseScroll ? 0 : TRAINING_FORMATION_SCROLL_SHOP_COST.tokens;
-      if (prev.gold < gReq || (prev.trainingTokens ?? 0) < tReq) return prev;
+      const pBaseGold = reallyUseScroll ? TRAINING_FORMATION_NURTURE_GOLD_COST : TRAINING_FORMATION_SCROLL_SHOP_COST.gold;
+      const pBaseTokens = reallyUseScroll ? 0 : TRAINING_FORMATION_SCROLL_SHOP_COST.tokens;
       const hLv = Math.max(0, Math.floor(h.trainingFormationLevels?.[fid] ?? 0));
       if (hLv >= MAX_TRAINING_FORMATION_LEVEL) return prev;
+      const pFin = getFormationNurtureFinanceCost(hLv, reallyUseScroll ? 'SCROLL' : 'BUY', pBaseGold, pBaseTokens, prev);
+      const gReq = pFin.gold;
+      const tReq = pFin.tokens;
+      const pFund = pFin.militaryFund;
+      if ((prev.trainingTokens ?? 0) < tReq || !canAffordFinanceCost(prev, { gold: gReq, militaryFund: pFund }).ok) return prev;
       const nextScrolls = { ...curInv.formationScrolls };
       if (reallyUseScroll) {
         nextScrolls[fid] = Math.max(0, curQty - 1);
       }
+      const res = getHeroTroopResources(prev);
       const curDrills = normalizeDailyTrainingDrills(prev.dailyTrainingDrills);
       return {
         ...prev,
-        gold: prev.gold - gReq,
+        gold: Math.max(0, res.gold - gReq),
+        militaryFund: Math.max(0, res.militaryFund - pFund),
         trainingTokens: (prev.trainingTokens ?? 0) - tReq,
+        financeLedger: appendFinanceLedgerEntry(prev.financeLedger, {
+          day: prev.day,
+          category: 'TRAINING',
+          label: `연무 진형 수련 (${fDef.name})`,
+          goldDelta: gReq > 0 ? -gReq : undefined,
+          militaryFundDelta: pFund > 0 ? -pFund : undefined,
+        }),
         trainingNurtureInventory: {
           ...curInv,
           formationScrolls: nextScrolls,
@@ -12648,8 +12855,55 @@ export default function App() {
     setShowEventModal(true);
   };
 
+  const handleReplenishHeroTroops = (heroId: string, amount?: number): { ok: boolean; message: string } => {
+    const check = replenishHeroTroopsOnSave(save, heroId, amount);
+    if (!check.ok) return { ok: false, message: check.message };
+    playSfx('select');
+    setSave((prev) => replenishHeroTroopsOnSave(prev, heroId, amount).nextSave);
+    return { ok: true, message: check.message };
+  };
+
+  const handleReplenishAllHeroTroops = (): { ok: boolean; message: string } => {
+    const check = replenishAllHeroTroopsOnSave(save);
+    if (!check.ok) return { ok: false, message: check.message };
+    playSfx('levelup');
+    setSave((prev) => replenishAllHeroTroopsOnSave(prev).nextSave);
+    return { ok: true, message: check.message };
+  };
+
+  const handleCraftMunitions = (mode: 'IRON_WOOD' | 'GOLD_RATION'): { ok: boolean; message: string } => {
+    const check = craftMunitionsFromCitadelOnSave(save, mode);
+    if (!check.ok) return { ok: false, message: check.message };
+    playSfx('levelup');
+    setSave((prev) => craftMunitionsFromCitadelOnSave(prev, mode).nextSave);
+    return { ok: true, message: check.message };
+  };
+
+  const handleTreatWoundedHero = (
+    heroId: string,
+    mode: TreatmentMode = 'FULL',
+    options?: { amount?: number; useHerbs?: boolean }
+  ): { ok: boolean; message: string } => {
+    const check = treatHeroWoundedTroopsOnSave(save, heroId, mode, options);
+    if (!check.ok) return { ok: false, message: check.message };
+    if (check.treated > 0) playSfx('heal');
+    setSave((prev) => treatHeroWoundedTroopsOnSave(prev, heroId, mode, options).nextSave);
+    return { ok: true, message: check.message };
+  };
+
+  const handleReviveFallenHero = (heroId: string): { ok: boolean; message: string } => {
+    const check = reviveFallenHeroOnSave(save, heroId);
+    if (!check.ok) return { ok: false, message: check.message };
+    playSfx('heal');
+    setSave((prev) => reviveFallenHeroOnSave(prev, heroId).nextSave);
+    return { ok: true, message: check.message };
+  };
+
   const handleFinishBattle = (result: BattleResultSummary, advanceDayNow = false) => {
     setSave((prev) => {
+      if (result.battleRunId && prev.lastAppliedBattleRunId === result.battleRunId) {
+        return prev;
+      }
       const nextRoster = { ...prev.roster };
       const situAffPct = evaluateThreeExcellencies(prev.threeExcellencies, prev.roster).civicBonuses
         .affectionGainBonusPct;
@@ -12785,10 +13039,79 @@ export default function App() {
       );
       const curHorseBag = normalizeHorseItems(prev.horseItems);
 
+      const healedMap: Record<string, number> = {};
+      const fallenIdsFromResult: string[] = [];
+      for (const hr of result.recoveryReport?.heroReports ?? []) {
+        if (hr.inBattleHealed > 0) healedMap[hr.heroId] = hr.inBattleHealed;
+        if (hr.isFallen) fallenIdsFromResult.push(hr.heroId);
+      }
+      const effectiveBattleRunId = result.battleRunId ?? result.recoveryReport?.battleRunId ?? '';
+      const hasEndRatios =
+        Boolean(result.heroEndTroopRatios) && Object.keys(result.heroEndTroopRatios ?? {}).length > 0;
+      const recoveryReport = hasEndRatios
+        ? buildBattleRecoveryReport({
+            save: { ...prev, roster: nextRoster },
+            battleRunId: effectiveBattleRunId,
+            heroEndTroopRatios: result.heroEndTroopRatios ?? {},
+            heroInBattleHealedMap: healedMap,
+            fallenHeroIds: fallenIdsFromResult,
+          })
+        : result.recoveryReport;
+
+      let troopSyncedRoster = nextRoster;
+      if (recoveryReport && recoveryReport.heroReports.length > 0) {
+        troopSyncedRoster = { ...nextRoster };
+        for (const hr of recoveryReport.heroReports) {
+          const prevHero = troopSyncedRoster[hr.heroId];
+          if (!prevHero) continue;
+          if (effectiveBattleRunId && prevHero.lastCasualtyBattleRunId === effectiveBattleRunId) {
+            continue;
+          }
+          const maxCap = Math.max(prevHero.maxTroops ?? hr.startTroops, hr.startTroops, hr.survivingTroops);
+          const nextWounded = Math.min(
+            Math.max(0, maxCap - hr.survivingTroops),
+            Math.max(0, (prevHero.woundedTroops ?? 0) + hr.woundedTroops)
+          );
+          troopSyncedRoster[hr.heroId] = {
+            ...prevHero,
+            currentTroops: hr.survivingTroops,
+            woundedTroops: nextWounded,
+            battleDeadTroops: Math.max(0, (prevHero.battleDeadTroops ?? 0) + hr.deadTroops),
+            lastCasualtyBattleRunId: effectiveBattleRunId || prevHero.lastCasualtyBattleRunId,
+          };
+        }
+      } else {
+        troopSyncedRoster = applyBattleTroopLossesToRoster(
+          nextRoster,
+          prev,
+          result.heroEndTroopRatios
+        );
+      }
+
+      const financeLoot =
+        typeof result.militaryFundEarned === 'number' || typeof result.munitionsEarned === 'number'
+          ? {
+              militaryFundEarned: Math.max(0, result.militaryFundEarned ?? 0),
+              munitionsEarned: Math.max(0, result.munitionsEarned ?? 0),
+            }
+          : computeBattleLordFinanceLoot(result.mission, result.victory);
+      const curFinRes = getHeroTroopResources(prev);
+
       let afterBattle: GameSaveState = {
         ...prev,
         canAdvanceDay: true,
+        lastAppliedBattleRunId: result.battleRunId ?? prev.lastAppliedBattleRunId,
         gold: prev.gold + finalGoldEarned,
+        militaryFund: curFinRes.militaryFund + financeLoot.militaryFundEarned,
+        munitions: curFinRes.munitions + financeLoot.munitionsEarned,
+        financeLedger: appendFinanceLedgerEntry(prev.financeLedger, {
+          day: prev.day,
+          category: 'BATTLE_REWARD',
+          label: `${result.mission.title} 전리품 (${result.victory ? '승리' : '교전'})`,
+          goldDelta: finalGoldEarned > 0 ? finalGoldEarned : undefined,
+          militaryFundDelta: financeLoot.militaryFundEarned > 0 ? financeLoot.militaryFundEarned : undefined,
+          munitionsDelta: financeLoot.munitionsEarned > 0 ? financeLoot.munitionsEarned : undefined,
+        }),
         fame: prev.fame + finalFameEarned,
         wood: prev.wood + result.woodEarned,
         iron: prev.iron + result.ironEarned,
@@ -12814,7 +13137,8 @@ export default function App() {
         droppedMilitaryBooks: nextDroppedBooks,
         activeCitadelEdicts: [],
         activeCitadelStratagemOp: null,
-        roster: nextRoster,
+        roster: troopSyncedRoster,
+        lastBattleRecoveryReport: recoveryReport ?? prev.lastBattleRecoveryReport,
         bonds: nextBonds,
         horses: horseBattleRes.nextHorses,
         horseItems:
@@ -12841,6 +13165,13 @@ export default function App() {
           : prev.dailyQuests,
         missionsSeed: prev.missionsSeed + 1,
       };
+      if (recoveryReport && recoveryReport.deathCosts.length > 0 && effectiveBattleRunId) {
+        afterBattle = applyHeroDeathCostsOnSave(
+          afterBattle,
+          recoveryReport.deathCosts.map((d) => d.heroId),
+          effectiveBattleRunId
+        ).nextSave;
+      }
 
       let nextChronicle = afterBattle.warChronicle ?? [];
       if (
@@ -14241,6 +14572,11 @@ export default function App() {
                   jinhaeNamMokCount={save.jinhaeNamMokCount ?? 0}
                   jinhaeChangryongUpgraded={Boolean(save.jinhaeChangryongUpgraded)}
                   onUpgradeJinhaeChangryong={handleUpgradeJinhaeChangryong}
+                  onReplenishHeroTroops={handleReplenishHeroTroops}
+                  onReplenishAllHeroTroops={handleReplenishAllHeroTroops}
+                  onCraftMunitions={handleCraftMunitions}
+                  onTreatWoundedHero={handleTreatWoundedHero}
+                  onReviveFallenHero={handleReviveFallenHero}
                   onOpenPetModal={() => setShowPetModal(true)}
                 />
               )}
@@ -14260,11 +14596,7 @@ export default function App() {
                     setSave((p) => ({ ...p, missionsSeed: p.missionsSeed + 1 }));
                   }}
                   onStartBattle={(m) => {
-                    const rationDef = EXPEDITION_RATION_MODES[save.expeditionRationMode ?? 'STANDARD'];
-                    setSave((prev) => ({
-                      ...prev,
-                      food: Math.max(0, (prev.food ?? 0) - (rationDef?.foodCostPerBattle ?? 0)),
-                    }));
+                    setSave((prev) => applyExpeditionSupplyToSave(prev, m));
                     playSfx('skill');
                     setActiveBattle(
                       deduplicateMissionEnemies(randomizeMissionTerrainOnEntry(m), save.roster)
@@ -14523,6 +14855,9 @@ export default function App() {
               {activeTab === 'TROOP_HALL' && (
                 <TroopHallView
                   gold={save.gold}
+                  militaryFund={save.militaryFund}
+                  munitions={save.munitions}
+                  saveSnapshot={save}
                   classManuals={save.classManuals}
                   roster={save.roster}
                   inventory={save.inventory}
@@ -14674,11 +15009,7 @@ export default function App() {
                   onSaveTrainingPlan={handleSaveTrainingPlan}
                   onLoadTrainingPlan={handleLoadTrainingPlan}
                   onLaunchWorldBossMission={(m) => {
-                    const rationDef = EXPEDITION_RATION_MODES[save.expeditionRationMode ?? 'STANDARD'];
-                    setSave((prev) => ({
-                      ...prev,
-                      food: Math.max(0, (prev.food ?? 0) - (rationDef?.foodCostPerBattle ?? 0)),
-                    }));
+                    setSave((prev) => applyExpeditionSupplyToSave(prev, m));
                     playSfx('skill');
                     setActiveBattle(randomizeMissionTerrainOnEntry(m));
                   }}

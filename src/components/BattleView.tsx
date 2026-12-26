@@ -169,6 +169,14 @@ import {
 } from '../utils/debuffSuppressionAffixes';
 import { getNationalMilitaryCombatModifiers } from '../systems/military/militarySystem';
 import {
+  computeBattleLordFinanceLoot,
+  getHeroTroopCounts,
+} from '../systems/domestic/lordFinanceSystem';
+import {
+  buildBattleRecoveryReport,
+  computeBattleHealAmount,
+} from '../systems/domestic/battleRecoverySystem';
+import {
   BattleTacticalContext,
   COMMANDER_TACTICS,
   CitadelGovernanceOptions,
@@ -3497,9 +3505,24 @@ export const BattleView: React.FC<BattleViewProps> = ({
           ldr: core.ldr,
           troopClass: activeTroopClass,
           element: tpl.element,
+          elementLevel: hero.elementLevel ?? 1,
+          inBattleHealedTotal: 0,
           traits: [...hero.activeTraits],
           stats: derived,
-          hp: Math.max(1, Math.round(derived.maxHp * (campaignMods.allyStartHpPct / 100))),
+          ...(() => {
+            const baseStartHp = derived.maxHp * (campaignMods.allyStartHpPct / 100);
+            const initHp =
+              typeof hero.currentTroops === 'number' && Number.isFinite(hero.currentTroops)
+                ? Math.max(
+                    1,
+                    Math.round(
+                      baseStartHp *
+                        Math.max(0.25, Math.min(1, getHeroTroopCounts(hero, { buildings, specialRegiments }).ratio))
+                    )
+                  )
+                : Math.max(1, Math.round(baseStartHp));
+            return { hp: initHp, battleStartHp: initHp };
+          })(),
           sp: startSp,
           x: spawnPositions.allyCoords[allyIdx]?.x ?? (slot.row === 'FRONT' ? 1 : 0),
           y: spawnPositions.allyCoords[allyIdx]?.y ?? (allyIdx % initRows),
@@ -5102,6 +5125,41 @@ export const BattleView: React.FC<BattleViewProps> = ({
           })
         : [];
 
+      const heroEndTroopRatios: Record<string, number> = {};
+      const heroInBattleHealedMap: Record<string, number> = {};
+      const fallenHeroIds: string[] = [];
+      for (const u of nextUnits) {
+        if (u.team !== 'ALLY' || !u.heroId) continue;
+        const ratio = Math.max(0, Math.min(1, u.hp / Math.max(1, u.stats.maxHp)));
+        heroEndTroopRatios[u.heroId] = ratio;
+        if ((u.inBattleHealedTotal ?? 0) > 0) {
+          heroInBattleHealedMap[u.heroId] = Math.round(u.inBattleHealedTotal!);
+        }
+        if (u.hp <= 0) {
+          fallenHeroIds.push(u.heroId);
+        }
+      }
+      const lordFinanceLoot = computeBattleLordFinanceLoot(mission, victory);
+      const recoveryReport = buildBattleRecoveryReport({
+        save: {
+          day: citadelGovernance?.day ?? 1,
+          gold: 0,
+          food: food ?? 0,
+          roster,
+          buildings,
+          specialRegiments,
+          warArts,
+          strategicFlags,
+          strategyTechLevels: citadelGovernance?.strategyTechLevels,
+          bonds,
+          conqueredProvinceIds: [],
+        } as unknown as import('../types/game').GameSaveState,
+        battleRunId,
+        heroEndTroopRatios,
+        heroInBattleHealedMap,
+        fallenHeroIds,
+      });
+
       const builtSummary: BattleResultSummary = {
         victory,
         mission,
@@ -5127,6 +5185,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
         battleRunId,
         defeatedEnemyIds,
         battleLootRewards,
+        heroEndTroopRatios,
+        militaryFundEarned: lordFinanceLoot.militaryFundEarned,
+        munitionsEarned: lordFinanceLoot.munitionsEarned,
+        recoveryReport,
       };
 
       setSummary(builtSummary);
@@ -6584,10 +6646,40 @@ export const BattleView: React.FC<BattleViewProps> = ({
         getWeatherHealMultiplier(currentWeatherRef.current) *
         (casterRef.team === 'ALLY' ? 1 + (castleBuffs.healBonusPct ?? 0) / 100 : 1);
       allies.forEach((ally) => {
-        const healAmt = Math.round((casterRef.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) * healBonusMult);
-        ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
+        const rawBase = Math.round(
+          (casterRef.stats.mag * skill.powerRatio * scaleMult * 0.9 + 45) * healBonusMult
+        );
+        const healCalc = computeBattleHealAmount({
+          caster: {
+            id: casterRef.heroId,
+            element: casterRef.element,
+            elementLevel: casterRef.elementLevel ?? 1,
+            affection: casterRef.affection ?? 10,
+            activeTraits: casterRef.traits,
+          },
+          skill,
+          skillLevel: 1, // scaleMult already baked into rawBase
+          baseHeal: rawBase,
+          targetCurrentHp: ally.hp,
+          targetMaxHp: ally.stats.maxHp,
+          targetBattleStartHp: ally.battleStartHp ?? ally.stats.maxHp,
+        });
+        const healAmt = healCalc.finalHeal;
+        if (healAmt > 0) {
+          ally.hp = Math.min(ally.stats.maxHp, ally.hp + healAmt);
+          ally.inBattleHealedTotal = (ally.inBattleHealedTotal ?? 0) + healAmt;
+        }
         triggerCellVfx(ally.x, ally.y, 'HEAL_AURA', '#4CA97E');
-        spawnPopup(ally.x, ally.y, `사병 ↑${healAmt}`, 'HEAL');
+        spawnPopup(
+          ally.x,
+          ally.y,
+          healAmt > 0
+            ? `사병 ↑${healAmt}${healCalc.affinityMult !== 1 ? ` (${healCalc.affinityMult.toFixed(2)}x)` : ''}`
+            : healCalc.blockedReason === 'START_CAP_REACHED'
+            ? '시작병력 상한'
+            : '완편',
+          'HEAL'
+        );
       });
       const healExtraRes = applySkillHealExtraEffects({
         caster: casterRef,
@@ -6614,9 +6706,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
               cleansedCount += 1;
             }
             ally.statuses = [...ally.statuses.filter((s) => s.type !== 'SHIELD'), { type: 'SHIELD', turns: 2 }];
-            const sancHeal = Math.max(8, Math.round(ally.stats.maxHp * healPct));
-            ally.hp = Math.min(ally.stats.maxHp, ally.hp + sancHeal);
-            spawnPopup(ally.x, ally.y, `천심 결계 ↑${sancHeal}`, 'HEAL');
+            const rawSancHeal = Math.max(8, Math.round(ally.stats.maxHp * healPct));
+            const maxAllowedHp = Math.min(ally.stats.maxHp, ally.battleStartHp ?? ally.stats.maxHp);
+            const sancHeal = Math.max(0, Math.min(maxAllowedHp, ally.hp + rawSancHeal) - ally.hp);
+            if (sancHeal > 0) {
+              ally.hp += sancHeal;
+              ally.inBattleHealedTotal = (ally.inBattleHealedTotal ?? 0) + sancHeal;
+            }
+            spawnPopup(ally.x, ally.y, sancHeal > 0 ? `천심 결계 ↑${sancHeal}` : '시작병력 상한', 'HEAL');
             sanctuaryAllies += 1;
           }
         });
@@ -14675,6 +14772,91 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 })}
               </div>
             </div>
+
+            {/* 4차 통합 개선: 병력 분류 · 회복 · 무료 치료 · 장수 사망 비용 요약 */}
+            {summary.recoveryReport && summary.recoveryReport.heroReports.length > 0 && (
+              <div
+                data-testid="battle-recovery-summary"
+                className="border-t border-[#3E2F20] pt-3 space-y-2 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold text-[#7AE0AC]">
+                    병력 분류 · 전투 회복 · 부상병 치료 견적
+                  </div>
+                  <div className="font-mono-num text-[11px] text-[#DFCAA2]">
+                    시작 {summary.recoveryReport.totalStartTroops.toLocaleString()}명 · 회복{' '}
+                    <span className="text-[#7AE0AC]">+{summary.recoveryReport.totalInBattleHealed.toLocaleString()}</span> · 생존{' '}
+                    <span className="text-[#FAF0DC]">{summary.recoveryReport.totalSurvivingTroops.toLocaleString()}</span> · 부상{' '}
+                    <span className="text-[#F5B041]">{summary.recoveryReport.totalWoundedTroops.toLocaleString()}</span> · 전사{' '}
+                    <span className="text-[#FCA5A5]">{summary.recoveryReport.totalDeadTroops.toLocaleString()}</span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 @md:grid-cols-2 gap-1.5">
+                  {summary.recoveryReport.heroReports.map((hr) => (
+                    <div
+                      key={hr.heroId}
+                      className={`rounded-lg border px-2.5 py-2 space-y-0.5 text-[10.5px] ${
+                        hr.isFallen
+                          ? 'bg-[#281310] border-[#A84A3A]'
+                          : 'bg-[#140F0A] border-[#3B2D1F]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#FAF0DC]">
+                          {hr.heroName}
+                          {hr.isFallen && (
+                            <span className="ml-1 text-[10px] text-[#FCA5A5]">전상(쓰러짐)</span>
+                          )}
+                        </span>
+                        <span className="font-mono-num text-[#FFE08A]">
+                          오행친화 {hr.elementAffinityScore} ({hr.elementAffinityMult.toFixed(2)}x)
+                        </span>
+                      </div>
+                      <div className="font-mono-num text-[#C8B290]">
+                        시작 {hr.startTroops} → 생존 {hr.survivingTroops} · 부상{' '}
+                        <span className="text-[#F5B041]">{hr.woundedTroops}</span> · 전사{' '}
+                        <span className="text-[#FCA5A5]">{hr.deadTroops}</span>
+                        {hr.inBattleHealed > 0 && (
+                          <span className="text-[#7AE0AC]"> · 회복 +{hr.inBattleHealed}</span>
+                        )}
+                      </div>
+                      {hr.woundedTroops > 0 && (
+                        <div className="font-mono-num text-[#DFCAA2]">
+                          치료 견적: 은 {hr.estimatedTreatmentGold} · 식 {hr.estimatedTreatmentFood}
+                          {hr.estimatedTreatmentMunitions > 0 && ` · 군수 ${hr.estimatedTreatmentMunitions}`}
+                          {hr.freeHealCoveredTroops > 0 && (
+                            <span className="text-[#7AE0AC]"> · 무료 {hr.freeHealCoveredTroops}명</span>
+                          )}
+                        </div>
+                      )}
+                      {hr.treatmentDiscountReasons.length > 0 && (
+                        <div className="text-[9.5px] text-[#9CF2C1] truncate">
+                          할인/면제: {hr.treatmentDiscountReasons.join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                {summary.recoveryReport.deathCosts.length > 0 && (
+                  <div className="rounded-lg border border-[#A84A3A] bg-[#24120F] p-2.5 space-y-1">
+                    <div className="font-bold text-[#FCA5A5] text-[11px]">
+                      장수 전상·장례 관련 비용 (복귀/부활 비용과 분리 청구)
+                    </div>
+                    {summary.recoveryReport.deathCosts.map((dc) => (
+                      <div key={dc.heroId} className="text-[10px] text-[#F5D6C6] font-mono-num space-y-0.5">
+                        <div>
+                          <strong>{dc.heroName}</strong> ({dc.baseGrade}등급{dc.officeTitle ? ` · ${dc.officeTitle}` : ''}):
+                          은전 -{dc.totalGoldCost} · 군량 -{dc.totalFoodCost}
+                          {dc.totalMunitionsCost > 0 ? ` · 군수품 -${dc.totalMunitionsCost}` : ''}
+                          {' '}/ 복귀(부활) 별도: 은 {dc.revivalFeeGold} · 식 {dc.revivalFeeFood}
+                        </div>
+                        <div className="text-[9.5px] text-[#DFB8A6]">{dc.basisSummary}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Bond Gains, Book Drops & Loot */}
             {(summary.bondGains.length > 0 ||

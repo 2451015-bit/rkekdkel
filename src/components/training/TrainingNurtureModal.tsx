@@ -51,6 +51,11 @@ import {
 import { useDetailInspect } from '../../context/DetailInspectContext';
 import { FormationShapeIcon } from '../BattleFormationSprite';
 import { HeroPortrait } from '../HeroPortrait';
+import {
+  canAffordFinanceCost,
+  getFormationNurtureFinanceCost,
+  getHeroTroopResources,
+} from '../../systems/domestic/lordFinanceSystem';
 
 export type NurtureTabId = 'SKILLS' | 'FORMATIONS' | 'ATTRS';
 
@@ -670,6 +675,26 @@ export const TrainingNurtureModal: React.FC<TrainingNurtureModalProps> = ({
                         Boolean(hero.trainingGlobalUnlockedFormations?.includes(fid));
                       const globalCost = getTrainingFormationGlobalUnlockCost(fid, Math.max(1, tgLv));
                       const mode: 'SCROLL' | 'BUY' = scrollCount > 0 ? 'SCROLL' : 'BUY';
+                      const finRes = getHeroTroopResources(saveSnapshot);
+                      const baseGold =
+                        mode === 'SCROLL'
+                          ? TRAINING_FORMATION_NURTURE_GOLD_COST
+                          : TRAINING_FORMATION_SCROLL_SHOP_COST.gold;
+                      const baseTokens =
+                        mode === 'SCROLL' ? 0 : TRAINING_FORMATION_SCROLL_SHOP_COST.tokens;
+                      const finCost = getFormationNurtureFinanceCost(
+                        hero.level ?? 1,
+                        mode,
+                        baseGold,
+                        baseTokens,
+                        saveSnapshot
+                      );
+                      const afford = canAffordFinanceCost(saveSnapshot, {
+                        gold: finCost.gold,
+                        militaryFund: finCost.militaryFund,
+                      });
+                      const tokenShort = trainingTokens < finCost.tokens;
+                      const canNurture = !maxed && afford.ok && !tokenShort;
 
                       return (
                         <div
@@ -703,24 +728,40 @@ export const TrainingNurtureModal: React.FC<TrainingNurtureModalProps> = ({
                           </div>
 
                           <div className="space-y-1">
+                            {!maxed && (
+                              <div className="text-[10px] font-mono-num text-[#DFCAA2] flex flex-wrap items-center justify-between gap-1">
+                                <span>
+                                  은 {finCost.gold}
+                                  {finCost.militaryFund > 0 ? ` · 자금 ${finCost.militaryFund}` : ''}
+                                  {finCost.tokens > 0 ? ` · 증표 ${finCost.tokens}` : ''}
+                                </span>
+                                {finCost.warArtDiscountPct > 0 && (
+                                  <span className="text-[#7AE0AC]">-{finCost.warArtDiscountPct}%</span>
+                                )}
+                              </div>
+                            )}
                             <button
                               type="button"
                               data-testid={`nurture-formation-btn-${fid}`}
-                              disabled={maxed}
+                              disabled={maxed || !canNurture}
                               onClick={() =>
                                 notify(onNurtureFormation(hero.id, fid, mode).message)
                               }
-                              className={`w-full py-1 rounded text-[11px] font-bold cursor-pointer ${
+                              className={`w-full py-1 rounded text-[11px] font-bold ${
                                 maxed
                                   ? 'bg-[#1C3225] text-[#86EFAC] cursor-default'
-                                  : 'bg-[#4C361D] hover:bg-[#624626] border border-[#C89B4F] text-[#FFE8B3]'
+                                  : canNurture
+                                  ? 'bg-[#4C361D] hover:bg-[#624626] border border-[#C89B4F] text-[#FFE8B3] cursor-pointer'
+                                  : 'bg-[#251A13] border border-[#5A3F32] text-[#B08D7E] cursor-not-allowed'
                               }`}
                             >
                               {maxed
                                 ? '연무 배양 완료'
+                                : !canNurture
+                                ? `자원 부족 (은 ${finRes.gold} · 자금 ${finRes.militaryFund})`
                                 : scrollCount > 0
-                                ? `${tgLv === 0 ? '진형서 배양' : '진형서 강화'} (${TRAINING_FORMATION_NURTURE_GOLD_COST}은)`
-                                : `${tgLv === 0 ? '즉시 배양' : '즉시 강화'} (${TRAINING_FORMATION_SCROLL_SHOP_COST.gold}은·${TRAINING_FORMATION_SCROLL_SHOP_COST.tokens}표)`}
+                                ? `${tgLv === 0 ? '진형서 배양' : '진형서 강화'} (은 ${finCost.gold})`
+                                : `${tgLv === 0 ? '즉시 배양' : '즉시 강화'} (은 ${finCost.gold}·자금 ${finCost.militaryFund}·표 ${finCost.tokens})`}
                             </button>
 
                             {tgLv > 0 && (
@@ -747,8 +788,13 @@ export const TrainingNurtureModal: React.FC<TrainingNurtureModalProps> = ({
                     })}
                   </div>
 
-                  <div className="pt-2 border-t border-[#4D3822] text-[11px] text-[#DFCAA2]">
-                    무장 진형 강화하거나 새로운 진형을 배우세요. (연무장 진형 레벨 1~3 배양 · 전장 해금 시 전장·시나리오 적용)
+                  <div className="pt-2 border-t border-[#4D3822] text-[11px] text-[#DFCAA2] flex flex-wrap items-center justify-between gap-2">
+                    <span>무장 진형 강화하거나 새로운 진형을 배우세요. (연무장 진형 레벨 1~3 배양 · 전장 해금 시 전장·시나리오 적용)</span>
+                    <span className="font-mono-num text-[10.5px]">
+                      보유: 은전 <strong className="text-[#FFE08A]">{getHeroTroopResources(saveSnapshot).gold.toLocaleString()}</strong> · 군자금{' '}
+                      <strong className="text-[#8AC4FF]">{getHeroTroopResources(saveSnapshot).militaryFund.toLocaleString()}</strong> · 증표{' '}
+                      <strong className="text-[#7BE3B0]">{trainingTokens.toLocaleString()}</strong>
+                    </span>
                   </div>
                 </div>
               </>

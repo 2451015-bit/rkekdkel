@@ -100,6 +100,11 @@ import { FormationShapeIcon } from '../BattleFormationSprite';
 import { HeroPortrait } from '../HeroPortrait';
 import { OrbArt } from '../OrbArt';
 import { SmartImg } from '../SmartImg';
+import {
+  canAffordFinanceCost,
+  getHeroStatShopFinanceCost,
+  getHeroTroopResources,
+} from '../../systems/domestic/lordFinanceSystem';
 
 export type MarketRightTab =
   | 'BOXES'
@@ -790,58 +795,92 @@ export const TrainingMilitaryMarketModal: React.FC<TrainingMilitaryMarketModalPr
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-extrabold text-[#FFE6B0]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[#F5C469]" />
-                      <span>능력치 교범 상점 (은화 · 위명 영구 구매)</span>
-                    </span>
-                    <span className="text-[11px] font-mono-num text-[#DFCAA2]">
-                      은화 {gold.toLocaleString()} · 위명 {fame.toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 @md:grid-cols-2 gap-2">
-                    {HERO_STAT_SHOP_ITEMS.map((item) => {
-                      const curLv = heroStatShopLevels[item.key] ?? 0;
-                      const cost = getHeroStatShopCost(item.key, curLv);
-                      const isMax = cost === null;
-                      const canBuy = !isMax && gold >= cost.gold && fame >= cost.fame;
-                      return (
-                        <div
-                          key={item.key}
-                          className="rounded-lg bg-[#221810] border border-[#6E5333] p-2.5 flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-extrabold text-[#FFF3DC] flex items-center gap-1.5">
-                              <span>{item.name}</span>
-                              <span className="text-[10px] font-mono-num text-[#FFE099]">
-                                Lv.{curLv}/{item.maxLevel}
-                              </span>
-                            </div>
-                            <div className="text-[10.5px] text-[#C8B28E] truncate">
-                              {item.perLevelLabel} (누적 +{curLv * item.perLevelAmount})
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={!canBuy}
-                            onClick={() => {
-                              const res = onBuyHeroStatShopItem(item.key);
-                              pushFeedback(res.ok, res.message);
-                            }}
-                            className={`px-2.5 py-1.5 rounded text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
-                              isMax
-                                ? 'bg-[#1D3425] text-[#86EFAC] cursor-default'
-                                : canBuy
-                                ? 'bg-gradient-to-b from-[#3E8F64] to-[#21593A] text-white hover:brightness-110 cursor-pointer'
-                                : 'bg-[#2C2117] text-[#7D6C56] cursor-not-allowed'
-                            }`}
-                          >
-                            {isMax ? 'MAX' : `${cost.gold}은·${cost.fame}위명`}
-                          </button>
+                  {(() => {
+                    const finRes = getHeroTroopResources(saveSnapshot);
+                    return (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-[#FFE6B0]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-[#F5C469]" />
+                            <span>능력치 교범 상점 (은전 · 군자금 · 위명 영구 구매)</span>
+                          </span>
+                          <span className="text-[11px] font-mono-num text-[#DFCAA2]">
+                            은전 <strong className="text-[#FFE08A]">{finRes.gold.toLocaleString()}</strong> · 군자금{' '}
+                            <strong className="text-[#8AC4FF]">{finRes.militaryFund.toLocaleString()}</strong> · 위명{' '}
+                            <strong className="text-[#7BE3B0]">{fame.toLocaleString()}</strong>
+                          </span>
                         </div>
-                      );
-                    })}
-                  </div>
+                        <div className="grid grid-cols-1 @md:grid-cols-2 gap-2">
+                          {HERO_STAT_SHOP_ITEMS.map((item) => {
+                            const curLv = heroStatShopLevels[item.key] ?? 0;
+                            const cost = getHeroStatShopCost(item.key, curLv);
+                            const isMax = cost === null;
+                            const finCost = isMax
+                              ? null
+                              : getHeroStatShopFinanceCost(cost.gold, cost.fame, curLv, saveSnapshot);
+                            const afford = finCost
+                              ? canAffordFinanceCost(saveSnapshot, {
+                                  gold: finCost.gold,
+                                  militaryFund: finCost.militaryFund,
+                                })
+                              : { ok: false, missing: [] as string[], message: '' };
+                            const fameShort = finCost ? fame < finCost.fame : false;
+                            const canBuy = !isMax && afford.ok && !fameShort;
+                            return (
+                              <div
+                                key={item.key}
+                                className="rounded-lg bg-[#221810] border border-[#6E5333] p-2.5 flex items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-xs font-extrabold text-[#FFF3DC] flex items-center gap-1.5">
+                                    <span>{item.name}</span>
+                                    <span className="text-[10px] font-mono-num text-[#FFE099]">
+                                      Lv.{curLv}/{item.maxLevel}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10.5px] text-[#C8B28E] truncate">
+                                    효과: {item.perLevelLabel} (누적 +{curLv * item.perLevelAmount})
+                                  </div>
+                                  {finCost && (
+                                    <div className="text-[10px] font-mono-num mt-0.5 flex flex-wrap gap-1.5">
+                                      <span className="text-[#FFE08A]">은 {finCost.gold.toLocaleString()}</span>
+                                      <span className="text-[#8AC4FF]">자금 {finCost.militaryFund.toLocaleString()}</span>
+                                      <span className="text-[#7BE3B0]">위명 {finCost.fame.toLocaleString()}</span>
+                                      {finCost.warArtDiscountPct > 0 && (
+                                        <span className="text-[#7AE0AC]">(병법 -{finCost.warArtDiscountPct}%)</span>
+                                      )}
+                                      {!canBuy && (
+                                        <span className="text-[#F09A8E]">
+                                          부족: {[...afford.missing, ...(fameShort ? [`위명 ${fame}/${finCost.fame}`] : [])].join('·')}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={!canBuy}
+                                  onClick={() => {
+                                    const res = onBuyHeroStatShopItem(item.key);
+                                    pushFeedback(res.ok, res.message);
+                                  }}
+                                  className={`px-2.5 py-1.5 rounded text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
+                                    isMax
+                                      ? 'bg-[#1D3425] text-[#86EFAC] cursor-default'
+                                      : canBuy
+                                      ? 'bg-gradient-to-b from-[#3E8F64] to-[#21593A] text-white hover:brightness-110 cursor-pointer'
+                                      : 'bg-[#2C2117] text-[#9E8070] cursor-not-allowed'
+                                  }`}
+                                >
+                                  {isMax ? 'MAX' : canBuy ? '구매' : '부족'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 <div className="space-y-2">

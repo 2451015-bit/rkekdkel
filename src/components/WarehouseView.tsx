@@ -53,6 +53,10 @@ import {
   LOOT_GRADE_LABELS,
 } from '../systems/items/itemCatalog';
 import { getUnifiedBagEntries } from '../systems/items/itemInventorySystem';
+import {
+  INITIAL_MILITARY_FUND,
+  INITIAL_MUNITIONS,
+} from '../systems/domestic/lordFinanceSystem';
 import { AcquisitionPath, CatalogItemCategory } from '../systems/items/itemTypes';
 import {
   BOOK_EXP_PER_GAIN,
@@ -915,7 +919,10 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                     </h2>
                     <div className="grid grid-cols-2 @sm:grid-cols-4 @2xl:grid-cols-5 gap-2.5 text-xs">
                       {[
-                        { label: '은화', hanja: '銀', val: gold.toLocaleString(), art: SUPPLY_ART.jadeSeal, color: '#E5BC66', ribbon: 'from-[#4A3416] to-[#261A0A]', summary: '군영 전반의 장비 구매·제련·승급·치소 건설·뽑기 등에 통용되는 기본 화폐입니다.', source: '전역 승리, 치소 세수, 일일 임무, 연무장' },
+                        { label: '은전 (은화)', hanja: '銀', val: gold.toLocaleString(), art: SUPPLY_ART.jadeSeal, color: '#E5BC66', ribbon: 'from-[#4A3416] to-[#261A0A]', summary: '장수 봉록·병력 유지·훈련·장비·치소 건설에 통용되는 기본 화폐입니다.', source: '전역 승리, 치소 세수, 상업, 일일 임무' },
+                        { label: '군자금', hanja: '資', val: (fullSave?.militaryFund ?? INITIAL_MILITARY_FUND).toLocaleString(), art: SUPPLY_ART.jadeSeal, color: '#8AC4FF', ribbon: 'from-[#1B334E] to-[#101C2B]', summary: '병종·특수 병종 개발과 연무장 고급 훈련·군영 투자에 쓰이는 전략 군자금입니다.', source: '치소 군사 시설, 영토 조공, 전투 전리품' },
+                        { label: '군량', hanja: '糧', val: (fullSave?.food ?? 0).toLocaleString(), art: SUPPLY_ART.supply, color: '#7AE0AC', ribbon: 'from-[#193A2B] to-[#0D1E17]', summary: '장수별 병력 유지비와 출정·원정 보급에 소비되는 핵심 군량입니다.', source: '치소 농업 시설, 영토 농지, 정무 집행' },
+                        { label: '군수품', hanja: '需', val: (fullSave?.munitions ?? INITIAL_MUNITIONS).toLocaleString(), art: SUPPLY_ART.supply, color: '#F5B041', ribbon: 'from-[#4D2E14] to-[#26160A]', summary: '특수 병종 개발·유지, 장수 특화 훈련, 고급 군사 장비 제작에 소비됩니다.', source: '치소 대장간·광산, 자재 가공 제작, 전투 노획' },
                         { label: '등용패', hanja: '召', val: `${recruitTickets}장`, art: SUPPLY_ART.scroll, color: '#6EB5FF', ribbon: 'from-[#1B334E] to-[#101C2B]', summary: '영웅 모집(가챠)에서 신규 무장과 무혼 조각을 소환하는 등용 인장패입니다.', source: '임무 보상, 공훈 교환, 일일 출석 및 전역 보상' },
                         { label: '공훈 인장', hanja: '勳', val: `${promotionSeals}개`, art: SUPPLY_ART.jadeSeal, color: '#F5B041', ribbon: 'from-[#4D2E14] to-[#26160A]', summary: '장수의 등급 승급(C→B→A→S→SS→SSS) 시 무혼 조각을 대신해 사용할 수 있는 공훈 인장입니다.', source: '천하 쟁패, 일기토, 위명 공훈 교환소' },
                         { label: '명장비결', hanja: '秘', val: `${masterBooks.toLocaleString()}권`, art: SUPPLY_ART.book, color: '#F5D689', ribbon: 'from-[#523916] to-[#291C0B]', summary: '명장 자질 장수의 각성·전용 신기·명장 보물 제작 등에 쓰이는 비전 병법서입니다.', source: '명장 연무, 세계 보스, 공훈 교환소' },
@@ -973,6 +980,46 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         </button>
                       ))}
                     </div>
+                    {fullSave?.financeLedger && fullSave.financeLedger.length > 0 && (
+                      <div className="rounded-lg border border-[#4E3A26] bg-[#140F0A] p-2.5 space-y-1.5 text-[11px]">
+                        <div className="font-bold text-[#9CF2C1]">최근 군주 재정 정산 · 소비 내역</div>
+                        <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
+                          {fullSave.financeLedger.slice(0, 6).map((entry) => (
+                            <div
+                              key={entry.id}
+                              className="flex flex-wrap items-center justify-between gap-1 px-2 py-1 rounded bg-[#100C08] border border-[#2F2418]"
+                            >
+                              <span className="text-[#DFCAA2]">
+                                <span className="text-[#9D8B72] mr-1.5 font-mono-num">D{entry.day}</span>
+                                {entry.label}
+                              </span>
+                              <span className="font-mono-num flex flex-wrap gap-2 text-[10px]">
+                                {entry.goldDelta ? (
+                                  <span className={entry.goldDelta >= 0 ? 'text-[#FFE08A]' : 'text-[#FCA5A5]'}>
+                                    은 {entry.goldDelta >= 0 ? `+${entry.goldDelta}` : entry.goldDelta}
+                                  </span>
+                                ) : null}
+                                {entry.militaryFundDelta ? (
+                                  <span className={entry.militaryFundDelta >= 0 ? 'text-[#8AC4FF]' : 'text-[#FCA5A5]'}>
+                                    자금 {entry.militaryFundDelta >= 0 ? `+${entry.militaryFundDelta}` : entry.militaryFundDelta}
+                                  </span>
+                                ) : null}
+                                {entry.foodDelta ? (
+                                  <span className={entry.foodDelta >= 0 ? 'text-[#7AE0AC]' : 'text-[#FCA5A5]'}>
+                                    식 {entry.foodDelta >= 0 ? `+${entry.foodDelta}` : entry.foodDelta}
+                                  </span>
+                                ) : null}
+                                {entry.munitionsDelta ? (
+                                  <span className={entry.munitionsDelta >= 0 ? 'text-[#F5B041]' : 'text-[#FCA5A5]'}>
+                                    군수 {entry.munitionsDelta >= 0 ? `+${entry.munitionsDelta}` : entry.munitionsDelta}
+                                  </span>
+                                ) : null}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 

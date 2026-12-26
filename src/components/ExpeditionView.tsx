@@ -34,6 +34,7 @@ import {
   saveCampaignTactics,
   type CampaignTacticsState,
 } from '../utils/tacticalExpansion2026';
+import { computeExpeditionSupplyCost } from '../systems/domestic/lordFinanceSystem';
 import {
   BACKDROP_WAR_MAP,
   CITADEL_EDICTS,
@@ -1324,12 +1325,24 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
               const curFood = saveState.food ?? 0;
               const activeMode = saveState.expeditionRationMode ?? 'STANDARD';
               const activeRationDef = EXPEDITION_RATION_MODES[activeMode];
-              const enough = curFood >= activeRationDef.foodCostPerBattle;
+              const supplyQuote = selectedMission
+                ? computeExpeditionSupplyCost(selectedMission, saveState)
+                : null;
+              const neededFood = supplyQuote ? supplyQuote.foodCost : activeRationDef.foodCostPerBattle;
+              const enough = curFood >= neededFood;
               return (
                 <div className={`rounded border border-[#443525] bg-[#14100B] ${isCompactMode ? 'px-1.5 py-1 flex items-center justify-between gap-1.5' : 'px-2 py-1.5 space-y-1'} text-[10px]`}>
-                  <span className="font-bold text-[#E5B85C] whitespace-nowrap shrink-0">
-                    군량 <span className={enough ? 'text-[#86EFAC]' : 'text-[#F06A59]'}>{curFood.toLocaleString()}</span>
-                  </span>
+                  <div className={`flex items-center justify-between gap-1.5 ${isCompactMode ? 'shrink-0' : ''}`}>
+                    <span className="font-bold text-[#E5B85C] whitespace-nowrap shrink-0">
+                      군량 <span className={enough ? 'text-[#86EFAC]' : 'text-[#F06A59]'}>{curFood.toLocaleString()}</span>
+                    </span>
+                    {!isCompactMode && supplyQuote && (
+                      <span className={`font-mono-num truncate ${supplyQuote.isFreeStarterSupply ? 'text-[#7AE0AC]' : 'text-[#C8B290]'}`}>
+                        예상 소비 -{supplyQuote.foodCost} ({supplyQuote.reason}
+                        {supplyQuote.discountPct > 0 ? ` · 깃발 -${supplyQuote.discountPct}%` : ''})
+                      </span>
+                    )}
+                  </div>
                   <div className={`grid grid-cols-3 gap-1 ${isCompactMode ? 'flex-1 min-w-0' : ''}`}>
                     {(['FRUGAL', 'STANDARD', 'ABUNDANT'] as ExpeditionRationMode[]).map((mode) => {
                       const rd = EXPEDITION_RATION_MODES[mode];

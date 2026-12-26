@@ -171,6 +171,14 @@ export function shouldFlushSaveImmediately(
       return true;
     }
   }
+  if (
+    (prev.militaryFund ?? 0) !== (next.militaryFund ?? 0) ||
+    (prev.munitions ?? 0) !== (next.munitions ?? 0) ||
+    (prev.lastFinanceSettleDay ?? 0) !== (next.lastFinanceSettleDay ?? 0) ||
+    (prev.financeLedger?.length ?? 0) !== (next.financeLedger?.length ?? 0)
+  ) {
+    return true;
+  }
   return false;
 }
 
