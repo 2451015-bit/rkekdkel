@@ -386,6 +386,25 @@ import {
 import { enactNationalPolicyOnSave, NATIONAL_POLICY_MAP } from './systems/governance/policySystem';
 import { TAX_RATE_DEFS } from './systems/domestic/taxationSystem';
 import {
+  adoptBabyAnimalOnSave,
+  applyHomesteadDailyTurn,
+  breedAnimalsOnSave,
+  cleanPenOnSave,
+  consumeDishOnSave,
+  cookDishOnSave,
+  craftFeedOnSave,
+  feedAllAnimalsOnSave,
+  feedAnimalOnSave,
+  gatherWaterOnSave,
+  harvestAllAnimalsOnSave,
+  harvestAnimalOnSave,
+  petAnimalOnSave,
+  stokeHearthOnSave,
+  treatAnimalOnSave,
+  upgradeHomesteadFacilityOnSave,
+  waterAnimalOnSave,
+} from './systems/domestic/homesteadSurvivalSystem';
+import {
   conscriptNationalTroopsOnSave,
   drillNationalTroopsOnSave,
   normalizeNationalMilitary,
@@ -395,6 +414,33 @@ import {
   normalizeExtendedProvinceStates,
   upgradeProvinceSector,
 } from './systems/territory/territorySystem';
+import {
+  appendRegionalTrendSnapshot,
+  applyCastlesDailyTurn,
+  assignCastleRoleOnSave,
+  autoAssignAllCastlesRolesOnSave,
+  autoAssignCastleRolesOnSave,
+  claimCastleMilestoneOnSave,
+  enactCastleDecreeOnSave,
+  performAllCastlesDutyOnSave,
+  performCastleOfficerDutyOnSave,
+  recruitCastleTroopsOnSave,
+  reinforceCastleFromCitadelOnSave,
+  repairAllCastlesWallOnSave,
+  repairCastleWallOnSave,
+  resolveCastleEventOnSave,
+  rollCastleEventOnSave,
+  runAllCastlesDefenseSimOnSave,
+  runCastleDefenseSimulationOnSave,
+  scoutCastleThreatOnSave,
+  toggleCastleAutoDefendOnSave,
+  trainCastleTroopsOnSave,
+  transferCastleSupplyOnSave,
+  transferCastleTroopsOnSave,
+  upgradeCastleFacilityOnSave,
+  upgradeCastleLandmarkOnSave,
+  upgradeCastleTrapOnSave,
+} from './systems/territory/castleManagementSystem';
 import { applyIntegratedGovernanceTurnStep } from './systems/simulation/dailyTurnSystem';
 import { upgradeGukgiBenefitOnSave } from './systems/domestic/gukgiBenefitSystem';
 import {
@@ -2248,6 +2294,7 @@ export default function App() {
   const [troopHallScopeNonce, setTroopHallScopeNonce] = useState(0);
   const [citadelInitialTab, setCitadelInitialTab] = useState<CitadelTab>('MAP');
   const [citadelTabNonce, setCitadelTabNonce] = useState(0);
+  const [citadelInitialCastleProvinceId, setCitadelInitialCastleProvinceId] = useState<string | null>(null);
   const [relicRollFeedback, setRelicRollFeedback] = useState<RelicRollFeedback | null>(null);
   const relicRollSeqRef = useRef(0);
   const [citadelCraftSubTab, setCitadelCraftSubTab] = useState<CitadelCraftSubTab>('WORKSHOP');
@@ -12842,6 +12889,47 @@ export default function App() {
         ),
       };
     }
+    // 군현 성채 도독부 일일 운영비 정산 · 관직 장수 육성 · 자동 방어전 시뮬레이션
+    const castleTurn = applyCastlesDailyTurn(finalNextSave, nextDay);
+    finalNextSave = castleTurn.nextSave;
+    if (castleTurn.summaryLines.length > 0 || castleTurn.autoBattlesCount > 0) {
+      finalNextSave = {
+        ...finalNextSave,
+        citadelChronicle: appendCitadelChronicle(
+          finalNextSave.citadelChronicle,
+          nextDay,
+          `성채 도독부 결산 (순수지 ${castleTurn.netGoldTotal >= 0 ? '+' : ''}${castleTurn.netGoldTotal}은 · 자동방어 ${castleTurn.autoBattlesCount}건)`,
+          castleTurn.summaryLines.slice(0, 4).join(' / ') || '장악 성 운영비 정산 및 배속 장수 육성이 완료되었습니다.',
+          castleTurn.summaryLines.some((s) => s.includes('패배') || s.includes('적자') || s.includes('부족'))
+            ? 'WARN'
+            : 'GOOD'
+        ),
+      };
+    }
+
+    // 생활목장 · 축산 · 생존 요리 일일 결산(계절 부패 · 아기 가축 성장 · 생산)
+    const homesteadTurn = applyHomesteadDailyTurn(finalNextSave, nextDay);
+    finalNextSave = homesteadTurn.nextSave;
+    if (homesteadTurn.summary) {
+      finalNextSave = {
+        ...finalNextSave,
+        citadelChronicle: appendCitadelChronicle(
+          finalNextSave.citadelChronicle,
+          nextDay,
+          '생활목장 · 생존 결산',
+          homesteadTurn.summary,
+          homesteadTurn.summary.includes('질병') || homesteadTurn.summary.includes('부패')
+            ? 'WARN'
+            : 'GOOD'
+        ),
+      };
+    }
+
+    finalNextSave = {
+      ...finalNextSave,
+      regionalTrendHistory: appendRegionalTrendSnapshot(finalNextSave),
+    };
+
     return finalNextSave;
   };
 
@@ -12853,6 +12941,420 @@ export default function App() {
       return applyAdvanceDayState(prev);
     });
     setShowEventModal(true);
+  };
+
+  // ===== 군현 성채 도독부(장악 성 관리 · 관직 육성 · 방어전 시뮬) 핸들러 =====
+  const handleAssignCastleRole = (
+    provinceId: string,
+    roleId: import('./types/game').CastleRoleId,
+    heroId: string | null
+  ): string => {
+    const res = assignCastleRoleOnSave(save, provinceId, roleId, heroId);
+    if (res.ok) {
+      playSfx('select');
+      setSave((prev) => assignCastleRoleOnSave(prev, provinceId, roleId, heroId).nextSave);
+    }
+    return res.message;
+  };
+
+  const handleAutoAssignCastleRoles = (provinceId: string): string => {
+    const res = autoAssignCastleRolesOnSave(save, provinceId);
+    if (res.ok) {
+      playSfx('select');
+      setSave((prev) => autoAssignCastleRolesOnSave(prev, provinceId).nextSave);
+    }
+    return res.message;
+  };
+
+  const handleUpgradeCastleFacility = (
+    provinceId: string,
+    facilityKey: import('./types/game').CastleFacilityKey
+  ): string => {
+    const res = upgradeCastleFacilityOnSave(save, provinceId, facilityKey);
+    if (res.ok) {
+      playSfx('levelup');
+      setSave((prev) => upgradeCastleFacilityOnSave(prev, provinceId, facilityKey).nextSave);
+    }
+    return res.message;
+  };
+
+  const handleRecruitCastleTroops = (provinceId: string, amount: number): string => {
+    const res = recruitCastleTroopsOnSave(save, provinceId, amount);
+    if (res.ok) {
+      playSfx('select');
+      setSave((prev) => recruitCastleTroopsOnSave(prev, provinceId, amount).nextSave);
+    }
+    return res.message;
+  };
+
+  const handleTrainCastleTroops = (provinceId: string, mode: 'DRILL' | 'FEAST'): string => {
+    const res = trainCastleTroopsOnSave(save, provinceId, mode);
+    if (res.ok) {
+      playSfx(mode === 'DRILL' ? 'skill' : 'heal');
+      setSave((prev) => trainCastleTroopsOnSave(prev, provinceId, mode).nextSave);
+    }
+    return res.message;
+  };
+
+  const handleRepairCastleWall = (provinceId: string): string => {
+    const res = repairCastleWallOnSave(save, provinceId);
+    if (res.ok) {
+      playSfx('heal');
+      setSave((prev) => repairCastleWallOnSave(prev, provinceId).nextSave);
+    }
+    return res.message;
+  };
+
+  const handleTransferCastleSupply = (
+    provinceId: string,
+    resource: keyof import('./types/game').CastleWarehouseStock,
+    direction: 'TO_CASTLE' | 'TO_CITADEL',
+    amount: number
+  ): string => {
+    const res = transferCastleSupplyOnSave(save, provinceId, resource, direction, amount);
+    if (res.ok) {
+      playSfx('select');
+      setSave((prev) => transferCastleSupplyOnSave(prev, provinceId, resource, direction, amount).nextSave);
+    }
+    return res.message;
+  };
+
+  const handlePerformCastleDuty = (provinceId: string): string => {
+    const res = performCastleOfficerDutyOnSave(save, provinceId);
+    if (res.ok) {
+      playSfx('levelup');
+      setSave((prev) => performCastleOfficerDutyOnSave(prev, provinceId).nextSave);
+    }
+    return res.message;
+  };
+
+  const handleRunCastleDefenseSim = (provinceId: string) => {
+    const res = runCastleDefenseSimulationOnSave(save, provinceId);
+    if (res.ok) {
+      playSfx(res.result?.victory ? 'levelup' : 'hit');
+      setSave(res.nextSave);
+    }
+    return { message: res.message, result: res.result };
+  };
+
+  const handleToggleCastleAutoDefend = (provinceId: string): string => {
+    const res = toggleCastleAutoDefendOnSave(save, provinceId);
+    if (res.ok) {
+      playSfx('select');
+      setSave((prev) => toggleCastleAutoDefendOnSave(prev, provinceId).nextSave);
+    }
+    return res.message;
+  };
+
+  const handleScoutCastleThreat = (provinceId: string): string => {
+    const res = scoutCastleThreatOnSave(save, provinceId);
+    if (res.ok) {
+      playSfx('scroll_open');
+      setSave(res.nextSave);
+    }
+    return res.message;
+  };
+
+  const handleTransferCastleTroops = (
+    fromProvinceId: string,
+    toProvinceId: string,
+    amount: number
+  ): string => {
+    const res = transferCastleTroopsOnSave(save, fromProvinceId, toProvinceId, amount);
+    if (res.ok) {
+      playSfx('select');
+      setSave((prev) => transferCastleTroopsOnSave(prev, fromProvinceId, toProvinceId, amount).nextSave);
+    }
+    return res.message;
+  };
+
+  const handleReinforceCastleFromCitadel = (provinceId: string, amount: number): string => {
+    const res = reinforceCastleFromCitadelOnSave(save, provinceId, amount);
+    if (res.ok) {
+      playSfx('select');
+      setSave((prev) => reinforceCastleFromCitadelOnSave(prev, provinceId, amount).nextSave);
+    }
+    return res.message;
+  };
+
+  const handleAutoAssignAllCastlesRoles = (): string => {
+    const res = autoAssignAllCastlesRolesOnSave(save);
+    if (res.ok) {
+      playSfx('levelup');
+      setSave((prev) => autoAssignAllCastlesRolesOnSave(prev).nextSave);
+    }
+    return res.message;
+  };
+
+  const handlePerformAllCastlesDuty = (): string => {
+    const res = performAllCastlesDutyOnSave(save);
+    if (res.ok) {
+      playSfx('levelup');
+      setSave((prev) => performAllCastlesDutyOnSave(prev).nextSave);
+    }
+    return res.message;
+  };
+
+  const handleRunAllCastlesDefenseSim = (): string => {
+    const res = runAllCastlesDefenseSimOnSave(save);
+    if (res.ok) {
+      playSfx(res.wins >= res.losses ? 'levelup' : 'hit');
+      setSave(res.nextSave);
+    }
+    return res.message;
+  };
+
+  const handleRepairAllCastlesWall = (): string => {
+    const res = repairAllCastlesWallOnSave(save);
+    if (res.ok) {
+      playSfx('forge_hammer');
+      setSave(res.nextSave);
+    }
+    return res.message;
+  };
+
+  const handleUpgradeCastleLandmark = (provinceId: string): string => {
+    const res = upgradeCastleLandmarkOnSave(save, provinceId);
+    if (res.ok) {
+      playSfx('levelup');
+      setSave(res.nextSave);
+    }
+    return res.message;
+  };
+
+  const handleEnactCastleDecree = (
+    provinceId: string,
+    decreeId: import('./types/game').CastleDecreeId
+  ): string => {
+    const res = enactCastleDecreeOnSave(save, provinceId, decreeId);
+    if (res.ok) {
+      playSfx('seal_stamp');
+      setSave(res.nextSave);
+    }
+    return res.message;
+  };
+
+  const handleUpgradeCastleTrap = (
+    provinceId: string,
+    trapId: import('./types/game').CastleTrapId
+  ): string => {
+    const res = upgradeCastleTrapOnSave(save, provinceId, trapId);
+    if (res.ok) {
+      playSfx('forge_hammer');
+      setSave(res.nextSave);
+    }
+    return res.message;
+  };
+
+  const handleRollCastleEvent = (provinceId: string): string => {
+    const res = rollCastleEventOnSave(save, provinceId);
+    if (res.ok) {
+      playSfx('scroll_open');
+      setSave(res.nextSave);
+    }
+    return res.message;
+  };
+
+  const handleResolveCastleEvent = (provinceId: string, option: 'A' | 'B'): string => {
+    const res = resolveCastleEventOnSave(save, provinceId, option);
+    if (res.ok) {
+      playSfx('seal_stamp');
+      setSave(res.nextSave);
+    }
+    return res.message;
+  };
+
+  const handleClaimCastleMilestone = (milestoneId: string): string => {
+    const res = claimCastleMilestoneOnSave(save, milestoneId);
+    if (res.ok) {
+      playSfx('levelup');
+      setSave(res.nextSave);
+    }
+    return res.message;
+  };
+
+  // ===== 치소 생활목장(아기 가축 육성 · 축산 · 생존 요리) 핸들러 =====
+  const handleHomesteadAdoptAnimal = (
+    speciesId: import('./types/game').LivestockSpeciesId
+  ): string => {
+    const res = adoptBabyAnimalOnSave(save, speciesId);
+    if (res.ok) {
+      playSfx('coin_clink');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadFeedAnimal = (
+    animalId: string,
+    preferredFeed?: import('./types/game').HomesteadFeedKind
+  ): string => {
+    const res = feedAnimalOnSave(save, animalId, preferredFeed);
+    if (res.ok) {
+      playSfx('select');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadWaterAnimal = (animalId: string): string => {
+    const res = waterAnimalOnSave(save, animalId);
+    if (res.ok) {
+      playSfx('select');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadPetAnimal = (animalId: string): string => {
+    const res = petAnimalOnSave(save, animalId);
+    if (res.ok) {
+      playSfx('heal');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadTreatAnimal = (animalId: string): string => {
+    const res = treatAnimalOnSave(save, animalId);
+    if (res.ok) {
+      playSfx('heal');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadHarvestAnimal = (animalId: string): string => {
+    const res = harvestAnimalOnSave(save, animalId);
+    if (res.ok) {
+      playSfx('coin_clink');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadBreedAnimals = (
+    speciesId: import('./types/game').LivestockSpeciesId
+  ): string => {
+    const res = breedAnimalsOnSave(save, speciesId);
+    if (res.ok) {
+      playSfx('levelup');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadFeedAll = (): string => {
+    const res = feedAllAnimalsOnSave(save);
+    if (res.ok) {
+      playSfx('buff_cast');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadHarvestAll = (): string => {
+    const res = harvestAllAnimalsOnSave(save);
+    if (res.ok) {
+      playSfx('coin_clink');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadCleanPen = (): string => {
+    const res = cleanPenOnSave(save);
+    if (res.ok) {
+      playSfx('heal');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadGatherWater = (): string => {
+    const res = gatherWaterOnSave(save);
+    if (res.ok) {
+      playSfx('select');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadStokeHearth = (): string => {
+    const res = stokeHearthOnSave(save);
+    if (res.ok) {
+      playSfx('forge_hammer');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadCraftFeed = (
+    feedKind: import('./types/game').HomesteadFeedKind
+  ): string => {
+    const res = craftFeedOnSave(save, feedKind);
+    if (res.ok) {
+      playSfx('forge_hammer');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadCookDish = (dishId: string): string => {
+    const res = cookDishOnSave(save, dishId);
+    if (res.ok) {
+      playSfx('buff_cast');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadConsumeDish = (
+    batchId: string,
+    mode: 'EAT' | 'RATION' | 'HERO_BUFF' | 'SELL'
+  ): string => {
+    const res = consumeDishOnSave(save, batchId, mode);
+    if (res.ok) {
+      playSfx(mode === 'SELL' ? 'coin_clink' : mode === 'HERO_BUFF' ? 'buff_cast' : 'heal');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+  const handleHomesteadUpgradeFacility = (
+    facilityId: import('./types/game').HomesteadFacilityId
+  ): string => {
+    const res = upgradeHomesteadFacilityOnSave(save, facilityId);
+    if (res.ok) {
+      playSfx('levelup');
+      setSave(res.nextSave);
+    } else {
+      playSfx('error_thud');
+    }
+    return res.message;
+  };
+
+  const handleOpenCastleManagerFromMap = (provinceId: string) => {
+    playSfx('scroll_open');
+    setCitadelInitialCastleProvinceId(provinceId);
+    setCitadelInitialTab('CASTLES');
+    setCitadelTabNonce((n) => n + 1);
+    setActiveTab('CITADEL');
   };
 
   const handleReplenishHeroTroops = (heroId: string, amount?: number): { ok: boolean; message: string } => {
@@ -14498,6 +15000,12 @@ export default function App() {
                     playSfx('scroll_open');
                     setShowWarCouncilModal(true);
                   }}
+                  onOpenSeasonalEvents={handleHeaderOpenEvents}
+                  unclaimedSeasonalEventCount={unclaimedSeasonalEventCount}
+                  onOpenCommandModal={handleHeaderOpenCommand}
+                  onOpenPatchNotes={handleHeaderOpenPatch}
+                  unreadPatchCount={unreadPatchCount}
+                  claimableRewardsCount={claimableRewards.total}
                   strategyTechOfficers={save.strategyTechOfficers ?? [null, null]}
                   onAssignTechOfficer={handleAssignTechOfficer}
                   onResearchTech={handleResearchTech}
@@ -14509,6 +15017,7 @@ export default function App() {
                   onConsumeMilitaryBook={handleConsumeMilitaryBook}
                   onUseStoredSkillBook={handleUseStoredSkillBook}
                   onDismantleSkillBook={handleDismantleSkillBook}
+                  onDismantleAllNonLegendBooks={handleDismantleAllNonLegendBooks}
                   onConvertSkillFragments={handleConvertSkillFragments}
                   threeExcellencies={save.threeExcellencies}
                   warChronicle={save.warChronicle ?? []}
@@ -14531,6 +15040,23 @@ export default function App() {
                   onDrillTroops={handleDrillTroops}
                   onAppointProvinceGovernor={handleAppointProvinceGovernor}
                   onUpgradeProvinceSector={handleUpgradeProvinceSector}
+                  onPatrolProvince={handlePatrolProvince}
+                  onPacifyProvince={handlePacifyProvince}
+                  onDevelopProvince={handleDevelopProvince}
+                  onAutoEquipMasterTreasures={handleAutoEquipMasterTreasures}
+                  onOpenTroopHallMode={(mode, scope) => {
+                    setTroopHallInitialMode(mode);
+                    if (scope) {
+                      setTroopHallInitialScope(scope);
+                      setTroopHallScopeNonce((n) => n + 1);
+                    }
+                    setTroopHallModeNonce((n) => n + 1);
+                    setActiveTab('TROOP_HALL');
+                  }}
+                  onOpenTrainingSubTab={(subTab) => {
+                    setTrainingInitialSubTab(subTab);
+                    setActiveTab('TRAINING_GROUND');
+                  }}
                   onUpgradeGukgiBenefit={handleUpgradeGukgiBenefit}
                   onSettleCaravanTax={handleSettleCaravanTax}
                   onConvertDishToRation={handleConvertDishToRation}
@@ -14578,6 +15104,46 @@ export default function App() {
                   onTreatWoundedHero={handleTreatWoundedHero}
                   onReviveFallenHero={handleReviveFallenHero}
                   onOpenPetModal={() => setShowPetModal(true)}
+                  initialCastleProvinceId={citadelInitialCastleProvinceId}
+                  onAssignCastleRole={handleAssignCastleRole}
+                  onAutoAssignCastleRoles={handleAutoAssignCastleRoles}
+                  onUpgradeCastleFacility={handleUpgradeCastleFacility}
+                  onRecruitCastleTroops={handleRecruitCastleTroops}
+                  onTrainCastleTroops={handleTrainCastleTroops}
+                  onRepairCastleWall={handleRepairCastleWall}
+                  onTransferCastleSupply={handleTransferCastleSupply}
+                  onPerformCastleDuty={handlePerformCastleDuty}
+                  onRunCastleDefenseSim={handleRunCastleDefenseSim}
+                  onToggleCastleAutoDefend={handleToggleCastleAutoDefend}
+                  onScoutCastleThreat={handleScoutCastleThreat}
+                  onTransferCastleTroops={handleTransferCastleTroops}
+                  onReinforceCastleFromCitadel={handleReinforceCastleFromCitadel}
+                  onAutoAssignAllCastlesRoles={handleAutoAssignAllCastlesRoles}
+                  onPerformAllCastlesDuty={handlePerformAllCastlesDuty}
+                  onRunAllCastlesDefenseSim={handleRunAllCastlesDefenseSim}
+                  onRepairAllCastlesWall={handleRepairAllCastlesWall}
+                  onUpgradeCastleLandmark={handleUpgradeCastleLandmark}
+                  onEnactCastleDecree={handleEnactCastleDecree}
+                  onUpgradeCastleTrap={handleUpgradeCastleTrap}
+                  onRollCastleEvent={handleRollCastleEvent}
+                  onResolveCastleEvent={handleResolveCastleEvent}
+                  onClaimCastleMilestone={handleClaimCastleMilestone}
+                  onHomesteadAdoptAnimal={handleHomesteadAdoptAnimal}
+                  onHomesteadFeedAnimal={handleHomesteadFeedAnimal}
+                  onHomesteadWaterAnimal={handleHomesteadWaterAnimal}
+                  onHomesteadPetAnimal={handleHomesteadPetAnimal}
+                  onHomesteadTreatAnimal={handleHomesteadTreatAnimal}
+                  onHomesteadHarvestAnimal={handleHomesteadHarvestAnimal}
+                  onHomesteadBreedAnimals={handleHomesteadBreedAnimals}
+                  onHomesteadFeedAll={handleHomesteadFeedAll}
+                  onHomesteadHarvestAll={handleHomesteadHarvestAll}
+                  onHomesteadCleanPen={handleHomesteadCleanPen}
+                  onHomesteadGatherWater={handleHomesteadGatherWater}
+                  onHomesteadStokeHearth={handleHomesteadStokeHearth}
+                  onHomesteadCraftFeed={handleHomesteadCraftFeed}
+                  onHomesteadCookDish={handleHomesteadCookDish}
+                  onHomesteadConsumeDish={handleHomesteadConsumeDish}
+                  onHomesteadUpgradeFacility={handleHomesteadUpgradeFacility}
                 />
               )}
 
@@ -14606,6 +15172,7 @@ export default function App() {
                   onPatrolProvince={handlePatrolProvince}
                   onPacifyProvince={handlePacifyProvince}
                   onDevelopProvince={handleDevelopProvince}
+                  onOpenCastleManager={handleOpenCastleManagerFromMap}
                 />
               )}
 

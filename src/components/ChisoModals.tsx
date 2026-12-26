@@ -956,6 +956,7 @@ interface ChisoWarehouseModalProps {
   onConsumeMilitaryBook?: (heroId: string, grade: MilitaryBookGrade) => string;
   onUseStoredSkillBook?: (skillId: string, grade: SkillBookGrade, targetHeroId: string) => string;
   onDismantleSkillBook?: (skillId: string, grade: SkillBookGrade, count?: number) => string;
+  onDismantleAllNonLegendBooks?: () => string;
   onConvertSkillFragments?: () => { ok: boolean; message: string };
   onOpenWarehouse?: (subTab?: 'EQUIPMENT' | 'SKILL_BOOKS') => void;
   onClose: () => void;
@@ -1008,6 +1009,7 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
   onConsumeMilitaryBook,
   onUseStoredSkillBook,
   onDismantleSkillBook,
+  onDismantleAllNonLegendBooks,
   onConvertSkillFragments,
   onOpenWarehouse,
   onClose,
@@ -1258,18 +1260,30 @@ export const ChisoWarehouseModal: React.FC<ChisoWarehouseModalProps> = ({
             })}
           </div>
 
-          {onOpenWarehouse && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenWarehouse(topTab === 'BOOK_HALL' ? 'SKILL_BOOKS' : 'EQUIPMENT');
-              }}
-              className="px-3 py-1 rounded bg-[#3B2B1C] hover:bg-[#523B26] border border-[#9E7843] text-xs font-bold text-[#F5D689] whitespace-nowrap cursor-pointer"
-            >
-              상세 창고·연마 이동 →
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {topTab === 'BOOK_HALL' && onDismantleAllNonLegendBooks && (
+              <button
+                type="button"
+                data-testid="chiso-wh-dismantle-all-btn"
+                onClick={() => setFeedback(onDismantleAllNonLegendBooks())}
+                className="px-2.5 py-1 rounded bg-[#5F2924] hover:bg-[#7A342E] border border-[#C96B61]/70 text-xs font-bold text-[#FFDAD4] whitespace-nowrap cursor-pointer"
+              >
+                비전설 일괄 분해
+              </button>
+            )}
+            {onOpenWarehouse && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenWarehouse(topTab === 'BOOK_HALL' ? 'SKILL_BOOKS' : 'EQUIPMENT');
+                }}
+                className="px-3 py-1 rounded bg-[#3B2B1C] hover:bg-[#523B26] border border-[#9E7843] text-xs font-bold text-[#F5D689] whitespace-nowrap cursor-pointer"
+              >
+                상세 창고·연마 이동 →
+              </button>
+            )}
+          </div>
         </div>
 
         {feedback && (
@@ -1561,7 +1575,7 @@ interface ChisoGijingakModalProps {
   onProduceOrbs?: (count: 1 | 5) => { ok: boolean; rolledGrades: OrbGrade[]; reason?: string };
   onCraftWeaponMaterial?: (materialId: WeaponCraftMaterialId, qty?: number) => string;
   onUpgradeFormationWeapon?: (weaponId: FormationWeaponId) => string;
-  onJumpToCitadelTab: (tab: 'COUNCIL' | 'CRAFT' | 'ECONOMY') => void;
+  onJumpToCitadelTab: (tab: 'COUNCIL' | 'CRAFT' | 'ECONOMY' | 'INDUSTRY') => void;
   onClose: () => void;
 }
 
@@ -2467,14 +2481,24 @@ export const ChisoGijingakModal: React.FC<ChisoGijingakModalProps> = ({
                     ? '모든 제작 재료가 준비되었습니다.'
                     : activeRow.reason ?? '제작 재료 또는 치소 조건을 확인하세요.'}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onJumpToCitadelTab('INDUSTRY');
+                    }}
+                    className="px-3 py-2 rounded-lg bg-[#232018] hover:bg-[#332E21] border border-[#7D663E] text-xs font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
+                  >
+                    생산·세공·가구
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
                       onClose();
                       onJumpToCitadelTab(activeRow.craftKind === 'LIFE' ? 'ECONOMY' : 'CRAFT');
                     }}
-                    className="px-3 py-2 rounded-lg bg-[#2B2016] hover:bg-[#3A2B1D] border border-[#725737] text-xs font-bold text-[#DFCAA2] cursor-pointer"
+                    className="px-3 py-2 rounded-lg bg-[#2B2016] hover:bg-[#3A2B1D] border border-[#725737] text-xs font-bold text-[#DFCAA2] cursor-pointer whitespace-nowrap"
                   >
                     상세 공방 보기
                   </button>
@@ -2545,6 +2569,9 @@ interface ChisoSeonoModalProps {
   onDrillTroops?: () => { ok: boolean; message: string };
   onAppointProvinceGovernor?: (provinceId: string, heroId: string | null) => { ok: boolean; message: string };
   onUpgradeProvinceSector?: (provinceId: string, sector: 'AGRICULTURE' | 'COMMERCE') => { ok: boolean; message: string };
+  onPatrolProvince?: (provinceId: string) => string;
+  onPacifyProvince?: (provinceId: string) => string;
+  onDevelopProvince?: (provinceId: string) => string;
   onEducateChildAtTaehak?: (lineageId: string, curriculumId?: TaehakCurriculumId) => string;
   onAssignCitadelDispatch?: (missionId: CitadelDispatchMissionId, heroId: string) => string;
   onCancelCitadelDispatch?: (heroId: string) => string;
@@ -2558,8 +2585,20 @@ interface ChisoSeonoModalProps {
   onFeedHorse?: (horseId: string) => void;
   onFeedHorseWithFood?: (horseId: string) => string;
   onFeedHorseSnack?: (horseId: string, snackType: 'SEONCHO' | 'CARROT') => string;
+  fullSave?: GameSaveState;
+  onReplenishHeroTroops?: (heroId: string, amount?: number) => { ok: boolean; message: string };
+  onReplenishAllHeroTroops?: () => { ok: boolean; message: string };
+  onCraftMunitions?: (mode: 'IRON_WOOD' | 'GOLD_RATION') => { ok: boolean; message: string };
+  onTreatWoundedHero?: (
+    heroId: string,
+    mode?: import('../systems/domestic/battleRecoverySystem').TreatmentMode,
+    options?: { amount?: number; useHerbs?: boolean }
+  ) => { ok: boolean; message: string };
+  onReviveFallenHero?: (heroId: string) => { ok: boolean; message: string };
   onOpenInteraction?: () => void;
-  onJumpToCitadelTab: (tab: 'MAP' | 'COUNCIL' | 'STRATEGY' | 'STABLE' | 'GOVERNANCE' | 'ECONOMY') => void;
+  onJumpToCitadelTab: (
+    tab: 'MAP' | 'COUNCIL' | 'STRATEGY' | 'STABLE' | 'GOVERNANCE' | 'ECONOMY' | 'INDUSTRY' | 'CARAVAN'
+  ) => void;
   onClose: () => void;
 }
 
@@ -2602,6 +2641,9 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
   onDrillTroops,
   onAppointProvinceGovernor,
   onUpgradeProvinceSector,
+  onPatrolProvince,
+  onPacifyProvince,
+  onDevelopProvince,
   onEducateChildAtTaehak,
   onAssignCitadelDispatch,
   onCancelCitadelDispatch,
@@ -2615,6 +2657,12 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
   onFeedHorse,
   onFeedHorseWithFood,
   onFeedHorseSnack,
+  fullSave,
+  onReplenishHeroTroops,
+  onReplenishAllHeroTroops,
+  onCraftMunitions,
+  onTreatWoundedHero,
+  onReviveFallenHero,
   onOpenInteraction,
   onJumpToCitadelTab,
   onClose,
@@ -2684,26 +2732,48 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onJumpToCitadelTab(
-                section === 'GOVERNANCE'
-                  ? 'GOVERNANCE'
-                  : section === 'COMMAND'
-                  ? 'STRATEGY'
-                  : section === 'STABLE'
-                  ? 'STABLE'
-                  : section === 'DISPATCH'
-                  ? 'COUNCIL'
-                  : 'ECONOMY'
-              );
-            }}
-            className="px-3 py-1 rounded bg-[#3B2B1C] hover:bg-[#523B26] border border-[#9E7843] text-xs font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
-          >
-            정청 상세 탭에서 보기 →
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onJumpToCitadelTab('INDUSTRY');
+              }}
+              className="px-2.5 py-1 rounded bg-[#2B2016] hover:bg-[#3F2E1F] border border-[#7D663E] text-xs font-bold text-[#FFE5A8] cursor-pointer whitespace-nowrap"
+            >
+              생산·가구
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onJumpToCitadelTab('CARAVAN');
+              }}
+              className="px-2.5 py-1 rounded bg-[#2B2016] hover:bg-[#3F2E1F] border border-[#7D663E] text-xs font-bold text-[#7BE3B0] cursor-pointer whitespace-nowrap"
+            >
+              상단·세금
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onJumpToCitadelTab(
+                  section === 'GOVERNANCE'
+                    ? 'GOVERNANCE'
+                    : section === 'COMMAND'
+                    ? 'STRATEGY'
+                    : section === 'STABLE'
+                    ? 'STABLE'
+                    : section === 'DISPATCH'
+                    ? 'COUNCIL'
+                    : 'ECONOMY'
+                );
+              }}
+              className="px-3 py-1 rounded bg-[#3B2B1C] hover:bg-[#523B26] border border-[#9E7843] text-xs font-bold text-[#F5D689] cursor-pointer whitespace-nowrap"
+            >
+              정청 상세 탭에서 보기 →
+            </button>
+          </div>
         </div>
 
         {feedback && (
@@ -2744,6 +2814,15 @@ export const ChisoSeonoModal: React.FC<ChisoSeonoModalProps> = ({
               onDrillTroops={onDrillTroops}
               onAppointProvinceGovernor={onAppointProvinceGovernor}
               onUpgradeProvinceSector={onUpgradeProvinceSector}
+              onPatrolProvince={onPatrolProvince}
+              onPacifyProvince={onPacifyProvince}
+              onDevelopProvince={onDevelopProvince}
+              fullSave={fullSave}
+              onReplenishHeroTroops={onReplenishHeroTroops}
+              onReplenishAllHeroTroops={onReplenishAllHeroTroops}
+              onCraftMunitions={onCraftMunitions}
+              onTreatWoundedHero={onTreatWoundedHero}
+              onReviveFallenHero={onReviveFallenHero}
             />
           )}
 

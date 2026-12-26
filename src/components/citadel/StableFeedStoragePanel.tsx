@@ -51,7 +51,7 @@ const PRIORITY_LABELS: Record<StableFeedPriority, string> = {
   PREMIUM_FIRST: '특제 우선',
 };
 
-export const StableFeedStoragePanel: React.FC<StableFeedStoragePanelProps> = ({
+export const StableFeedStoragePanel: React.FC<StableFeedStoragePanelProps> = React.memo(({
   day,
   gold,
   food,
@@ -336,4 +336,5 @@ export const StableFeedStoragePanel: React.FC<StableFeedStoragePanelProps> = ({
       )}
     </div>
   );
-};
+});
+StableFeedStoragePanel.displayName = 'StableFeedStoragePanel';

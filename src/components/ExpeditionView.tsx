@@ -99,6 +99,7 @@ interface ExpeditionViewProps {
   onPatrolProvince?: (provinceId: string) => string;
   onPacifyProvince?: (provinceId: string) => string;
   onDevelopProvince?: (provinceId: string) => string;
+  onOpenCastleManager?: (provinceId: string) => void;
 }
 
 const NORMAL_DIFFICULTIES: MissionDifficulty[] = [1, 2, 3, 4, 5];
@@ -345,6 +346,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
   onPatrolProvince,
   onPacifyProvince,
   onDevelopProvince,
+  onOpenCastleManager,
 }) => {
   const { inspectEnemy, inspectSkill, inspectGeneric } = useDetailInspect();
   const [viewMode, setViewMode] = useState<'THEATER' | 'TOWER' | 'UNIFICATION'>(
@@ -682,6 +684,7 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
             onPatrolProvince={onPatrolProvince}
             onPacifyProvince={onPacifyProvince}
             onDevelopProvince={onDevelopProvince}
+            onOpenCastleManager={onOpenCastleManager}
           />
         </div>
       ) : (

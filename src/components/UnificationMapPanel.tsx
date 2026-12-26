@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
+  Castle,
   CheckCircle2,
   Compass,
   Crown,
@@ -42,6 +43,10 @@ import {
   normalizeProvinceStates,
 } from '../utils/progressionLogic';
 import { useDetailInspect } from '../context/DetailInspectContext';
+import {
+  evaluateCastleMatchup,
+  normalizeCastleStates,
+} from '../systems/territory/castleManagementSystem';
 import { HeroPortrait } from './HeroPortrait';
 import { SmartImg } from './SmartImg';
 
@@ -53,6 +58,7 @@ interface UnificationMapPanelProps {
   onPatrolProvince?: (provinceId: string) => string;
   onPacifyProvince?: (provinceId: string) => string;
   onDevelopProvince?: (provinceId: string) => string;
+  onOpenCastleManager?: (provinceId: string) => void;
 }
 
 export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
@@ -63,6 +69,7 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
   onPatrolProvince,
   onPacifyProvince,
   onDevelopProvince,
+  onOpenCastleManager,
 }) => {
   const isCompactView = compact || compactLandscape;
   const { inspectEnemy, inspectGeneric } = useDetailInspect();
@@ -74,6 +81,24 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
     () => normalizeProvinceStates(conqueredIds, save.provinceStates),
     [conqueredIds, save.provinceStates]
   );
+  const castleStates = useMemo(
+    () => normalizeCastleStates(conqueredIds, save.castleStates, save.day),
+    [conqueredIds, save.castleStates, save.day]
+  );
+
+  const castleMatchupMap = useMemo(() => {
+    const map: Record<string, ReturnType<typeof evaluateCastleMatchup> | null> = {};
+    for (const pid of conqueredIds) {
+      const cState = castleStates[pid];
+      const prov = PROVINCE_DEFS.find((p) => p.id === pid);
+      if (cState && cState.activeThreat && prov) {
+        map[pid] = evaluateCastleMatchup(cState, prov, save.roster, cState.activeThreat);
+      } else {
+        map[pid] = null;
+      }
+    }
+    return map;
+  }, [conqueredIds, castleStates, save.roster]);
 
   const rankInfo = useMemo(() => getImperialRank(conqueredIds), [conqueredIds]);
   const tribute = useMemo(
@@ -240,6 +265,21 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
                 ? ` · 자재+${tribute.wood + tribute.iron + tribute.stoneMat}`
                 : ''}
             </span>
+            {conqueredIds.length > 0 && onOpenCastleManager && (
+              <button
+                type="button"
+                data-testid="unification-header-open-castles"
+                onClick={() =>
+                  onOpenCastleManager(
+                    conqueredSet.has(selectedProv.id) ? selectedProv.id : conqueredIds[0]
+                  )
+                }
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[#D4A853] bg-[#2D2011] text-[#FFE8B3] hover:bg-[#3B2B17] text-[9.5px] font-bold cursor-pointer whitespace-nowrap"
+              >
+                <Castle className="w-2.5 h-2.5" />
+                <span>성채 관리</span>
+              </button>
+            )}
             {(rebelliousIds.length > 0 || nextFrontlineProv) && (
               <button
                 type="button"
@@ -442,18 +482,36 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
                   <span className={`${isCompactView ? 'text-[9px]' : 'text-[9.5px]'} font-bold`}>
                     {pinName}
                   </span>
-                  {owned && !rebel && pState && (
-                    <div className="w-full h-[2px] rounded-full bg-[#24322A] overflow-hidden mt-[1px]">
-                      <div
-                        className="h-full"
-                        style={{
-                          width: `${Math.max(8, pState.order)}%`,
-                          backgroundColor:
-                            pState.order >= 65 ? '#5ED098' : pState.order >= 40 ? '#F2C15A' : '#FF7664',
-                        }}
-                      />
-                    </div>
-                  )}
+                  {owned && (() => {
+                    const cState = castleStates[prov.id];
+                    const match = castleMatchupMap[prov.id] ?? null;
+                    const needsAlert =
+                      !rebel &&
+                      cState &&
+                      (cState.wallIntegrity < 60 || (match && match.winRatePct < 50));
+                    return (
+                      <>
+                        {!isCompactView && cState && (
+                          <div className="text-[8px] font-mono-num leading-none mt-[1px] text-[#DFCAA2]">
+                            {cState.garrisonTroops}명 · {match ? `${match.winRatePct}%` : `벽${cState.wallIntegrity}%`}
+                            {needsAlert ? ' !' : ''}
+                          </div>
+                        )}
+                        {!rebel && pState && (
+                          <div className="w-full h-[2px] rounded-full bg-[#24322A] overflow-hidden mt-[1px]">
+                            <div
+                              className="h-full"
+                              style={{
+                                width: `${Math.max(8, pState.order)}%`,
+                                backgroundColor:
+                                  pState.order >= 65 ? '#5ED098' : pState.order >= 40 ? '#F2C15A' : '#FF7664',
+                              }}
+                            />
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               </button>
             );
@@ -726,6 +784,17 @@ export const UnificationMapPanel: React.FC<UnificationMapPanelProps> = ({
                 <div className="text-[10.5px] font-bold text-[#FFB0A6]">
                   반란군 봉기로 일일 조공이 중단되었습니다. 즉시 진압군을 출정시키세요!
                 </div>
+              )}
+
+              {onOpenCastleManager && (
+                <button
+                  type="button"
+                  data-testid={`unification-open-castle-${selectedProv.id}`}
+                  onClick={() => onOpenCastleManager(selectedProv.id)}
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-gradient-to-r from-[#3D2C18] via-[#4E381F] to-[#3D2C18] hover:brightness-110 border border-[#D4A853] text-[10.5px] font-extrabold text-[#FFF0CE] cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <span>치소 성채 도독부 · 관직·타워·방어전 시뮬 관리 →</span>
+                </button>
               )}
 
               {domesticFeedback && (

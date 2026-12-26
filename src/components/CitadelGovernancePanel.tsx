@@ -47,6 +47,7 @@ import {
   normalizeHeroDomesticProfile,
 } from '../systems/rpg/heroJobSystem';
 import { SPECIALTY_LABELS, normalizeExtendedProvinceStates } from '../systems/territory/territorySystem';
+import { getProvinceDomesticConfig } from '../utils/progressionLogic';
 import { NationalOverviewSummary } from '../systems/simulation/dailyTurnSystem';
 import { LordFinanceOverviewCard } from './LordFinanceOverviewCard';
 import type { TreatmentMode } from '../systems/domestic/battleRecoverySystem';
@@ -83,6 +84,9 @@ export interface CitadelGovernancePanelProps {
   onDrillTroops?: () => { ok: boolean; message: string };
   onAppointProvinceGovernor?: (provinceId: string, heroId: string | null) => { ok: boolean; message: string };
   onUpgradeProvinceSector?: (provinceId: string, sector: 'AGRICULTURE' | 'COMMERCE') => { ok: boolean; message: string };
+  onPatrolProvince?: (provinceId: string) => string;
+  onPacifyProvince?: (provinceId: string) => string;
+  onDevelopProvince?: (provinceId: string) => string;
   fullSave?: GameSaveState;
   onReplenishHeroTroops?: (heroId: string, amount?: number) => { ok: boolean; message: string };
   onReplenishAllHeroTroops?: () => { ok: boolean; message: string };
@@ -125,6 +129,9 @@ export const CitadelGovernancePanel: React.FC<CitadelGovernancePanelProps> = ({
   onDrillTroops,
   onAppointProvinceGovernor,
   onUpgradeProvinceSector,
+  onPatrolProvince,
+  onPacifyProvince,
+  onDevelopProvince,
   fullSave,
   onReplenishHeroTroops,
   onReplenishAllHeroTroops,
@@ -814,6 +821,91 @@ export const CitadelGovernancePanel: React.FC<CitadelGovernancePanelProps> = ({
                         </div>
                       </button>
                     </div>
+
+                    {/* 주 직접 내정: 순찰 · 안무 · 주 내정 개발 */}
+                    {(onPatrolProvince || onPacifyProvince || onDevelopProvince) && (() => {
+                      const cfg = getProvinceDomesticConfig(prov);
+                      const isReb = rebelliousProvinceIds.includes(pid);
+                      const domesticLv = st.domesticLv ?? 1;
+                      const ironNow = fullSave?.iron ?? 0;
+                      const stoneNow = fullSave?.stone ?? 0;
+                      const wineNow = fullSave?.giftWine ?? 0;
+                      const herbsNow = fullSave?.herbs ?? 0;
+                      const canPatrol =
+                        !isReb && st.order < 100 && gold >= cfg.patrolCost.gold && food >= cfg.patrolCost.food;
+                      const canPacify =
+                        !isReb &&
+                        st.order < 100 &&
+                        gold >= cfg.pacifyCost.gold &&
+                        wineNow >= cfg.pacifyCost.giftWine &&
+                        herbsNow >= cfg.pacifyCost.herbs;
+                      const canDevelop =
+                        !isReb &&
+                        domesticLv < 5 &&
+                        gold >= cfg.developCost.gold &&
+                        wood >= cfg.developCost.wood &&
+                        ironNow >= cfg.developCost.iron &&
+                        stoneNow >= cfg.developCost.stoneMat;
+                      return (
+                        <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#3E2E20]/70">
+                          {onPatrolProvince && (
+                            <button
+                              type="button"
+                              data-testid={`gov-province-patrol-${pid}`}
+                              disabled={!canPatrol}
+                              onClick={() => setFeedback({ ok: true, text: onPatrolProvince(pid) })}
+                              className="px-2 py-1.5 rounded border border-[#4D6E8F] bg-[#14202D] hover:bg-[#1D3044] disabled:opacity-45 text-[10.5px] font-bold text-[#B5D8FF] cursor-pointer text-left"
+                              title={`은화 ${cfg.patrolCost.gold} · 군량 ${cfg.patrolCost.food} → 치안 +18`}
+                            >
+                              <div>치안 순찰</div>
+                              <div className="text-[9.5px] font-mono-num text-[#DFCAA2] truncate">
+                                {isReb
+                                  ? '반란 진압 우선'
+                                  : st.order >= 100
+                                  ? '치안 100'
+                                  : `은${cfg.patrolCost.gold}·량${cfg.patrolCost.food}`}
+                              </div>
+                            </button>
+                          )}
+                          {onPacifyProvince && (
+                            <button
+                              type="button"
+                              data-testid={`gov-province-pacify-${pid}`}
+                              disabled={!canPacify}
+                              onClick={() => setFeedback({ ok: true, text: onPacifyProvince(pid) })}
+                              className="px-2 py-1.5 rounded border border-[#6E4D8F] bg-[#20162E] hover:bg-[#2F2142] disabled:opacity-45 text-[10.5px] font-bold text-[#DEC8FF] cursor-pointer text-left"
+                              title={`은화 ${cfg.pacifyCost.gold} · 두강주 ${cfg.pacifyCost.giftWine} · 약초 ${cfg.pacifyCost.herbs} → 치안 +25`}
+                            >
+                              <div>민심 안무</div>
+                              <div className="text-[9.5px] font-mono-num text-[#DFCAA2] truncate">
+                                {isReb
+                                  ? '반란 진압 우선'
+                                  : st.order >= 100
+                                  ? '치안 100'
+                                  : `은${cfg.pacifyCost.gold}·주${cfg.pacifyCost.giftWine}·초${cfg.pacifyCost.herbs}`}
+                              </div>
+                            </button>
+                          )}
+                          {onDevelopProvince && (
+                            <button
+                              type="button"
+                              data-testid={`gov-province-develop-${pid}`}
+                              disabled={!canDevelop}
+                              onClick={() => setFeedback({ ok: true, text: onDevelopProvince(pid) })}
+                              className="px-2 py-1.5 rounded border border-[#8E6D3B] bg-[#2A1D11] hover:bg-[#3B2918] disabled:opacity-45 text-[10.5px] font-bold text-[#FFE08A] cursor-pointer text-left"
+                              title={`은화 ${cfg.developCost.gold} · 목 ${cfg.developCost.wood} · 철 ${cfg.developCost.iron} · 석 ${cfg.developCost.stoneMat} → 조공·전리품↑`}
+                            >
+                              <div>주 개발 Lv.{domesticLv}/5</div>
+                              <div className="text-[9.5px] font-mono-num text-[#DFCAA2] truncate">
+                                {domesticLv >= 5
+                                  ? '최대 단계'
+                                  : `은${cfg.developCost.gold}·목${cfg.developCost.wood}·철${cfg.developCost.iron}`}
+                              </div>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })}

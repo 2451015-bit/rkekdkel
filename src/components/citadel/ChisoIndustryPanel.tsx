@@ -108,7 +108,7 @@ const CORE_RESOURCE_LABELS: Record<'food' | 'wood' | 'iron' | 'stone' | 'herbs',
   herbs: '약초',
 };
 
-export const ChisoIndustryPanel: React.FC<ChisoIndustryPanelProps> = ({
+export const ChisoIndustryPanel: React.FC<ChisoIndustryPanelProps> = React.memo(({
   save,
   onGather,
   onCraft,
@@ -949,4 +949,5 @@ export const ChisoIndustryPanel: React.FC<ChisoIndustryPanelProps> = ({
       )}
     </div>
   );
-};
+});
+ChisoIndustryPanel.displayName = 'ChisoIndustryPanel';

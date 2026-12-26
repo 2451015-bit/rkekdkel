@@ -24,7 +24,7 @@ const PILLAR_ICON: Record<GukgiBenefitPillar, React.ReactNode> = {
   HORSE: <Flame className="w-4 h-4 text-[#34D399]" />,
 };
 
-export const GukgiBenefitPanel: React.FC<GukgiBenefitPanelProps> = ({
+export const GukgiBenefitPanel: React.FC<GukgiBenefitPanelProps> = React.memo(({
   gold,
   fame,
   strategyTechLevels,
@@ -197,4 +197,5 @@ export const GukgiBenefitPanel: React.FC<GukgiBenefitPanelProps> = ({
       </div>
     </div>
   );
-};
+});
+GukgiBenefitPanel.displayName = 'GukgiBenefitPanel';

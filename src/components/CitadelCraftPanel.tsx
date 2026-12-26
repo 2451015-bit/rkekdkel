@@ -291,6 +291,7 @@ export interface CitadelCraftPanelProps {
   onEnhanceMasterTreasure?: (treasureId: string) => string;
   onSublimateMasterTreasure?: (treasureId: string) => string;
   onEquipMasterTreasure?: (slotId: MasterTreasureSlotId, treasureId: string | undefined) => string;
+  onAutoEquipMasterTreasures?: () => string;
   jinhaeNamMokCount?: number;
   jinhaeChangryongUpgraded?: boolean;
   onUpgradeJinhaeChangryong?: () => string;
@@ -336,6 +337,7 @@ export const CitadelCraftPanel: React.FC<CitadelCraftPanelProps> = ({
   onEnhanceMasterTreasure,
   onSublimateMasterTreasure,
   onEquipMasterTreasure,
+  onAutoEquipMasterTreasures,
   jinhaeNamMokCount = 0,
   jinhaeChangryongUpgraded = false,
   onUpgradeJinhaeChangryong,
@@ -1948,6 +1950,16 @@ export const CitadelCraftPanel: React.FC<CitadelCraftPanelProps> = ({
                                   공방 투자 +1 ({masterForgeEval.nextInvestCost.gold}은)
                                 </button>
                               )}
+                            {onAutoEquipMasterTreasures && masterTreasures.length > 0 && (
+                              <button
+                                type="button"
+                                data-testid="citadel-master-treasure-auto-equip-btn"
+                                onClick={() => setFeedback(onAutoEquipMasterTreasures())}
+                                className="px-2.5 py-1 rounded border border-[#54946B] bg-[#183121] hover:bg-[#224730] text-[11px] font-bold text-[#9CF2C1] cursor-pointer"
+                              >
+                                일괄 자동장착
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => setShowMasterVault((v) => !v)}

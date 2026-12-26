@@ -54,7 +54,7 @@ interface CaravanRivalryPreviewPanelProps {
   onOpenGukgiBenefits?: () => void;
 }
 
-export const CaravanRivalryPreviewPanel: React.FC<CaravanRivalryPreviewPanelProps> = ({
+export const CaravanRivalryPreviewPanel: React.FC<CaravanRivalryPreviewPanelProps> = React.memo(({
   save,
   onSettleTax,
   onConvertDishToRation,
@@ -71,7 +71,21 @@ export const CaravanRivalryPreviewPanel: React.FC<CaravanRivalryPreviewPanelProp
   // 추후 계산 시뮬레이터 상태
   const liveTax = useMemo(
     () => (save ? computeTroopProportionalTax(save) : null),
-    [save]
+    [
+      save?.day,
+      save?.taxRateTier,
+      save?.nationalPolicyId,
+      save?.nationalMilitary,
+      save?.horses,
+      save?.caravanGuild,
+      save?.gukgiBenefitLevels,
+      save?.strategyTechLevels,
+      save?.roster,
+      save?.monarchHeroId,
+      save?.chancellorHeroId,
+      save?.conqueredProvinceIds,
+      save?.castleStates,
+    ]
   );
   const [simTroops, setSimTroops] = useState<number>(liveTax?.activeTroops ?? 2000);
   const [simHorses, setSimHorses] = useState<number>(liveTax?.horseCount ?? 2);
@@ -819,4 +833,5 @@ export const CaravanRivalryPreviewPanel: React.FC<CaravanRivalryPreviewPanelProp
       )}
     </div>
   );
-};
+});
+CaravanRivalryPreviewPanel.displayName = 'CaravanRivalryPreviewPanel';

@@ -2454,6 +2454,10 @@ export interface GameSaveState {
   conqueredProvinceIds?: string[];
   provinceStates?: Record<string, ProvinceControlState>;
   rebelliousProvinceIds?: string[];
+  castleStates?: Record<string, CastleManagementState>;
+  castleBattleHistory?: CastleDefenseSimResult[];
+  claimedCastleMilestoneIds?: string[];
+  regionalTrendHistory?: RegionalTrendSnapshot[];
   worldBossPoints?: number;
   worldBossWins?: number;
   claimedWorldBossMilestones?: string[];
@@ -2535,6 +2539,8 @@ export interface GameSaveState {
   stableFeedStorage?: StableFeedStorageState;
   // 치소 체계화 생산·채집(농업/축산/어류/광산/벌목)·요리·보석세공·가구 배치 시스템
   chisoIndustry?: ChisoIndustryState;
+  // 치소 생활권 축산(새끼 육성·번식)·요리·생존 시스템
+  homestead?: HomesteadSurvivalState;
   // 통합 군주 재정 및 군대 유지 시스템 (기존 gold=은전, food=군량 재사용)
   /** 군자금: 병종 개발, 특수 병종 해금, 군영·연무장 시설 투자 */
   militaryFund?: number;
@@ -3516,5 +3522,254 @@ export interface FinanceShortageState {
   emergencySupplyCountToday?: number;
 }
 
+export type CastleRoleId =
+  | 'GOVERNOR'
+  | 'STRATEGIST'
+  | 'COMMANDER'
+  | 'QUARTERMASTER'
+  | 'INSPECTOR'
+  | 'ENGINEER';
 
+export type CastleFacilityKey =
+  | 'wall'
+  | 'tower'
+  | 'catapult'
+  | 'barracks'
+  | 'warehouse'
+  | 'market'
+  | 'moat'
+  | 'beacon'
+  | 'armory'
+  | 'academy'
+  | 'granary'
+  | 'clinic';
+
+export type CastleDecreeId =
+  | 'IRON_DEFENSE'
+  | 'GOLDEN_MARKET'
+  | 'HEAVY_TRAIN'
+  | 'LIGHT_TAX'
+  | 'NIGHT_PATROL'
+  | 'EMERGENCY_GRAIN'
+  | 'SCHOLAR_GRANT'
+  | 'ENGINEER_CORPS'
+  | 'TRAP_NETWORK'
+  | 'MERCHANT_CONVOY'
+  | 'BOUNTY_HUNT'
+  | 'FESTIVAL_PEACE';
+
+export type CastleTrapId =
+  | 'BOILING_OIL'
+  | 'CALTROP_FIELD'
+  | 'FIRE_ARROWS'
+  | 'ROLLING_LOGS'
+  | 'ROCK_SLIDE'
+  | 'CHAIN_HOOK'
+  | 'CROSSBOW_VOLLEY'
+  | 'SMOKE_SCREEN'
+  | 'HIDDEN_TRENCH'
+  | 'THUNDER_BOMB';
+
+export interface CastlePendingEventState {
+  eventId: string;
+  triggeredDay: number;
+}
+
+export interface CastleWarehouseStock {
+  gold: number;
+  food: number;
+  wood: number;
+  iron: number;
+  stone: number;
+}
+
+export interface CastleThreatWave {
+  id: string;
+  name: string;
+  commanderName: string;
+  troops: number;
+  attack: number;
+  siege: number;
+  defense: number;
+  threatLevel: 'LOW' | 'MID' | 'HIGH' | 'BOSS';
+  rewardGold: number;
+  rewardFame: number;
+  rewardFood: number;
+  rewardWood: number;
+  rewardIron: number;
+  generatedDay: number;
+}
+
+export interface CastleBattleRoundLog {
+  round: number;
+  phase: string;
+  text: string;
+  allyDamage: number;
+  enemyDamage: number;
+  allyTroopsLeft: number;
+  enemyTroopsLeft: number;
+  tone: 'INFO' | 'ALLY' | 'ENEMY' | 'STRATAGEM' | 'VICTORY' | 'DEFEAT';
+}
+
+export interface CastleDefenseSimResult {
+  provinceId: string;
+  castleName: string;
+  day: number;
+  victory: boolean;
+  allyPower: number;
+  enemyPower: number;
+  winRatePct: number;
+  allyStartTroops: number;
+  allyEndTroops: number;
+  allyLosses: number;
+  enemyStartTroops: number;
+  enemyEndTroops: number;
+  enemyLosses: number;
+  wallDamage: number;
+  lootedGold: number;
+  lootedFood: number;
+  rewardGold: number;
+  rewardFame: number;
+  rewardFood: number;
+  rewardWood: number;
+  rewardIron: number;
+  heroGrowthNotes: string[];
+  rounds: CastleBattleRoundLog[];
+  summary: string;
+}
+
+export interface CastleManagementState {
+  provinceId: string;
+  castleName: string;
+  roles: Partial<Record<CastleRoleId, string>>;
+  facilities: Record<CastleFacilityKey, number>;
+  garrisonTroops: number;
+  trainingLevel: number;
+  morale: number;
+  wallIntegrity: number;
+  warehouse: CastleWarehouseStock;
+  autoDefend: boolean;
+  dutyUsedToday: boolean;
+  lastBattleResult?: CastleDefenseSimResult | null;
+  activeThreat?: CastleThreatWave | null;
+  totalDefensesWon: number;
+  totalDefensesLost: number;
+  landmarkLevel?: number;
+  activeDecreeId?: CastleDecreeId;
+  unlockedTraps?: Partial<Record<CastleTrapId, number>>;
+  pendingEvent?: CastlePendingEventState | null;
+  eventsResolvedCount?: number;
+}
+
+export interface RegionalTrendSnapshot {
+  day: number;
+  conqueredCount: number;
+  avgOrder: number;
+  avgWallIntegrity: number;
+  avgMorale: number;
+  avgTraining: number;
+  totalGarrison: number;
+  totalMaxGarrison: number;
+  totalThreatTroops: number;
+  tributeGold: number;
+  castleTaxGold: number;
+  castleUpkeepGold: number;
+  castleNetGold: number;
+  foodYield: number;
+  netFood: number;
+  avgWinRatePct: number;
+}
+
+/* ============================================================================
+ * 치소 생활권 목장 · 축산(새끼 육성) · 요리 · 생존 시스템 타입
+ * ============================================================================ */
+export type LivestockSpeciesId =
+  | 'chicken'
+  | 'duck'
+  | 'pig'
+  | 'goat'
+  | 'sheep'
+  | 'cow'
+  | 'deer'
+  | 'bee';
+
+export type AnimalGrowthStage = 'BABY' | 'JUVENILE' | 'ADULT' | 'PRIME';
+
+export type HomesteadFeedKind = 'forage' | 'grain' | 'milkFormula' | 'medicine';
+
+export type HomesteadFacilityId =
+  | 'coop'
+  | 'barn'
+  | 'cellar'
+  | 'hearth'
+  | 'kitchen'
+  | 'well';
+
+export interface LivestockAnimalState {
+  id: string;
+  speciesId: LivestockSpeciesId;
+  name: string;
+  stage: AnimalGrowthStage;
+  ageDays: number;
+  growthExp: number;
+  hunger: number; // 0..100 (100 = 배부름)
+  thirst: number; // 0..100 (100 = 촉촉함)
+  health: number; // 0..100
+  hygiene: number; // 0..100
+  affection: number; // 0..100
+  fedToday: boolean;
+  wateredToday: boolean;
+  pettedToday: boolean;
+  readyProduce: number;
+  sick: boolean;
+  breedCooldownDays: number;
+  totalHarvests: number;
+}
+
+export interface HomesteadDishBatch {
+  batchId: string;
+  dishId: string;
+  qty: number;
+  freshDaysLeft: number;
+  maxFreshDays: number;
+}
+
+export interface HomesteadMealBuff {
+  dishId: string;
+  dishName: string;
+  atkPct: number;
+  defPct: number;
+  moraleBonus: number;
+  expiresDay: number;
+}
+
+export interface HomesteadSurvivalLogEntry {
+  day: number;
+  text: string;
+  tone: 'GOOD' | 'WARN' | 'INFO';
+}
+
+export interface HomesteadSurvivalState {
+  playerSatiety: number; // 0..100 포만도
+  playerHydration: number; // 0..100 수분
+  playerStamina: number; // 0..100 기력
+  playerWarmth: number; // 0..100 체온
+  hearthFire: number; // 0..100 화덕 불씨·장작 잔량
+  waterWell: number; // 우물 식수 비축
+  penCleanliness: number; // 0..100 축사 청결도
+  feedStock: Record<HomesteadFeedKind, number>;
+  facilities: Record<HomesteadFacilityId, number>;
+  animals: LivestockAnimalState[];
+  ingredients: Record<string, number>;
+  dishes: HomesteadDishBatch[];
+  activeMealBuff: HomesteadMealBuff | null;
+  survivalLog: HomesteadSurvivalLogEntry[];
+  totalDishesCooked: number;
+  totalHarvests: number;
+  totalBabiesBorn: number;
+  totalAnimalsRaised: number;
+  daysSurvived: number;
+  lastTickDay: number;
+  seqCounter: number;
+}
 

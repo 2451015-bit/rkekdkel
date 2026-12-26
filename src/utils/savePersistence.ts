@@ -171,6 +171,9 @@ export function shouldFlushSaveImmediately(
       return true;
     }
   }
+  if (prev.homestead !== next.homestead) {
+    return true;
+  }
   if (
     (prev.militaryFund ?? 0) !== (next.militaryFund ?? 0) ||
     (prev.munitions ?? 0) !== (next.munitions ?? 0) ||
