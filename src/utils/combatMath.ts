@@ -1,3 +1,4 @@
+import { buildInventoryMap } from './itemIntegrity';
 import {
   CASTLE_BUILDINGS,
   CITADEL_ADJACENCY_LINKS,
@@ -1638,9 +1639,10 @@ export function getHeroPassiveSkillBonuses(
   };
   const itemGrantedIds: string[] = [];
   if (hero.equippedItems && inventory.length > 0) {
+    const invMap = buildInventoryMap(inventory);
     for (const instId of Object.values(hero.equippedItems)) {
       if (!instId) continue;
-      const inv = inventory.find((item) => item.instanceId === instId);
+      const inv = invMap.get(instId);
       if (!inv) continue;
       const tpl = ITEM_TEMPLATES[inv.templateId];
       if (tpl?.grantedSkillIds?.length) {
@@ -5827,10 +5829,11 @@ export function evaluateGuojiaRegimentRejuvenation(
   const hasRegiment = assignedReg?.def.id === GUOJIA_REJUVENATION_REGIMENT_ID;
   const ownsRelicInInventory = inventory.some((i) => i.templateId === GUOJIA_REJUVENATION_ITEM_ID);
   let hasEquippedRelic = false;
-  if (typeof heroOrId === 'object' && heroOrId && heroOrId.equippedItems) {
+  if (typeof heroOrId === 'object' && heroOrId && heroOrId.equippedItems && inventory.length > 0) {
+    const invMap = buildInventoryMap(inventory);
     for (const instId of Object.values(heroOrId.equippedItems)) {
       if (!instId) continue;
-      const inv = inventory.find((i) => i.instanceId === instId);
+      const inv = invMap.get(instId);
       if (inv?.templateId === GUOJIA_REJUVENATION_ITEM_ID) {
         hasEquippedRelic = true;
         break;
@@ -15037,13 +15040,16 @@ export function getHeroOwnedSkillMap(
   const trainingIds = new Set<string>(hero.learnedTrainingSkillIds ?? []);
   const equippedItemIds = new Set<string>();
 
-  for (const instId of Object.values(hero.equippedItems ?? {})) {
-    if (!instId) continue;
-    const item = inventory.find((it) => it.instanceId === instId);
-    if (!item) continue;
-    const itemTpl = ITEM_TEMPLATES[item.templateId];
-    for (const sid of itemTpl?.grantedSkillIds ?? []) {
-      equippedItemIds.add(sid);
+  if (hero.equippedItems && inventory.length > 0) {
+    const invMap = buildInventoryMap(inventory);
+    for (const instId of Object.values(hero.equippedItems)) {
+      if (!instId) continue;
+      const item = invMap.get(instId);
+      if (!item) continue;
+      const itemTpl = ITEM_TEMPLATES[item.templateId];
+      for (const sid of itemTpl?.grantedSkillIds ?? []) {
+        equippedItemIds.add(sid);
+      }
     }
   }
 
@@ -17883,11 +17889,14 @@ export function evaluateEquipmentSetResonance(
     'RING',
     'FLAG',
   ];
-  for (const slot of slots) {
-    const instId = hero.equippedItems?.[slot];
-    if (!instId) continue;
-    const item = inventory.find((i) => i.instanceId === instId);
-    if (item?.templateId) equippedTemplateIds.add(item.templateId);
+  if (hero.equippedItems && inventory.length > 0) {
+    const invMap = buildInventoryMap(inventory);
+    for (const slot of slots) {
+      const instId = hero.equippedItems[slot];
+      if (!instId) continue;
+      const item = invMap.get(instId);
+      if (item?.templateId) equippedTemplateIds.add(item.templateId);
+    }
   }
 
   const bonuses: Required<EquipmentSetBonus> = {

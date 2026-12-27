@@ -57,7 +57,9 @@ import { StableFeedStoragePanel } from './citadel/StableFeedStoragePanel';
 import { ChisoIndustryPanel, type ChisoMaterialActionType } from './citadel/ChisoIndustryPanel';
 import { CitadelCastlePanel } from './citadel/CitadelCastlePanel';
 import { CitadelHomesteadPanel } from './citadel/CitadelHomesteadPanel';
-import { CitadelRegionalD2Chart } from './citadel/CitadelRegionalD2Chart';
+const LazyCitadelRegionalD2Chart = React.lazy(() =>
+  import('./citadel/CitadelRegionalD2Chart').then((m) => ({ default: m.CitadelRegionalD2Chart }))
+);
 import { getThreeKingdomsSeason } from '../utils/rpgPolish2026';
 import { evaluatePlacedFurnitureBonuses } from '../systems/domestic/chisoIndustrySystem';
 import {
@@ -4686,15 +4688,23 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
           </div>
 
           {fullSave && (
-            <CitadelRegionalD2Chart
-              save={fullSave}
-              compact
-              onSelectCastle={(pid) => {
-                setFocusedCastleProvinceId(pid);
-                setActiveTab('CASTLES');
-              }}
-              onOpenUnification={onOpenUnification}
-            />
+            <React.Suspense
+              fallback={
+                <div className="p-4 text-center text-xs text-[#C7B391] bg-[#16100C] rounded-lg border border-[#3E3123]">
+                  영토 분석 차트를 불러오는 중...
+                </div>
+              }
+            >
+              <LazyCitadelRegionalD2Chart
+                save={fullSave}
+                compact
+                onSelectCastle={(pid) => {
+                  setFocusedCastleProvinceId(pid);
+                  setActiveTab('CASTLES');
+                }}
+                onOpenUnification={onOpenUnification}
+              />
+            </React.Suspense>
           )}
         </div>
       )}

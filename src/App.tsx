@@ -792,6 +792,13 @@ import { SmartImg } from './components/SmartImg';
 import { DetailInspectProvider } from './context/DetailInspectContext';
 import { GlobalDetailModal } from './components/GlobalDetailModal';
 import { shouldFlushSaveImmediately, writeSaveToStorage } from './utils/savePersistence';
+import {
+  createUniqueItemInstanceId,
+  dedupeAndSanitizeInventory,
+  isProtectedNonSalvageableItem,
+  sanitizeEquippedItemsForRoster,
+  sanitizeNonNegInt,
+} from './utils/itemIntegrity';
 
 type NavTab =
   | 'CITADEL'
@@ -1204,37 +1211,19 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
       return fallback;
     };
 
-    const rawInv = Array.isArray(parsed.inventory) ? parsed.inventory : [];
-    const nextInventory = rawInv
-      .filter((it) => {
-        if (!it || it.instanceId.startsWith('start_trp_') || it.instanceId === 'starter_bonus_flag') {
-          return false;
-        }
-        const slot = ITEM_TEMPLATES[it.templateId]?.slot;
-        return Boolean(slot);
-      })
-      .map((it) => ({
-        ...it,
-        upgradeLevel:
-          typeof it.upgradeLevel === 'number' && Number.isFinite(it.upgradeLevel)
-            ? Math.max(0, Math.min(MAX_ITEM_UPGRADE_LEVEL, Math.floor(it.upgradeLevel)))
-            : 0,
-        ...(typeof it.mythicEnhanceLevel === 'number' && Number.isFinite(it.mythicEnhanceLevel)
-          ? {
-              mythicEnhanceLevel: Math.max(
-                0,
-                Math.min(MAX_MYTHIC_SPECIAL_ENHANCE, Math.floor(it.mythicEnhanceLevel))
-              ),
-            }
-          : {}),
-        ...(typeof it.mythicEnhanceFails === 'number' && Number.isFinite(it.mythicEnhanceFails)
-          ? { mythicEnhanceFails: Math.max(0, Math.floor(it.mythicEnhanceFails)) }
-          : {}),
-        ...(it.inscription && it.inscription in ITEM_INSCRIPTION_DEFS
-          ? { inscription: it.inscription }
-          : {}),
-      }));
-    const validItemIds = new Set(nextInventory.map((it) => it.instanceId));
+    const nextInventory = dedupeAndSanitizeInventory(parsed.inventory);
+    const rawEquippedByHero: Record<string, HeroInstance['equippedItems'] | undefined> = {};
+    const rawRosterPre = parsed.roster ?? {};
+    for (const [hid, h] of Object.entries(rawRosterPre)) {
+      if (HERO_TEMPLATES[hid] && h) {
+        rawEquippedByHero[hid] = h.equippedItems;
+      }
+    }
+    const sanitizedEquippedMap = sanitizeEquippedItemsForRoster(
+      rawEquippedByHero,
+      nextInventory,
+      canHeroUseExclusiveItem
+    );
 
     const rawRoster = parsed.roster ?? {};
     const hydratedRoster: Record<string, HeroInstance> = {};
@@ -1251,13 +1240,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
             : []),
         ])
       );
-      const eq: HeroInstance['equippedItems'] = {};
-      for (const eqSlot of ['TROOP', 'WEAPON', 'ARMOR', 'HELMET', 'GAUNTLET', 'BOOK', 'SHIP', 'HORSE', 'RING', 'FLAG'] as const) {
-        const instId = h.equippedItems?.[eqSlot];
-        if (instId && validItemIds.has(instId)) {
-          eq[eqSlot] = instId;
-        }
-      }
+      const eq: HeroInstance['equippedItems'] = sanitizedEquippedMap[hid] ?? {};
       const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
       const maxTier = tpl.baseGrade === 'UR' ? 6 : tpl.baseGrade === 'EX' ? 5 : 4;
       const safeTier = Math.max(0, Math.min(maxTier, rawTier)) as HeroInstance['promotionTier'];
@@ -1521,28 +1504,29 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
       ...base,
       ...parsed,
       canAdvanceDay: Boolean(parsed.canAdvanceDay),
-      wood: typeof parsed.wood === 'number' ? parsed.wood : base.wood,
-      iron: typeof parsed.iron === 'number' ? parsed.iron : base.iron,
-      stone: typeof parsed.stone === 'number' ? parsed.stone : base.stone,
-      recruitTickets: typeof parsed.recruitTickets === 'number' ? parsed.recruitTickets : base.recruitTickets,
-      promotionSeals: typeof parsed.promotionSeals === 'number' ? parsed.promotionSeals : base.promotionSeals,
+      gold: sanitizeNonNegInt(parsed.gold, base.gold),
+      fame: sanitizeNonNegInt(parsed.fame, base.fame),
+      classManuals: sanitizeNonNegInt(parsed.classManuals, base.classManuals),
+      giftWine: sanitizeNonNegInt(parsed.giftWine, base.giftWine),
+      refinementStones: sanitizeNonNegInt(parsed.refinementStones, base.refinementStones),
+      wood: sanitizeNonNegInt(parsed.wood, base.wood),
+      iron: sanitizeNonNegInt(parsed.iron, base.iron),
+      stone: sanitizeNonNegInt(parsed.stone, base.stone),
+      recruitTickets: sanitizeNonNegInt(parsed.recruitTickets, base.recruitTickets),
+      promotionSeals: sanitizeNonNegInt(parsed.promotionSeals, base.promotionSeals),
       lastSupplyCheckDate: parsed.lastSupplyCheckDate ?? base.lastSupplyCheckDate,
       lastSupplyClaimDate: parsed.lastSupplyClaimDate ?? null,
-      accumulatedSupplyDays:
-        typeof parsed.accumulatedSupplyDays === 'number' ? parsed.accumulatedSupplyDays : base.accumulatedSupplyDays,
+      accumulatedSupplyDays: sanitizeNonNegInt(parsed.accumulatedSupplyDays, base.accumulatedSupplyDays),
       heroMaterials: { ...(parsed.heroMaterials ?? {}) },
       collectionState: normalizeUnifiedCollectionState(
         parsed.collectionState,
         hydratedRoster,
         parsed.bonds
       ),
-      gachaPityCount:
-        typeof parsed.gachaPityCount === 'number' ? Math.max(0, parsed.gachaPityCount) : 0,
-      gachaHighPityCount:
-        typeof parsed.gachaHighPityCount === 'number' ? Math.max(0, parsed.gachaHighPityCount) : 0,
+      gachaPityCount: sanitizeNonNegInt(parsed.gachaPityCount, 0),
+      gachaHighPityCount: sanitizeNonNegInt(parsed.gachaHighPityCount, 0),
       gachaHistory: Array.isArray(parsed.gachaHistory) ? parsed.gachaHistory.slice(0, 50) : [],
-      masterBooks:
-        typeof parsed.masterBooks === 'number' ? Math.max(0, parsed.masterBooks) : base.masterBooks,
+      masterBooks: sanitizeNonNegInt(parsed.masterBooks, base.masterBooks),
       warlordFactionTokens:
         typeof parsed.warlordFactionTokens === 'number'
           ? Math.max(0, parsed.warlordFactionTokens)
@@ -4145,7 +4129,7 @@ export default function App() {
       if (recipe.kind === 'EQUIPMENT' && recipe.outputItemTemplateId) {
         for (let i = 0; i < safeQty; i++) {
           nextInventory.push({
-            instanceId: `workshop_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+            instanceId: createUniqueItemInstanceId(`workshop_${i}`),
             templateId: recipe.outputItemTemplateId,
             upgradeLevel: 0,
           });
@@ -4159,11 +4143,11 @@ export default function App() {
 
       return {
         ...prev,
-        gold: prev.gold - recipe.goldCost * safeQty,
-        wood: prev.wood - (recipe.woodCost ?? 0) * safeQty,
-        iron: prev.iron - (recipe.ironCost ?? 0) * safeQty,
-        stone: prev.stone - (recipe.stoneCost ?? 0) * safeQty,
-        refinementStones: prev.refinementStones - (recipe.refinementStonesCost ?? 0) * safeQty,
+        gold: Math.max(0, prev.gold - recipe.goldCost * safeQty),
+        wood: Math.max(0, prev.wood - (recipe.woodCost ?? 0) * safeQty),
+        iron: Math.max(0, prev.iron - (recipe.ironCost ?? 0) * safeQty),
+        stone: Math.max(0, prev.stone - (recipe.stoneCost ?? 0) * safeQty),
+        refinementStones: Math.max(0, prev.refinementStones - (recipe.refinementStonesCost ?? 0) * safeQty),
         citadelWorkshopMaterials: nextMats,
         inventory: nextInventory,
         citadelChronicle: appendCitadelChronicle(
@@ -5103,7 +5087,7 @@ export default function App() {
       }
       if (prev.gold < goldCost || prev.iron < ironCost || prev.refinementStones < stoneCost) return prev;
       const nextItem: InventoryItem = {
-        instanceId: `paladin_${templateId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        instanceId: createUniqueItemInstanceId(`paladin_${templateId}`),
         templateId,
         upgradeLevel: 0,
       };
@@ -7920,27 +7904,44 @@ export default function App() {
   const handleEquipItem = (heroId: string, slot: ItemSlot, instanceId: string | undefined) => {
     if (instanceId) {
       const itemCheck = save.inventory.find((i) => i.instanceId === instanceId);
-      if (itemCheck && !canHeroUseExclusiveItem(heroId, itemCheck.templateId)) {
+      if (!itemCheck) return;
+      const tplCheck = ITEM_TEMPLATES[itemCheck.templateId];
+      if (!tplCheck || tplCheck.slot !== slot) return;
+      if (!canHeroUseExclusiveItem(heroId, itemCheck.templateId)) {
         return;
       }
     }
     playSfx('select');
     setSave((prev) => {
       const nextRoster = { ...prev.roster };
+      let resolvedItem: InventoryItem | undefined;
+      let resolvedTpl: (typeof ITEM_TEMPLATES)[string] | undefined;
       if (instanceId) {
-        const invItem = prev.inventory.find((i) => i.instanceId === instanceId);
-        if (invItem && !canHeroUseExclusiveItem(heroId, invItem.templateId)) {
+        resolvedItem = prev.inventory.find((i) => i.instanceId === instanceId);
+        if (!resolvedItem) return prev;
+        resolvedTpl = ITEM_TEMPLATES[resolvedItem.templateId];
+        if (!resolvedTpl || resolvedTpl.slot !== slot) return prev;
+        if (!canHeroUseExclusiveItem(heroId, resolvedItem.templateId)) {
           return prev;
         }
+        // Remove this instanceId from ANY slot of ANY hero to guarantee uniqueness
         for (const [hid, h] of Object.entries(nextRoster)) {
-          if (h.equippedItems[slot] === instanceId) {
-            const copy = { ...h.equippedItems };
-            delete copy[slot];
+          let removed = false;
+          let removedTroop = false;
+          const copy = { ...h.equippedItems };
+          for (const [eqSlot, eqId] of Object.entries(copy) as [ItemSlot, string | undefined][]) {
+            if (eqId === instanceId) {
+              delete copy[eqSlot];
+              removed = true;
+              if (eqSlot === 'TROOP') removedTroop = true;
+            }
+          }
+          if (removed) {
             nextRoster[hid] = sanitizeHeroSkillIsolation(
               {
                 ...h,
                 equippedItems: copy,
-                troopClass: slot === 'TROOP' ? HERO_TEMPLATES[hid].defaultClass : h.troopClass,
+                troopClass: removedTroop ? HERO_TEMPLATES[hid].defaultClass : h.troopClass,
               },
               prev.inventory
             );
@@ -7953,16 +7954,12 @@ export default function App() {
       let nextTroopClass = target.troopClass;
       let nextUnlocked = target.unlockedClasses;
 
-      if (instanceId) {
+      if (instanceId && resolvedTpl) {
         nextEq[slot] = instanceId;
-        if (slot === 'TROOP') {
-          const item = prev.inventory.find((i) => i.instanceId === instanceId);
-          const tpl = item ? ITEM_TEMPLATES[item.templateId] : undefined;
-          if (tpl?.grantsTroopClass) {
-            nextTroopClass = tpl.grantsTroopClass;
-            if (!nextUnlocked.includes(nextTroopClass)) {
-              nextUnlocked = [...nextUnlocked, nextTroopClass];
-            }
+        if (slot === 'TROOP' && resolvedTpl.grantsTroopClass) {
+          nextTroopClass = resolvedTpl.grantsTroopClass;
+          if (!nextUnlocked.includes(nextTroopClass)) {
+            nextUnlocked = [...nextUnlocked, nextTroopClass];
           }
         }
       } else {
@@ -8071,6 +8068,66 @@ export default function App() {
     setSave((prev) => {
       const h = prev.roster[heroId];
       if (!h) return prev;
+      const prevOccupied = new Set<string>();
+      for (const [hid, other] of Object.entries(prev.roster)) {
+        if (hid === heroId) continue;
+        for (const instId of Object.values(other.equippedItems)) {
+          if (instId) prevOccupied.add(instId);
+        }
+      }
+      const freshEq: HeroInstance['equippedItems'] = {};
+      let freshTroopClass = heroTpl.defaultClass;
+      const freshUnlocked = [...h.unlockedClasses];
+      const bySlot = new Map<ItemSlot, InventoryItem[]>();
+      for (const item of prev.inventory) {
+        if (prevOccupied.has(item.instanceId)) continue;
+        const tpl = ITEM_TEMPLATES[item.templateId];
+        if (!tpl || tpl.masterUiOnly) continue;
+        if (!canHeroUseExclusiveItem(heroId, item.templateId)) continue;
+        let bucket = bySlot.get(tpl.slot);
+        if (!bucket) {
+          bucket = [];
+          bySlot.set(tpl.slot, bucket);
+        }
+        bucket.push(item);
+      }
+      for (const slot of allSlots) {
+        const slotCandidates = bySlot.get(slot);
+        if (!slotCandidates || slotCandidates.length === 0) continue;
+        let best = slotCandidates[0];
+        let bestScore = -Infinity;
+        for (const cand of slotCandidates) {
+          const tc = ITEM_TEMPLATES[cand.templateId];
+          const sc = getItemStatsWithUpgrade(cand.templateId, cand.upgradeLevel ?? 0);
+          const score =
+            (rarityScore[tc.rarity] ?? 0) +
+            (sc.atk ?? 0) * 1.4 +
+            (sc.mag ?? 0) * 1.4 +
+            (sc.def ?? 0) * 1.2 +
+            (sc.hp ?? 0) * 0.25 +
+            (sc.str ?? 0) * 6 +
+            (sc.int ?? 0) * 6 +
+            (sc.ldr ?? 0) * 5 +
+            (sc.agi ?? 0) * 5 +
+            (sc.crit ?? 0) * 10 +
+            (sc.move ?? 0) * 20 +
+            (cand.upgradeLevel ?? 0) * 18;
+          if (score > bestScore) {
+            bestScore = score;
+            best = cand;
+          }
+        }
+        freshEq[slot] = best.instanceId;
+        if (slot === 'TROOP') {
+          const bestTpl = ITEM_TEMPLATES[best.templateId];
+          if (bestTpl?.grantsTroopClass) {
+            freshTroopClass = bestTpl.grantsTroopClass;
+            if (!freshUnlocked.includes(freshTroopClass)) {
+              freshUnlocked.push(freshTroopClass);
+            }
+          }
+        }
+      }
       return {
         ...prev,
         roster: {
@@ -8078,9 +8135,9 @@ export default function App() {
           [heroId]: sanitizeHeroSkillIsolation(
             {
               ...h,
-              equippedItems: nextEq,
-              troopClass: nextTroopClass,
-              unlockedClasses: nextUnlocked,
+              equippedItems: freshEq,
+              troopClass: freshTroopClass,
+              unlockedClasses: freshUnlocked,
             },
             prev.inventory
           ),
@@ -8449,8 +8506,8 @@ export default function App() {
     if (!item) return { ok: false, message: '분해할 보물을 찾을 수 없습니다.' };
     const tpl = ITEM_TEMPLATES[item.templateId];
     if (!tpl) return { ok: false, message: '보물 정보를 찾을 수 없습니다.' };
-    if (tpl.slot === 'TROOP' || tpl.rarity === 'MYTHIC') {
-      return { ok: false, message: '병종 영장 및 신화 보물은 분해할 수 없습니다.' };
+    if (isProtectedNonSalvageableItem(tpl.id)) {
+      return { ok: false, message: '병종 영장·신화 보물 및 고유 성유물·연혼 가락지는 분해할 수 없습니다.' };
     }
     const equippedOwner = Object.values(save.roster).find((h) =>
       Object.values(h.equippedItems).includes(instanceId)
@@ -8464,7 +8521,7 @@ export default function App() {
       const target = prev.inventory.find((i) => i.instanceId === instanceId);
       if (!target) return prev;
       const targetTpl = ITEM_TEMPLATES[target.templateId];
-      if (!targetTpl || targetTpl.slot === 'TROOP' || targetTpl.rarity === 'MYTHIC') return prev;
+      if (!targetTpl || isProtectedNonSalvageableItem(targetTpl.id)) return prev;
       const busy = Object.values(prev.roster).some((h) =>
         Object.values(h.equippedItems).includes(instanceId)
       );
@@ -8496,7 +8553,7 @@ export default function App() {
       if ((it.upgradeLevel ?? 0) !== 0) return false;
       const tpl = ITEM_TEMPLATES[it.templateId];
       if (!tpl) return false;
-      if (tpl.slot === 'TROOP' || tpl.slot === 'FLAG') return false;
+      if (isProtectedNonSalvageableItem(tpl.id) || tpl.slot === 'FLAG') return false;
       return tpl.rarity === 'COMMON' || tpl.rarity === 'RARE';
     });
     if (targets.length === 0) {
@@ -8533,7 +8590,7 @@ export default function App() {
           !prevEquipped.has(it.instanceId) &&
           (it.upgradeLevel ?? 0) === 0 &&
           tpl &&
-          tpl.slot !== 'TROOP' &&
+          !isProtectedNonSalvageableItem(tpl.id) &&
           tpl.slot !== 'FLAG' &&
           (tpl.rarity === 'COMMON' || tpl.rarity === 'RARE');
         if (canRemove && tpl) {
@@ -11573,7 +11630,7 @@ export default function App() {
       if (prev.gold < tpl.price) return prev;
       playSfx('select');
       const newItem: InventoryItem = {
-        instanceId: `shop_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        instanceId: createUniqueItemInstanceId('shop'),
         templateId,
         upgradeLevel: 0,
       };
@@ -12032,7 +12089,7 @@ export default function App() {
         const res = preview.results[i];
         if (res.kind === 'EXCLUSIVE_ITEM' && res.itemTemplateId) {
           nextInv.push({
-            instanceId: `rlt_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+            instanceId: createUniqueItemInstanceId(`rlt_${i}`),
             templateId: res.itemTemplateId,
             upgradeLevel: 0,
           });
@@ -14568,7 +14625,7 @@ export default function App() {
         return prev;
       }
       const nextItem: InventoryItem = {
-        instanceId: `destiny_ring_${templateId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        instanceId: createUniqueItemInstanceId(`destiny_ring_${templateId}`),
         templateId,
         upgradeLevel: 0,
       };
@@ -14603,20 +14660,26 @@ export default function App() {
       const equipOne = (heroId: string, templateId: string) => {
         const hero = nextRoster[heroId];
         const ringObj = prev.inventory.find((it) => it.templateId === templateId);
-        if (!hero || !ringObj) return false;
-        // Clear from any previous wearer
+        const tpl = ringObj ? ITEM_TEMPLATES[ringObj.templateId] : undefined;
+        if (!hero || !ringObj || !tpl || tpl.slot !== 'RING') return false;
+        // Clear from any previous wearer (delete key cleanly)
         for (const [otherId, otherHero] of Object.entries(nextRoster)) {
           if (otherId !== heroId && otherHero.equippedItems?.RING === ringObj.instanceId) {
-            nextRoster[otherId] = {
-              ...otherHero,
-              equippedItems: { ...otherHero.equippedItems, RING: undefined },
-            };
+            const copy = { ...otherHero.equippedItems };
+            delete copy.RING;
+            nextRoster[otherId] = sanitizeHeroSkillIsolation(
+              { ...otherHero, equippedItems: copy },
+              prev.inventory
+            );
           }
         }
-        nextRoster[heroId] = {
-          ...hero,
-          equippedItems: { ...(hero.equippedItems ?? {}), RING: ringObj.instanceId },
-        };
+        nextRoster[heroId] = sanitizeHeroSkillIsolation(
+          {
+            ...nextRoster[heroId],
+            equippedItems: { ...(nextRoster[heroId].equippedItems ?? {}), RING: ringObj.instanceId },
+          },
+          prev.inventory
+        );
         return true;
       };
       equipOne(pairDef.heroAId, pairDef.ringA.templateId);
@@ -15018,6 +15081,7 @@ export default function App() {
             <StarterCampModal onSelectStarter={handleSelectStarter} compact={isPhoneViewport} />
           ) : activeBattle ? (
             <BattleView
+              key={activeBattle.id}
               mission={activeBattle}
               formationId={save.formationId}
               formationLevel={save.formationLevels?.[save.formationId] ?? 1}

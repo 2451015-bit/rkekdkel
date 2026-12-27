@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { buildInventoryMap } from '../utils/itemIntegrity';
 import {
   Flame,
   Droplets,
@@ -3340,9 +3341,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const warArtStartSpBonus = assignedWarArt?.bonuses.totals.startSp ?? 0;
         const sealStartSpBonus = assignedSeal?.bonuses.totals.startSp ?? 0;
         const masterTreasureStartSp = mtEval?.totals.startSp ?? 0;
+        const heroInvMap = buildInventoryMap(inventory);
         const resolveSlotTemplateId = (slotKey: keyof NonNullable<HeroInstance['equippedItems']>) => {
           const instId = hero.equippedItems?.[slotKey];
-          return instId ? inventory.find((i) => i.instanceId === instId)?.templateId : undefined;
+          return instId ? heroInvMap.get(instId)?.templateId : undefined;
         };
         const equippedTroopTemplateId = resolveSlotTemplateId('TROOP');
         const equippedWeaponTemplateId = resolveSlotTemplateId('WEAPON');
@@ -3485,7 +3487,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const equippedTemplateIds: string[] = [];
         for (const instId of Object.values(hero.equippedItems)) {
           if (!instId) continue;
-          const inv = inventory.find((i) => i.instanceId === instId);
+          const inv = heroInvMap.get(instId);
           if (!inv) continue;
           equippedTemplateIds.push(inv.templateId);
           const it = ITEM_TEMPLATES[inv.templateId];

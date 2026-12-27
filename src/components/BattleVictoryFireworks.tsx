@@ -344,6 +344,10 @@ export const BattleVictoryFireworks: React.FC<BattleVictoryFireworksProps> = ({
     const launchInterval = rankGrade === 'S' ? 44 : rankGrade === 'A' ? 58 : 74;
 
     const tick = () => {
+      if (document.hidden) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
       frame += 1;
       ctx.clearRect(0, 0, width, height);
 

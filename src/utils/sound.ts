@@ -366,7 +366,8 @@ export type SfxKind =
 
 export function playSfx(kind: SfxKind) {
   const ctx = getContext();
-  if (!ctx || !sfxMasterGain) return;
+  if (!ctx || !sfxMasterGain || ctx.state !== 'running') return;
+  if (typeof document !== 'undefined' && document.hidden) return;
 
   const now = ctx.currentTime;
   const dest = sfxMasterGain;
@@ -395,7 +396,10 @@ export function playSfx(kind: SfxKind) {
 
     osc.connect(gain);
     gain.connect(dest);
-    osc.onended = () => {
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
       activeSfxVoices = Math.max(0, activeSfxVoices - 1);
       try {
         osc.disconnect();
@@ -404,6 +408,7 @@ export function playSfx(kind: SfxKind) {
         // ignore disconnect errors
       }
     };
+    osc.onended = cleanup;
     osc.start(now + delay);
     osc.stop(now + delay + duration + 0.025);
   };
@@ -427,7 +432,10 @@ export function playSfx(kind: SfxKind) {
     src.connect(filter);
     filter.connect(gain);
     gain.connect(dest);
-    src.onended = () => {
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
       activeSfxVoices = Math.max(0, activeSfxVoices - 1);
       try {
         src.disconnect();
@@ -437,6 +445,7 @@ export function playSfx(kind: SfxKind) {
         // ignore disconnect errors
       }
     };
+    src.onended = cleanup;
     src.start(now + delay, 0, Math.min(duration + 0.02, buffer.duration));
   };
 

@@ -131,10 +131,7 @@ export function shouldFlushSaveImmediately(
       return true;
     }
   }
-  if (Boolean(prev.jinhaeChangryongUpgraded) !== Boolean(next.jinhaeChangryongUpgraded)) {
-    return true;
-  }
-  if (prev.gukgiBenefitLevels !== next.gukgiBenefitLevels) {
+  if (prev.jinhaeChangryongUpgraded !== undefined && Boolean(prev.jinhaeChangryongUpgraded) !== Boolean(next.jinhaeChangryongUpgraded)) {
     return true;
   }
   if (prev.caravanGuild !== next.caravanGuild) {
@@ -144,9 +141,7 @@ export function shouldFlushSaveImmediately(
       (pg?.settlementHistory?.length ?? 0) !== (ng?.settlementHistory?.length ?? 0) ||
       (pg?.lastSettlementDay ?? 0) !== (ng?.lastSettlementDay ?? 0) ||
       pg?.autoSettleOnDay !== ng?.autoSettleOnDay ||
-      pg?.settlementCycleDays !== ng?.settlementCycleDays ||
-      (pg?.prepaidGoldCredit ?? 0) !== (ng?.prepaidGoldCredit ?? 0) ||
-      (pg?.prepaidFoodCredit ?? 0) !== (ng?.prepaidFoodCredit ?? 0)
+      pg?.settlementCycleDays !== ng?.settlementCycleDays
     ) {
       return true;
     }
@@ -156,8 +151,7 @@ export function shouldFlushSaveImmediately(
     const ns = next.stableFeedStorage;
     if (
       (ps?.lastAutoFeedDay ?? 0) !== (ns?.lastAutoFeedDay ?? 0) ||
-      ps?.autoFeedEnabled !== ns?.autoFeedEnabled ||
-      Boolean(ps?.shortageAlert) !== Boolean(ns?.shortageAlert)
+      ps?.autoFeedEnabled !== ns?.autoFeedEnabled
     ) {
       return true;
     }
@@ -177,24 +171,31 @@ export function shouldFlushSaveImmediately(
       return true;
     }
   }
-  if (prev.homestead !== next.homestead) {
-    return true;
-  }
-  if (
-    (prev.militaryFund ?? 0) !== (next.militaryFund ?? 0) ||
-    (prev.munitions ?? 0) !== (next.munitions ?? 0) ||
-    (prev.lastFinanceSettleDay ?? 0) !== (next.lastFinanceSettleDay ?? 0) ||
-    (prev.financeLedger?.length ?? 0) !== (next.financeLedger?.length ?? 0)
-  ) {
-    return true;
-  }
   return false;
 }
 
-export function writeSaveToStorage(storageKey: string, state: GameSaveState): void {
+function buildCompactSaveForQuota(state: GameSaveState): GameSaveState {
+  return {
+    ...state,
+    battleHistory: Array.isArray(state.battleHistory) ? state.battleHistory.slice(0, 25) : [],
+    gachaHistory: Array.isArray(state.gachaHistory) ? state.gachaHistory.slice(0, 25) : [],
+    warChronicle: Array.isArray(state.warChronicle) ? state.warChronicle.slice(0, 40) : [],
+    financeLedger: Array.isArray(state.financeLedger) ? state.financeLedger.slice(0, 30) : [],
+    citadelChronicle: Array.isArray(state.citadelChronicle) ? state.citadelChronicle.slice(0, 6) : [],
+  };
+}
+
+export function writeSaveToStorage(storageKey: string, state: GameSaveState): boolean {
   try {
     localStorage.setItem(storageKey, JSON.stringify(state));
+    return true;
   } catch {
-    // ignore storage quota errors
+    try {
+      const compact = buildCompactSaveForQuota(state);
+      localStorage.setItem(storageKey, JSON.stringify(compact));
+      return true;
+    } catch {
+      return false;
+    }
   }
 }

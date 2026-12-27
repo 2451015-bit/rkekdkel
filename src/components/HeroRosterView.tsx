@@ -142,7 +142,9 @@ import {
   evaluateEquipmentReadiness,
 } from '../utils/rpgMajorWave2';
 import { HeroShowcasePane } from './hero-growth/HeroShowcasePane';
-import { HeroRadarModal } from './hero-growth/HeroRadarModal';
+const LazyHeroRadarModal = React.lazy(() =>
+  import('./hero-growth/HeroRadarModal').then((m) => ({ default: m.HeroRadarModal }))
+);
 import { OverviewTabPanel } from './hero-growth/OverviewTabPanel';
 import { MasterSubView, MasterTabPanel } from './hero-growth/MasterTabPanel';
 import { AttrSubTab, AttributesTabPanel } from './hero-growth/AttributesTabPanel';
@@ -1330,13 +1332,15 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
       {/* On-Demand Radar Modal */}
       {showRadarModal && radarInfo && (
-        <HeroRadarModal
-          heroName={tpl.name}
-          radarInfo={radarInfo}
-          derived={derived}
-          compact={compact}
-          onClose={() => setShowRadarModal(false)}
-        />
+        <React.Suspense fallback={null}>
+          <LazyHeroRadarModal
+            heroName={tpl.name}
+            radarInfo={radarInfo}
+            derived={derived}
+            compact={compact}
+            onClose={() => setShowRadarModal(false)}
+          />
+        </React.Suspense>
       )}
 
       {/* Skill Detail Modal */}

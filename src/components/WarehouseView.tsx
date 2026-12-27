@@ -47,6 +47,7 @@ import {
   StrategicFlagState,
   WarArtState,
 } from '../types/game';
+import { isProtectedNonSalvageableItem } from '../utils/itemIntegrity';
 import {
   ACQUISITION_PATH_LABELS,
   CATALOG_CATEGORY_LABELS,
@@ -1294,8 +1295,9 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                           iron >= upgradeCost.iron
                       );
                       const salvageYield = getItemSalvageYield(tpl.rarity, upLv);
+                      const isProtectedItem = isProtectedNonSalvageableItem(tpl.id);
                       const canSalvage = Boolean(
-                        onSalvageItem && !ownerId && tpl.slot !== 'TROOP' && tpl.rarity !== 'MYTHIC'
+                        onSalvageItem && !ownerId && !isProtectedItem
                       );
                       const rarityColor = RARITY_COLORS[tpl.rarity] ?? '#D4A853';
                       return (
@@ -1477,7 +1479,7 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                   보물 정보
                                 </button>
                               )}
-                              {onSalvageItem && tpl.slot !== 'TROOP' && tpl.rarity !== 'MYTHIC' && (
+                              {onSalvageItem && !isProtectedItem && (
                                 <button
                                   type="button"
                                   disabled={!canSalvage}
@@ -1498,6 +1500,14 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                                 >
                                   분해
                                 </button>
+                              )}
+                              {isProtectedItem && tpl.slot !== 'TROOP' && tpl.rarity !== 'MYTHIC' && (
+                                <span
+                                  title="고유 성유물·연혼 가락지는 분해할 수 없습니다"
+                                  className="px-1.5 py-1 rounded text-[9.5px] font-bold bg-[#221912] border border-[#5C462F] text-[#C8AE82] whitespace-nowrap shrink-0"
+                                >
+                                  고유 보호
+                                </span>
                               )}
                               <button
                                 type="button"

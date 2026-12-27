@@ -1,3 +1,4 @@
+import { buildInventoryMap } from './itemIntegrity';
 import {
   ENEMY_TEMPLATES,
   GONGSUNZAN_MASTER_SKILL_META,
@@ -859,9 +860,10 @@ export function simulateBattle(
     const mtEval = masterEligible
       ? evaluateMasterTreasureLoadout(preset.masterTreasures, preset.equippedMasterTreasures)
       : null;
+    const invMap = buildInventoryMap(preset.inventory);
     const resolveSlotTemplateId = (slotKey: keyof NonNullable<HeroInstance['equippedItems']>) => {
       const instId = hero.equippedItems?.[slotKey];
-      return instId ? preset.inventory.find((i) => i.instanceId === instId)?.templateId : undefined;
+      return instId ? invMap.get(instId)?.templateId : undefined;
     };
     const equippedTroopTemplateId = resolveSlotTemplateId('TROOP');
     const equippedWeaponTemplateId = resolveSlotTemplateId('WEAPON');
@@ -877,7 +879,7 @@ export function simulateBattle(
     const equippedTemplateIds: string[] = [];
     for (const instId of Object.values(hero.equippedItems ?? {})) {
       if (!instId) continue;
-      const inv = preset.inventory.find((i) => i.instanceId === instId);
+      const inv = invMap.get(instId);
       if (inv) equippedTemplateIds.push(inv.templateId);
     }
 

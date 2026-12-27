@@ -63,7 +63,9 @@ import {
 } from '../../systems/territory/castleExpansionData';
 import { getHeroDomesticStats } from '../../systems/rpg/heroGrowthSystem';
 import { HeroPortrait } from '../HeroPortrait';
-import { CitadelRegionalD2Chart } from './CitadelRegionalD2Chart';
+const LazyCitadelRegionalD2Chart = React.lazy(() =>
+  import('./CitadelRegionalD2Chart').then((m) => ({ default: m.CitadelRegionalD2Chart }))
+);
 
 type CastleSubTab =
   | 'ROLES'
@@ -1547,14 +1549,22 @@ export const CitadelCastlePanel: React.FC<CitadelCastlePanelProps> = React.memo(
 
           {/* TAB 5: 영토 현황 D2 분석 차트 */}
           {subTab === 'ANALYTICS' && (
-            <CitadelRegionalD2Chart
-              save={save}
-              onSelectCastle={(pid) => {
-                setSelectedProvId(pid);
-                setSubTab('SIMULATION');
-              }}
-              onOpenUnification={onOpenUnification}
-            />
+            <React.Suspense
+              fallback={
+                <div className="p-6 text-center text-xs text-[#C7B391] bg-[#16100C] rounded-lg border border-[#3E3123]">
+                  영토 분석 차트를 불러오는 중...
+                </div>
+              }
+            >
+              <LazyCitadelRegionalD2Chart
+                save={save}
+                onSelectCastle={(pid) => {
+                  setSelectedProvId(pid);
+                  setSubTab('SIMULATION');
+                }}
+                onOpenUnification={onOpenUnification}
+              />
+            </React.Suspense>
           )}
         </div>
       )}
