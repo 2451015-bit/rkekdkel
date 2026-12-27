@@ -47,6 +47,12 @@ export function shouldFlushSaveImmediately(
   if (prev.threeExcellencies !== next.threeExcellencies) {
     return true;
   }
+  if (
+    (prev.destinySoul?.level ?? 1) !== (next.destinySoul?.level ?? 1) ||
+    Boolean(prev.destinySoul?.unlocked) !== Boolean(next.destinySoul?.unlocked)
+  ) {
+    return true;
+  }
   if (prev.dailyQuests?.claimed !== next.dailyQuests?.claimed) {
     const pc = prev.dailyQuests?.claimed;
     const nc = next.dailyQuests?.claimed;

@@ -110,11 +110,20 @@ export type SkillGrade =
  * 2 = B등급
  * 3 = A등급
  * 4 = S등급 (일반 장수 최대 등급)
- * (5는 구버전 세이브/테스트 호환을 위해 S등급과 동일하게 처리)
+ * 5 = 천명(EX) (천명 영웅 추가 승급)
+ * 6 = 설화(UR) (설화 인연 영웅 전용 최상위 등급 — 동심연혼 계보)
  */
-export type HeroPromotionTier = 0 | 1 | 2 | 3 | 4 | 5;
+export type HeroPromotionTier = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-export type GachaBannerId = 'PICKUP_GONGSUNZAN' | 'PICKUP_ZHANGLIANG' | 'PICKUP_GUOJIA' | 'PICKUP_SUYEONHWA' | 'PICKUP_LYUJUN' | 'STANDARD';
+export type GachaBannerId = 'STANDARD';
+
+export interface DestinySoulState {
+  level: number; // 1..10 동심연혼(同心緣魂) 공명 레벨
+  unlocked: boolean;
+  upgradesCount: number;
+  lastUpgradedDay?: number;
+  forgedRingIds?: string[]; // 단조한 연혼 전용 반지 템플릿 ID 목록
+}
 
 export interface GachaHistoryEntry {
   id: string;
@@ -806,7 +815,7 @@ export interface HeroTemplate {
   courtesyName: string;
   title: string;
   faction: Faction;
-  baseGrade: 'B' | 'A' | 'S' | 'EX';
+  baseGrade: 'B' | 'A' | 'S' | 'EX' | 'UR';
   portraitUrl: string;
   element: ElementType;
   defaultClass: TroopClassId;
@@ -1603,7 +1612,7 @@ export interface BattleHeroTroopReport {
 export interface BattleHeroDeathCostEntry {
   heroId: string;
   heroName: string;
-  baseGrade: 'B' | 'A' | 'S' | 'EX';
+  baseGrade: 'B' | 'A' | 'S' | 'EX' | 'UR';
   officeTitle: string | null;
   funeralCost: number;
   condolenceCost: number;
@@ -2528,6 +2537,7 @@ export interface GameSaveState {
   lastDailyLedger?: NationalDailyLedger;
   itemEconomy?: ItemEconomySaveState;
   paladinSanctuary?: PaladinSanctuaryState;
+  destinySoul?: DestinySoulState; // 동심연혼(同心緣魂) · 낙랑공주 & 호동왕자 쌍성 인연 공명
   legendarySecretArts?: Partial<Record<LegendarySecretArtId, LegendarySecretArtState>>;
   pets?: PetSystemState;
   jinhaeNamMokCount?: number;

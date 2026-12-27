@@ -27,7 +27,15 @@ export function getHeroDomesticStats(hero: HeroInstance): HeroDomesticStats {
 
   // 정치력(pol) & 매력(chr): 지력·통솔·무장 특성·등급·호감도·내정 성장 보너스를 반영
   const gradeBaseBonus =
-    tpl.baseGrade === 'EX' ? 12 : tpl.baseGrade === 'S' ? 8 : tpl.baseGrade === 'A' ? 4 : 0;
+    tpl.baseGrade === 'UR'
+      ? 15
+      : tpl.baseGrade === 'EX'
+      ? 12
+      : tpl.baseGrade === 'S'
+      ? 8
+      : tpl.baseGrade === 'A'
+      ? 4
+      : 0;
   const classPoliticsBias =
     tpl.defaultClass === 'strategist'
       ? 10

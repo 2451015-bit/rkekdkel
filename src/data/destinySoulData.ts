@@ -1,0 +1,1001 @@
+import {
+  BondState,
+  DestinySoulState,
+  HeroInstance,
+  InventoryItem,
+} from '../types/game';
+import { makePairKey } from './gameData';
+
+// Pair 1: 낙랑공주 · 호동왕자 (기존 유지)
+export const NAKRANG_HERO_ID = 'nakrang_princess';
+export const HODONG_HERO_ID = 'hodong_prince';
+
+// Pair 2: 평강공주 · 온달장군 (신규)
+export const PYEONGGANG_HERO_ID = 'pyeonggang_princess';
+export const ONDAL_HERO_ID = 'ondal_general';
+
+// Pair 3: 성춘향 · 이몽룡 (신규)
+export const CHUNHYANG_HERO_ID = 'chunhyang';
+export const MONGRYONG_HERO_ID = 'leemongryong';
+
+export type DestinySoulPairId =
+  | 'nakrang_hodong'
+  | 'pyeonggang_ondal'
+  | 'chunhyang_mongryong';
+
+export interface DestinySoulRingSpec {
+  templateId: string;
+  pairId: DestinySoulPairId;
+  ownerHeroId: string;
+  name: string;
+  hanja: string;
+  forgeGold: number;
+  forgeIron: number;
+  forgeStones: number;
+  baseOwnerBonusSummary: string;
+  baseOwnerAtkPct: number;
+  baseOwnerMagPct: number;
+  baseOwnerHpPct: number;
+  baseOwnerDefPct: number;
+  baseOwnerCritRate: number;
+}
+
+export interface DestinySoulPairDef {
+  id: DestinySoulPairId;
+  name: string;
+  hanja: string;
+  storyTag: string;
+  moodLabel: string;
+  accentColor: string;
+  heroAId: string;
+  heroBId: string;
+  heroASummary: string;
+  heroBSummary: string;
+  ringA: DestinySoulRingSpec;
+  ringB: DestinySoulRingSpec;
+  // 쌍환 동시 착용 시 발동하는 전용 가락지 공명 효과 (양 장수 모두 전용 가락지 착용 필수!)
+  pairRingTitle: string;
+  pairRingSummary: string;
+  pairRingAtkPct: number;
+  pairRingMagPct: number;
+  pairRingHpPct: number;
+  pairRingDefPct: number;
+  pairRingCritRate: number;
+  pairRingCritDmgPct: number;
+  pairRingDefPiercePct: number;
+  pairRingDmgReductionPct: number;
+  pairRingStartSp: number;
+  pairRingTurnHealPct: number;
+}
+
+export const DESTINY_SOUL_PAIRS: readonly DestinySoulPairDef[] = [
+  {
+    id: 'nakrang_hodong',
+    name: '낙랑 · 호동',
+    hanja: '自鳴玉環',
+    storyTag: '고구려·낙랑 · 비극의 쌍성',
+    moodLabel: '비극 · 애절한 공명',
+    accentColor: '#F472B6',
+    heroAId: NAKRANG_HERO_ID,
+    heroBId: HODONG_HERO_ID,
+    heroASummary: '자명고 파동 · 수(水) 책사 · 광역 [사기 저하] & 공명 회복',
+    heroBSummary: '고구려 월검 · 금(金) 중기병 · 치명 돌파 & [궤주]',
+    ringA: {
+      templateId: 'rng_destiny_nakrang_jade',
+      pairId: 'nakrang_hodong',
+      ownerHeroId: NAKRANG_HERO_ID,
+      name: '자명옥환',
+      hanja: '自鳴玉環',
+      forgeGold: 1100,
+      forgeIron: 24,
+      forgeStones: 10,
+      baseOwnerBonusSummary: '미착용 보유 시에도 낙랑공주 책략 +3% · 최대 병력 +4%',
+      baseOwnerAtkPct: 0,
+      baseOwnerMagPct: 3,
+      baseOwnerHpPct: 4,
+      baseOwnerDefPct: 1,
+      baseOwnerCritRate: 1,
+    },
+    ringB: {
+      templateId: 'rng_destiny_hodong_moon',
+      pairId: 'nakrang_hodong',
+      ownerHeroId: HODONG_HERO_ID,
+      name: '월하옥환',
+      hanja: '月下玉環',
+      forgeGold: 1100,
+      forgeIron: 24,
+      forgeStones: 10,
+      baseOwnerBonusSummary: '미착용 보유 시에도 호동왕자 공격 +3% · 치명 +2%',
+      baseOwnerAtkPct: 3,
+      baseOwnerMagPct: 0,
+      baseOwnerHpPct: 2,
+      baseOwnerDefPct: 1,
+      baseOwnerCritRate: 2,
+    },
+    pairRingTitle: '쌍환 공명 · 자명과 월하의 약속',
+    pairRingSummary: '양장 모두 착용 시 공·책 +10% · 병력 +12% · 치명 피해 +18% · 피해 감소 8% · 매 턴 HP 3% 회복',
+    pairRingAtkPct: 10,
+    pairRingMagPct: 10,
+    pairRingHpPct: 12,
+    pairRingDefPct: 8,
+    pairRingCritRate: 6,
+    pairRingCritDmgPct: 18,
+    pairRingDefPiercePct: 8,
+    pairRingDmgReductionPct: 8,
+    pairRingStartSp: 10,
+    pairRingTurnHealPct: 3,
+  },
+  {
+    id: 'pyeonggang_ondal',
+    name: '평강 · 온달',
+    hanja: '飛燕鐵環',
+    storyTag: '고구려 · 성장과 충의의 대장군',
+    moodLabel: '성장 · 불굴의 서사',
+    accentColor: '#F59E0B',
+    heroAId: PYEONGGANG_HERO_ID,
+    heroBId: ONDAL_HERO_ID,
+    heroASummary: '왕실 지휘 · 화(火) 책사 · 아군 공격·기력 증폭 & 치유',
+    heroBSummary: '고구려 극병 · 토(土) 극병 · 철벽 방어 & 불굴 파갑 반격',
+    ringA: {
+      templateId: 'rng_destiny_pyeonggang_gold',
+      pairId: 'pyeonggang_ondal',
+      ownerHeroId: PYEONGGANG_HERO_ID,
+      name: '황금비연환',
+      hanja: '黃金飛燕環',
+      forgeGold: 1150,
+      forgeIron: 28,
+      forgeStones: 11,
+      baseOwnerBonusSummary: '미착용 보유 시에도 평강공주 책략 +3% · 방어 +3%',
+      baseOwnerAtkPct: 1,
+      baseOwnerMagPct: 3,
+      baseOwnerHpPct: 3,
+      baseOwnerDefPct: 3,
+      baseOwnerCritRate: 1,
+    },
+    ringB: {
+      templateId: 'rng_destiny_ondal_iron',
+      pairId: 'pyeonggang_ondal',
+      ownerHeroId: ONDAL_HERO_ID,
+      name: '대장군철환',
+      hanja: '大將軍鐵環',
+      forgeGold: 1150,
+      forgeIron: 28,
+      forgeStones: 11,
+      baseOwnerBonusSummary: '미착용 보유 시에도 온달장군 공격 +3% · 최대 병력 +4%',
+      baseOwnerAtkPct: 3,
+      baseOwnerMagPct: 0,
+      baseOwnerHpPct: 4,
+      baseOwnerDefPct: 2,
+      baseOwnerCritRate: 1,
+    },
+    pairRingTitle: '쌍환 공명 · 고구려 최강의 부부',
+    pairRingSummary: '양장 모두 착용 시 공·방 +12% · 병력 +14% · 방어 관통 +12% · 피해 감소 10% · 개전 SP +12',
+    pairRingAtkPct: 12,
+    pairRingMagPct: 8,
+    pairRingHpPct: 14,
+    pairRingDefPct: 12,
+    pairRingCritRate: 5,
+    pairRingCritDmgPct: 14,
+    pairRingDefPiercePct: 12,
+    pairRingDmgReductionPct: 10,
+    pairRingStartSp: 12,
+    pairRingTurnHealPct: 2,
+  },
+  {
+    id: 'chunhyang_mongryong',
+    name: '춘향 · 몽룡',
+    hanja: '丹心金環',
+    storyTag: '조선 · 일편단심과 암행어사 재회',
+    moodLabel: '해피엔딩 · 절개의 승전보',
+    accentColor: '#34D399',
+    heroAId: CHUNHYANG_HERO_ID,
+    heroBId: MONGRYONG_HERO_ID,
+    heroASummary: '열녀 정절 · 목(木) 책사 · 아군 치유·정화 & 상태 저항',
+    heroBSummary: '암행어사 출두 · 금(金) 궁병 · 원거리 치명 심판 & [사기 저하]',
+    ringA: {
+      templateId: 'rng_destiny_chunhyang_jade',
+      pairId: 'chunhyang_mongryong',
+      ownerHeroId: CHUNHYANG_HERO_ID,
+      name: '일편단심 옥지환',
+      hanja: '一片丹心玉指環',
+      forgeGold: 1150,
+      forgeIron: 24,
+      forgeStones: 11,
+      baseOwnerBonusSummary: '미착용 보유 시에도 성춘향 책략 +3% · 최대 병력 +4%',
+      baseOwnerAtkPct: 0,
+      baseOwnerMagPct: 3,
+      baseOwnerHpPct: 4,
+      baseOwnerDefPct: 2,
+      baseOwnerCritRate: 1,
+    },
+    ringB: {
+      templateId: 'rng_destiny_mongryong_gold',
+      pairId: 'chunhyang_mongryong',
+      ownerHeroId: MONGRYONG_HERO_ID,
+      name: '암행마패 금환',
+      hanja: '暗行馬牌金環',
+      forgeGold: 1150,
+      forgeIron: 24,
+      forgeStones: 11,
+      baseOwnerBonusSummary: '미착용 보유 시에도 이몽룡 공격 +3% · 치명 +2%',
+      baseOwnerAtkPct: 3,
+      baseOwnerMagPct: 1,
+      baseOwnerHpPct: 2,
+      baseOwnerDefPct: 1,
+      baseOwnerCritRate: 2,
+    },
+    pairRingTitle: '쌍환 공명 · 백년해로 어사출두',
+    pairRingSummary: '양장 모두 착용 시 공·책 +10% · 치명 +8% · 치명 피해 +22% · 매 턴 HP 4% 회복 · 개전 SP +10',
+    pairRingAtkPct: 10,
+    pairRingMagPct: 10,
+    pairRingHpPct: 10,
+    pairRingDefPct: 8,
+    pairRingCritRate: 8,
+    pairRingCritDmgPct: 22,
+    pairRingDefPiercePct: 10,
+    pairRingDmgReductionPct: 6,
+    pairRingStartSp: 10,
+    pairRingTurnHealPct: 4,
+  },
+] as const;
+
+export const DESTINY_SOUL_RINGS: readonly DestinySoulRingSpec[] = DESTINY_SOUL_PAIRS.flatMap(
+  (p) => [p.ringA, p.ringB]
+);
+
+export const DESTINY_SOUL_RING_BY_TEMPLATE_ID: Record<string, DestinySoulRingSpec> =
+  Object.fromEntries(DESTINY_SOUL_RINGS.map((r) => [r.templateId, r]));
+
+export const DESTINY_SOUL_HERO_IDS = DESTINY_SOUL_PAIRS.flatMap(
+  (p) => [p.heroAId, p.heroBId]
+);
+
+export function getDestinySoulPairById(pairId: DestinySoulPairId): DestinySoulPairDef {
+  return DESTINY_SOUL_PAIRS.find((p) => p.id === pairId) ?? DESTINY_SOUL_PAIRS[0];
+}
+
+export function getDestinySoulPairByHeroId(heroId?: string | null): DestinySoulPairDef | undefined {
+  if (!heroId) return undefined;
+  return DESTINY_SOUL_PAIRS.find((p) => p.heroAId === heroId || p.heroBId === heroId);
+}
+
+export const DESTINY_SOUL_SYSTEM_NAME = '동심연혼(同心緣魂)';
+export const DESTINY_SOUL_SYSTEM_SUBTITLE = '세 쌍의 인연과 쌍환 가락지의 공명';
+export const DESTINY_SOUL_MAX_LEVEL = 10;
+export const DESTINY_SOUL_MIN_HERO_LEVEL = 15;
+export const DESTINY_SOUL_MIN_PROMOTION_TIER = 1; // C등급 이상
+export const DESTINY_SOUL_MIN_BOND_AFFINITY = 30; // 또는 두 장수 간 인연도 30 이상
+
+export function isDestinySoulHero(heroId?: string | null): boolean {
+  return Boolean(getDestinySoulPairByHeroId(heroId));
+}
+
+export interface DestinySoulTierDef {
+  level: number;
+  hanja: string;
+  title: string;
+  tagline: string;
+  accentColor: string;
+  atkPct: number;
+  magPct: number;
+  hpPct: number;
+  defPct: number;
+  critRate: number;
+  critDmgPct: number;
+  defPiercePct: number;
+  dmgReductionPct: number;
+  spdBonus: number;
+  startSp: number;
+  stunResistPct: number;
+  skillDmgPct: number;
+  turnHealPct: number;
+  turnSpGain: number;
+  armyOpeningBuff: boolean;
+  armyOpeningSp: number;
+  enemyOpeningDebuff: boolean;
+  autoCleansePerTurn: boolean;
+  lethalSavePct: number;
+  moonlightChasePct: number;
+  armyTurnHealPct: number;
+  featureSummary: string;
+}
+
+export const DESTINY_SOUL_LEVELS: readonly DestinySoulTierDef[] = [
+  {
+    level: 1,
+    hanja: '初緣',
+    title: '초연 · 붉은 실의 결속',
+    tagline: '두 영혼이 같은 전장에 서는 순간 공명이 시작됩니다.',
+    accentColor: '#F472B6',
+    atkPct: 8,
+    magPct: 8,
+    hpPct: 10,
+    defPct: 6,
+    critRate: 4,
+    critDmgPct: 0,
+    defPiercePct: 0,
+    dmgReductionPct: 4,
+    spdBonus: 0,
+    startSp: 6,
+    stunResistPct: 0,
+    skillDmgPct: 0,
+    turnHealPct: 0,
+    turnSpGain: 0,
+    armyOpeningBuff: false,
+    armyOpeningSp: 0,
+    enemyOpeningDebuff: false,
+    autoCleansePerTurn: false,
+    lethalSavePct: 0,
+    moonlightChasePct: 0,
+    armyTurnHealPct: 0,
+    featureSummary: '쌍장 공·책 +8% · 최대 병력 +10% · 개전 기력 +6',
+  },
+  {
+    level: 2,
+    hanja: '心音',
+    title: '심음 · 공명의 메아리',
+    tagline: '멀리 떨어져 있어도 서로의 부름이 상처를 어루만집니다.',
+    accentColor: '#F472B6',
+    atkPct: 10,
+    magPct: 10,
+    hpPct: 13,
+    defPct: 8,
+    critRate: 5,
+    critDmgPct: 6,
+    defPiercePct: 0,
+    dmgReductionPct: 6,
+    spdBonus: 0,
+    startSp: 8,
+    stunResistPct: 0,
+    skillDmgPct: 4,
+    turnHealPct: 4,
+    turnSpGain: 6,
+    armyOpeningBuff: false,
+    armyOpeningSp: 0,
+    enemyOpeningDebuff: false,
+    autoCleansePerTurn: false,
+    lethalSavePct: 0,
+    moonlightChasePct: 0,
+    armyTurnHealPct: 0,
+    featureSummary: '[해금] 매 턴 쌍장 병력 4% 회복 & SP +6',
+  },
+  {
+    level: 3,
+    hanja: '同心',
+    title: '동심 · 쌍환의 서약',
+    tagline: '맞춘 반지가 울리며 서로의 피해를 흡수합니다.',
+    accentColor: '#EC4899',
+    atkPct: 12,
+    magPct: 12,
+    hpPct: 16,
+    defPct: 10,
+    critRate: 7,
+    critDmgPct: 10,
+    defPiercePct: 4,
+    dmgReductionPct: 10,
+    spdBonus: 1,
+    startSp: 10,
+    stunResistPct: 10,
+    skillDmgPct: 8,
+    turnHealPct: 5,
+    turnSpGain: 6,
+    armyOpeningBuff: false,
+    armyOpeningSp: 0,
+    enemyOpeningDebuff: false,
+    autoCleansePerTurn: false,
+    lethalSavePct: 0,
+    moonlightChasePct: 0,
+    armyTurnHealPct: 0,
+    featureSummary: '[해금] 피해 감소 10% · 속도 +1 · 치명 +7%',
+  },
+  {
+    level: 4,
+    hanja: '飛躍',
+    title: '비약 · 인연의 칼날',
+    tagline: '서로를 향한 결의가 적의 두꺼운 방패를 꿰뚫습니다.',
+    accentColor: '#EC4899',
+    atkPct: 15,
+    magPct: 14,
+    hpPct: 18,
+    defPct: 12,
+    critRate: 9,
+    critDmgPct: 14,
+    defPiercePct: 10,
+    dmgReductionPct: 12,
+    spdBonus: 1,
+    startSp: 12,
+    stunResistPct: 15,
+    skillDmgPct: 12,
+    turnHealPct: 5,
+    turnSpGain: 8,
+    armyOpeningBuff: false,
+    armyOpeningSp: 0,
+    enemyOpeningDebuff: false,
+    autoCleansePerTurn: false,
+    lethalSavePct: 0,
+    moonlightChasePct: 0,
+    armyTurnHealPct: 0,
+    featureSummary: '[해금] 방어 관통 +10% · SP 매 턴 +8 · 스킬 피해 +12%',
+  },
+  {
+    level: 5,
+    hanja: '雙星',
+    title: '쌍성 · 전군의 가호',
+    tagline: '두 별의 파동이 아군 전체를 감싸 개전 사기를 끌어올립니다.',
+    accentColor: '#DB2777',
+    atkPct: 17,
+    magPct: 17,
+    hpPct: 22,
+    defPct: 15,
+    critRate: 11,
+    critDmgPct: 18,
+    defPiercePct: 12,
+    dmgReductionPct: 14,
+    spdBonus: 2,
+    startSp: 16,
+    stunResistPct: 25,
+    skillDmgPct: 15,
+    turnHealPct: 6,
+    turnSpGain: 8,
+    armyOpeningBuff: true,
+    armyOpeningSp: 0,
+    enemyOpeningDebuff: false,
+    autoCleansePerTurn: false,
+    lethalSavePct: 0,
+    moonlightChasePct: 0,
+    armyTurnHealPct: 0,
+    featureSummary: '[해금] 개전 시 아군 전체 2턴 공·방 상승 가호 · 저항 +25%',
+  },
+  {
+    level: 6,
+    hanja: '月光',
+    title: '월광 · 달빛 아래의 맹세',
+    tagline: '치명타 피해가 크게 상승하고 공명 일격을 준비합니다.',
+    accentColor: '#E11D48',
+    atkPct: 19,
+    magPct: 19,
+    hpPct: 25,
+    defPct: 17,
+    critRate: 13,
+    critDmgPct: 24,
+    defPiercePct: 15,
+    dmgReductionPct: 15,
+    spdBonus: 2,
+    startSp: 18,
+    stunResistPct: 28,
+    skillDmgPct: 18,
+    turnHealPct: 6,
+    turnSpGain: 10,
+    armyOpeningBuff: true,
+    armyOpeningSp: 0,
+    enemyOpeningDebuff: false,
+    autoCleansePerTurn: false,
+    lethalSavePct: 0,
+    moonlightChasePct: 20,
+    armyTurnHealPct: 0,
+    featureSummary: '[해금] 치명 피해 +24% · 공명 추격 계수 +20%',
+  },
+  {
+    level: 7,
+    hanja: '呼應',
+    title: '호응 · 죽음을 넘는 호위',
+    tagline: '한 사람이 쓰러질 위기에 처하면 상대의 혼이 생명을 붙듭니다.',
+    accentColor: '#E11D48',
+    atkPct: 21,
+    magPct: 21,
+    hpPct: 28,
+    defPct: 19,
+    critRate: 14,
+    critDmgPct: 28,
+    defPiercePct: 17,
+    dmgReductionPct: 17,
+    spdBonus: 2,
+    startSp: 20,
+    stunResistPct: 32,
+    skillDmgPct: 20,
+    turnHealPct: 7,
+    turnSpGain: 10,
+    armyOpeningBuff: true,
+    armyOpeningSp: 0,
+    enemyOpeningDebuff: false,
+    autoCleansePerTurn: false,
+    lethalSavePct: 25,
+    moonlightChasePct: 26,
+    armyTurnHealPct: 0,
+    featureSummary: '[해금] 전투당 1회 치명상 불사 (HP 25% 복구 + 보호막)',
+  },
+  {
+    level: 8,
+    hanja: '天命',
+    title: '천명 · 설화의 성광',
+    tagline: '맑은 인연의 기운이 매 턴 어둠과 약화 효과를 씻어냅니다.',
+    accentColor: '#F59E0B',
+    atkPct: 23,
+    magPct: 23,
+    hpPct: 30,
+    defPct: 21,
+    critRate: 16,
+    critDmgPct: 32,
+    defPiercePct: 20,
+    dmgReductionPct: 18,
+    spdBonus: 3,
+    startSp: 22,
+    stunResistPct: 36,
+    skillDmgPct: 24,
+    turnHealPct: 8,
+    turnSpGain: 12,
+    armyOpeningBuff: true,
+    armyOpeningSp: 0,
+    enemyOpeningDebuff: false,
+    autoCleansePerTurn: true,
+    lethalSavePct: 30,
+    moonlightChasePct: 32,
+    armyTurnHealPct: 0,
+    featureSummary: '[해금] 매 턴 약화 효과 1개 자동 정화 · 회복량 8% 상향',
+  },
+  {
+    level: 9,
+    hanja: '極華',
+    title: '극화 · 영원한 진군',
+    tagline: '전투 개시와 동시에 적진에 진혼의 파동을 퍼뜨립니다.',
+    accentColor: '#F59E0B',
+    atkPct: 25,
+    magPct: 25,
+    hpPct: 34,
+    defPct: 23,
+    critRate: 18,
+    critDmgPct: 36,
+    defPiercePct: 22,
+    dmgReductionPct: 19,
+    spdBonus: 3,
+    startSp: 26,
+    stunResistPct: 40,
+    skillDmgPct: 27,
+    turnHealPct: 9,
+    turnSpGain: 14,
+    armyOpeningBuff: true,
+    armyOpeningSp: 16,
+    enemyOpeningDebuff: true,
+    autoCleansePerTurn: true,
+    lethalSavePct: 35,
+    moonlightChasePct: 40,
+    armyTurnHealPct: 0,
+    featureSummary: '[해금] 개전 아군 전체 SP +16 & 적 전체 2턴 방어 저하',
+  },
+  {
+    level: 10,
+    hanja: '合一',
+    title: '영혼합일 · 천년연혼(千年緣魂)',
+    tagline: '설화를 초월한 궁극의 인연. 두 영혼이 하나로 완성됩니다.',
+    accentColor: '#FBBF24',
+    atkPct: 28,
+    magPct: 28,
+    hpPct: 40,
+    defPct: 26,
+    critRate: 20,
+    critDmgPct: 44,
+    defPiercePct: 26,
+    dmgReductionPct: 22,
+    spdBonus: 4,
+    startSp: 30,
+    stunResistPct: 48,
+    skillDmgPct: 32,
+    turnHealPct: 10,
+    turnSpGain: 16,
+    armyOpeningBuff: true,
+    armyOpeningSp: 20,
+    enemyOpeningDebuff: true,
+    autoCleansePerTurn: true,
+    lethalSavePct: 40,
+    moonlightChasePct: 50,
+    armyTurnHealPct: 3,
+    featureSummary: '[궁극] 불사 40% · 매 턴 아군 전체 3% 치유 · 올스탯 극대화',
+  },
+];
+
+export function normalizeDestinySoulState(raw?: Partial<DestinySoulState> | null): DestinySoulState {
+  const safeLv =
+    typeof raw?.level === 'number' && Number.isFinite(raw.level)
+      ? Math.max(1, Math.min(DESTINY_SOUL_MAX_LEVEL, Math.floor(raw.level)))
+      : 1;
+  const validRingIds = new Set(DESTINY_SOUL_RINGS.map((r) => r.templateId));
+  const forgedRingIds = Array.isArray(raw?.forgedRingIds)
+    ? Array.from(new Set(raw.forgedRingIds.filter((id) => validRingIds.has(id))))
+    : [];
+  return {
+    level: safeLv,
+    unlocked: Boolean(raw?.unlocked),
+    upgradesCount: Math.max(0, Math.floor(raw?.upgradesCount ?? 0)),
+    lastUpgradedDay: typeof raw?.lastUpgradedDay === 'number' ? raw.lastUpgradedDay : undefined,
+    forgedRingIds,
+  };
+}
+
+export function getDestinySoulTierDef(level: number): DestinySoulTierDef {
+  const safe = Math.max(1, Math.min(DESTINY_SOUL_MAX_LEVEL, Math.floor(level || 1)));
+  return DESTINY_SOUL_LEVELS[safe - 1];
+}
+
+export interface DestinySoulUpgradeCost {
+  nextLevel: number;
+  goldCost: number;
+  sealCost: number;
+  shardCost: number;
+}
+
+export function getDestinySoulUpgradeCost(currentLevel: number): DestinySoulUpgradeCost | null {
+  const safe = Math.max(1, Math.floor(currentLevel || 1));
+  if (safe >= DESTINY_SOUL_MAX_LEVEL) return null;
+  const nextLevel = safe + 1;
+  return {
+    nextLevel,
+    goldCost: 350 + safe * 280,
+    sealCost: Math.max(2, safe + 1),
+    shardCost: safe >= 5 ? safe - 3 : 0,
+  };
+}
+
+export function isHeroWearingRingTemplate(
+  hero: HeroInstance | undefined,
+  inventory: readonly InventoryItem[] | undefined,
+  templateId: string
+): boolean {
+  const ringInstId = hero?.equippedItems?.RING;
+  if (!ringInstId || !inventory?.length) return false;
+  const eqItem = inventory.find((it) => it.instanceId === ringInstId);
+  return eqItem?.templateId === templateId;
+}
+
+export function isRingTemplateOwned(
+  inventory: readonly InventoryItem[] | undefined,
+  soulState: Partial<DestinySoulState> | null | undefined,
+  templateId: string
+): boolean {
+  if (inventory?.some((it) => it.templateId === templateId)) return true;
+  if (soulState?.forgedRingIds?.includes(templateId)) return true;
+  return false;
+}
+
+export interface DestinySoulConditionCheck {
+  pairId: DestinySoulPairId;
+  hasBothOwned: boolean;
+  hasNakrangOwned: boolean;
+  hasHodongOwned: boolean;
+  hasHeroAOwned: boolean;
+  hasHeroBOwned: boolean;
+  bothDeployed: boolean;
+  nakrangLevelOk: boolean;
+  hodongLevelOk: boolean;
+  bothLevelOk: boolean;
+  nakrangPromoOk: boolean;
+  hodongPromoOk: boolean;
+  bondAffinityOk: boolean;
+  growthGateOk: boolean;
+  // 가락지 상태:
+  ringAOwned: boolean;
+  ringBOwned: boolean;
+  ringAWornByA: boolean;
+  ringBWornByB: boolean;
+  pairRingsActive: boolean; // 반드시 양 장수가 각자 전용 가락지를 동시에 착용해야만 발현!
+  isResonanceActive: boolean;
+  canUpgradeSoul: boolean;
+  nakrangLevel: number;
+  hodongLevel: number;
+  nakrangPromo: number;
+  hodongPromo: number;
+  bondAffinity: number;
+  minPairHeroLevel: number;
+  heroLevelSynergyMult: number;
+  heroLevelSynergyBonusPct: number;
+  soulLevel: number;
+  tierDef: DestinySoulTierDef;
+  inactiveReasons: string[];
+}
+
+export function evaluateDestinySoulPairStatus(params: {
+  pairId: DestinySoulPairId;
+  roster: Record<string, HeroInstance>;
+  deployedIds?: readonly string[];
+  bonds?: Record<string, BondState>;
+  soulState?: Partial<DestinySoulState> | null;
+  inventory?: readonly InventoryItem[];
+}): DestinySoulConditionCheck {
+  const { pairId, roster, deployedIds = [], bonds = {}, soulState, inventory = [] } = params;
+  const pairDef = getDestinySoulPairById(pairId);
+  const normalized = normalizeDestinySoulState(soulState);
+  const tierDef = getDestinySoulTierDef(normalized.level);
+
+  const heroA = roster[pairDef.heroAId];
+  const heroB = roster[pairDef.heroBId];
+  const hasHeroAOwned = Boolean(heroA);
+  const hasHeroBOwned = Boolean(heroB);
+  const hasBothOwned = hasHeroAOwned && hasHeroBOwned;
+
+  const deployedSet = new Set(deployedIds);
+  const bothDeployed =
+    hasBothOwned && deployedSet.has(pairDef.heroAId) && deployedSet.has(pairDef.heroBId);
+
+  const lvA = heroA?.level ?? 0;
+  const lvB = heroB?.level ?? 0;
+  const lvAOk = lvA >= DESTINY_SOUL_MIN_HERO_LEVEL;
+  const lvBOk = lvB >= DESTINY_SOUL_MIN_HERO_LEVEL;
+  const bothLevelOk = hasBothOwned && lvAOk && lvBOk;
+
+  const promoA = heroA?.promotionTier ?? 0;
+  const promoB = heroB?.promotionTier ?? 0;
+  const promoAOk = promoA >= DESTINY_SOUL_MIN_PROMOTION_TIER;
+  const promoBOk = promoB >= DESTINY_SOUL_MIN_PROMOTION_TIER;
+
+  const pairKey = makePairKey(pairDef.heroAId, pairDef.heroBId);
+  const bondAffinity = bonds[pairKey]?.affinity ?? 0;
+  const bondAffinityOk = bondAffinity >= DESTINY_SOUL_MIN_BOND_AFFINITY;
+  const growthGateOk = (promoAOk && promoBOk) || bondAffinityOk;
+
+  const ringAOwned = isRingTemplateOwned(inventory, normalized, pairDef.ringA.templateId);
+  const ringBOwned = isRingTemplateOwned(inventory, normalized, pairDef.ringB.templateId);
+  const ringAWornByA = isHeroWearingRingTemplate(heroA, inventory, pairDef.ringA.templateId);
+  const ringBWornByB = isHeroWearingRingTemplate(heroB, inventory, pairDef.ringB.templateId);
+  const pairRingsActive = ringAWornByA && ringBWornByB;
+
+  const minPairHeroLevel = hasBothOwned ? Math.min(lvA, lvB) : 0;
+  const heroLevelSynergyBonusPct =
+    minPairHeroLevel >= DESTINY_SOUL_MIN_HERO_LEVEL
+      ? Math.min(35, Math.round((minPairHeroLevel - DESTINY_SOUL_MIN_HERO_LEVEL) * 0.8))
+      : 0;
+  const heroLevelSynergyMult = 1 + heroLevelSynergyBonusPct / 100;
+
+  const inactiveReasons: string[] = [];
+  if (!hasHeroAOwned) inactiveReasons.push(`${pairDef.name.split(' · ')[0]} 미보유`);
+  if (!hasHeroBOwned) inactiveReasons.push(`${pairDef.name.split(' · ')[1]} 미보유`);
+  if (hasBothOwned && !bothDeployed) inactiveReasons.push(`${pairDef.name} 동일 전장 동시 출진 필요`);
+  if (hasBothOwned && !bothLevelOk) {
+    inactiveReasons.push(`양장 레벨 Lv.${DESTINY_SOUL_MIN_HERO_LEVEL}+ 필요 (${lvA} / ${lvB})`);
+  }
+  if (hasBothOwned && !growthGateOk) {
+    inactiveReasons.push(`양장 C등급 승급 또는 인연도 ${DESTINY_SOUL_MIN_BOND_AFFINITY}+ 필요 (현재 인연 ${bondAffinity})`);
+  }
+
+  const canUpgradeSoul = hasBothOwned && bothLevelOk && growthGateOk;
+  const isResonanceActive = canUpgradeSoul && bothDeployed;
+
+  return {
+    pairId,
+    hasBothOwned,
+    hasNakrangOwned: hasHeroAOwned,
+    hasHodongOwned: hasHeroBOwned,
+    hasHeroAOwned,
+    hasHeroBOwned,
+    bothDeployed,
+    nakrangLevelOk: lvAOk,
+    hodongLevelOk: lvBOk,
+    bothLevelOk,
+    nakrangPromoOk: promoAOk,
+    hodongPromoOk: promoBOk,
+    bondAffinityOk,
+    growthGateOk,
+    ringAOwned,
+    ringBOwned,
+    ringAWornByA,
+    ringBWornByB,
+    pairRingsActive,
+    isResonanceActive,
+    canUpgradeSoul,
+    nakrangLevel: lvA,
+    hodongLevel: lvB,
+    nakrangPromo: promoA,
+    hodongPromo: promoB,
+    bondAffinity,
+    minPairHeroLevel,
+    heroLevelSynergyMult,
+    heroLevelSynergyBonusPct,
+    soulLevel: normalized.level,
+    tierDef,
+    inactiveReasons,
+  };
+}
+
+/**
+ * 하위 호환 wrapper (기본 낙랑·호동 또는 보유·활성 페어 평가)
+ */
+export function evaluateDestinySoulStatus(params: {
+  roster: Record<string, HeroInstance>;
+  deployedIds?: readonly string[];
+  bonds?: Record<string, BondState>;
+  soulState?: Partial<DestinySoulState> | null;
+  inventory?: readonly InventoryItem[];
+  pairId?: DestinySoulPairId;
+}): DestinySoulConditionCheck {
+  if (params.pairId) {
+    return evaluateDestinySoulPairStatus({ ...params, pairId: params.pairId });
+  }
+  return evaluateDestinySoulPairStatus({ ...params, pairId: 'nakrang_hodong' });
+}
+
+export function evaluateAllDestinySoulPairs(params: {
+  roster: Record<string, HeroInstance>;
+  deployedIds?: readonly string[];
+  bonds?: Record<string, BondState>;
+  soulState?: Partial<DestinySoulState> | null;
+  inventory?: readonly InventoryItem[];
+}): DestinySoulConditionCheck[] {
+  return DESTINY_SOUL_PAIRS.map((p) =>
+    evaluateDestinySoulPairStatus({ ...params, pairId: p.id })
+  );
+}
+
+/**
+ * 연혼 전용 반지(가락지) 보너스 계산:
+ * 1) 미착용이어도 해당 가락지를 보유·단조했다면 전용 장수에게 소량의 [기본 보유 능력] 발현
+ * 2) 양 장수가 각자 전용 가락지를 동시에 착용한 경우에만 [쌍환 공명] 풀 보너스 발현
+ */
+export function computeDestinySoulRingOwnerPassive(params: {
+  heroId: string;
+  inventory?: readonly InventoryItem[];
+  soulState?: Partial<DestinySoulState> | null;
+}): {
+  owned: boolean;
+  atkPct: number;
+  magPct: number;
+  hpPct: number;
+  defPct: number;
+  critRate: number;
+} {
+  const ring = DESTINY_SOUL_RINGS.find((r) => r.ownerHeroId === params.heroId);
+  if (!ring || !isRingTemplateOwned(params.inventory, params.soulState, ring.templateId)) {
+    return { owned: false, atkPct: 0, magPct: 0, hpPct: 0, defPct: 0, critRate: 0 };
+  }
+  return {
+    owned: true,
+    atkPct: ring.baseOwnerAtkPct,
+    magPct: ring.baseOwnerMagPct,
+    hpPct: ring.baseOwnerHpPct,
+    defPct: ring.baseOwnerDefPct,
+    critRate: ring.baseOwnerCritRate,
+  };
+}
+
+export interface DestinySoulBattleBonus {
+  active: boolean;
+  pairId?: DestinySoulPairId;
+  soulLevel: number;
+  title: string;
+  hanja: string;
+  heroLevelSynergyBonusPct: number;
+  pairRingsActive: boolean;
+  atkPct: number;
+  magPct: number;
+  hpPct: number;
+  defPct: number;
+  critRate: number;
+  critDmgPct: number;
+  defPiercePct: number;
+  dmgReductionPct: number;
+  spdBonus: number;
+  startSp: number;
+  stunResistPct: number;
+  skillDmgPct: number;
+  turnHealPct: number;
+  turnSpGain: number;
+  armyOpeningBuff: boolean;
+  armyOpeningSp: number;
+  enemyOpeningDebuff: boolean;
+  autoCleansePerTurn: boolean;
+  lethalSavePct: number;
+  moonlightChasePct: number;
+  armyTurnHealPct: number;
+}
+
+export function computeDestinySoulBattleBonuses(params: {
+  status: DestinySoulConditionCheck;
+  heroId: string;
+}): DestinySoulBattleBonus {
+  const { status, heroId } = params;
+  const pairDef = getDestinySoulPairById(status.pairId);
+  const d = status.tierDef;
+  const m = status.heroLevelSynergyMult;
+  const belongsToPair = heroId === pairDef.heroAId || heroId === pairDef.heroBId;
+  const ringActive = status.pairRingsActive && belongsToPair;
+
+  // 연혼 공명 비활성 시에도, 양 장수가 각자 전용 가락지를 동시 착용했다면 쌍환 가락지 공명은 발현!
+  if (!status.isResonanceActive || !belongsToPair) {
+    if (ringActive) {
+      return {
+        active: true,
+        pairId: pairDef.id,
+        soulLevel: status.soulLevel,
+        title: pairDef.pairRingTitle,
+        hanja: pairDef.hanja,
+        heroLevelSynergyBonusPct: 0,
+        pairRingsActive: true,
+        atkPct: pairDef.pairRingAtkPct,
+        magPct: pairDef.pairRingMagPct,
+        hpPct: pairDef.pairRingHpPct,
+        defPct: pairDef.pairRingDefPct,
+        critRate: pairDef.pairRingCritRate,
+        critDmgPct: pairDef.pairRingCritDmgPct,
+        defPiercePct: pairDef.pairRingDefPiercePct,
+        dmgReductionPct: pairDef.pairRingDmgReductionPct,
+        spdBonus: 0,
+        startSp: pairDef.pairRingStartSp,
+        stunResistPct: 0,
+        skillDmgPct: 0,
+        turnHealPct: pairDef.pairRingTurnHealPct,
+        turnSpGain: 0,
+        armyOpeningBuff: false,
+        armyOpeningSp: 0,
+        enemyOpeningDebuff: false,
+        autoCleansePerTurn: false,
+        lethalSavePct: 0,
+        moonlightChasePct: 0,
+        armyTurnHealPct: 0,
+      };
+    }
+    return {
+      active: false,
+      pairId: pairDef.id,
+      soulLevel: status.soulLevel,
+      title: d.title,
+      hanja: d.hanja,
+      heroLevelSynergyBonusPct: status.heroLevelSynergyBonusPct,
+      pairRingsActive: false,
+      atkPct: 0,
+      magPct: 0,
+      hpPct: 0,
+      defPct: 0,
+      critRate: 0,
+      critDmgPct: 0,
+      defPiercePct: 0,
+      dmgReductionPct: 0,
+      spdBonus: 0,
+      startSp: 0,
+      stunResistPct: 0,
+      skillDmgPct: 0,
+      turnHealPct: 0,
+      turnSpGain: 0,
+      armyOpeningBuff: false,
+      armyOpeningSp: 0,
+      enemyOpeningDebuff: false,
+      autoCleansePerTurn: false,
+      lethalSavePct: 0,
+      moonlightChasePct: 0,
+      armyTurnHealPct: 0,
+    };
+  }
+
+  return {
+    active: true,
+    pairId: pairDef.id,
+    soulLevel: status.soulLevel,
+    title: d.title,
+    hanja: d.hanja,
+    heroLevelSynergyBonusPct: status.heroLevelSynergyBonusPct,
+    pairRingsActive: ringActive,
+    atkPct: Math.round(d.atkPct * m) + (ringActive ? pairDef.pairRingAtkPct : 0),
+    magPct: Math.round(d.magPct * m) + (ringActive ? pairDef.pairRingMagPct : 0),
+    hpPct: Math.round(d.hpPct * m) + (ringActive ? pairDef.pairRingHpPct : 0),
+    defPct: Math.round(d.defPct * m) + (ringActive ? pairDef.pairRingDefPct : 0),
+    critRate: Math.round(d.critRate * m) + (ringActive ? pairDef.pairRingCritRate : 0),
+    critDmgPct: Math.round(d.critDmgPct * m) + (ringActive ? pairDef.pairRingCritDmgPct : 0),
+    defPiercePct: Math.round(d.defPiercePct * m) + (ringActive ? pairDef.pairRingDefPiercePct : 0),
+    dmgReductionPct: Math.min(
+      45,
+      Math.round(d.dmgReductionPct * m) + (ringActive ? pairDef.pairRingDmgReductionPct : 0)
+    ),
+    spdBonus: d.spdBonus,
+    startSp: Math.round(d.startSp * m) + (ringActive ? pairDef.pairRingStartSp : 0),
+    stunResistPct: Math.min(60, Math.round(d.stunResistPct * m)),
+    skillDmgPct: Math.round(d.skillDmgPct * m),
+    turnHealPct: Math.min(
+      20,
+      Math.round(d.turnHealPct * m) + (ringActive ? pairDef.pairRingTurnHealPct : 0)
+    ),
+    turnSpGain: Math.round(d.turnSpGain * m),
+    armyOpeningBuff: d.armyOpeningBuff,
+    armyOpeningSp: d.armyOpeningSp,
+    enemyOpeningDebuff: d.enemyOpeningDebuff,
+    autoCleansePerTurn: d.autoCleansePerTurn,
+    lethalSavePct: d.lethalSavePct,
+    moonlightChasePct: d.moonlightChasePct,
+    armyTurnHealPct: d.armyTurnHealPct,
+  };
+}

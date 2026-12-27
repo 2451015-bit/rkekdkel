@@ -1148,7 +1148,16 @@ export function computeUnionRaiderPower(
   let power = 0;
   for (const h of Object.values(roster)) {
     const tpl = HERO_TEMPLATES[h.id];
-    const gradeMult = tpl?.baseGrade === 'EX' ? 1.45 : tpl?.baseGrade === 'S' ? 1.25 : tpl?.baseGrade === 'A' ? 1.05 : 0.9;
+    const gradeMult =
+      tpl?.baseGrade === 'UR'
+        ? 1.6
+        : tpl?.baseGrade === 'EX'
+        ? 1.45
+        : tpl?.baseGrade === 'S'
+        ? 1.25
+        : tpl?.baseGrade === 'A'
+        ? 1.05
+        : 0.9;
     power += Math.round((h.level * 120 + (h.promotionTier ?? 0) * 450 + (h.legendAwakened ? 600 : 0)) * gradeMult);
   }
   for (const ch of Object.values(children)) {

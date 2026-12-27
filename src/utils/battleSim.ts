@@ -39,6 +39,11 @@ import {
 } from '../data/specialTalismans';
 import { getArmySacredRelicTotals } from '../data/sacredRelics';
 import { MAX_REGIMENT_LEVEL } from '../data/specialRegiments';
+import {
+  computeDestinySoulBattleBonuses,
+  evaluateAllDestinySoulPairs,
+  getDestinySoulPairByHeroId,
+} from '../data/destinySoulData';
 import { computeBattleHealAmount } from '../systems/domestic/battleRecoverySystem';
 import {
   BattleUnit,
@@ -47,6 +52,7 @@ import {
   CitadelReadinessStanceId,
   CitadelStratagemOpId,
   CommandSealState,
+  DestinySoulState,
   FormationId,
   FormationSlot,
   HeroInstance,
@@ -313,6 +319,7 @@ export interface SimPartyPreset {
   nationalMilitary?: NationalMilitaryState;
   food?: number;
   paladinSanctuary?: PaladinSanctuaryState;
+  destinySoul?: DestinySoulState;
   pets?: PetSystemState;
   jinhaeChangryongUpgraded?: boolean;
 }
@@ -712,6 +719,15 @@ export function simulateBattle(
   const hasAuraTeam = activeSlots.some((s) => preset.roster[s.heroId]?.activeTraits.includes('benevolent_aura'));
 
   const petBonuses = computeActivePetBonuses(preset.pets);
+  const destinySoulStatuses = evaluateAllDestinySoulPairs({
+    roster: preset.roster,
+    deployedIds: activeHeroIds,
+    bonds,
+    soulState: preset.destinySoul,
+    inventory: preset.inventory,
+  });
+  const anyDestinySoulActive = destinySoulStatuses.some((s) => s.isResonanceActive);
+  const activeDestinyTierDef = destinySoulStatuses.find((s) => s.isResonanceActive)?.tierDef;
   const allies: BattleUnit[] = activeSlots.map((slot, allyIdx) => {
     const hero = preset.roster[slot.heroId];
     const tpl = HERO_TEMPLATES[slot.heroId];
@@ -770,9 +786,49 @@ export function simulateBattle(
       nationalMilitary: preset.nationalMilitary,
       food: preset.food,
       paladinSanctuary: preset.paladinSanctuary,
+      destinySoul: preset.destinySoul,
       petBonuses,
       jinhaeChangryongUpgraded: Boolean(preset.jinhaeChangryongUpgraded),
     });
+    const matchedPairDef = getDestinySoulPairByHeroId(slot.heroId);
+    const matchedSoulStatus = matchedPairDef
+      ? destinySoulStatuses.find((s) => s.pairId === matchedPairDef.id)
+      : undefined;
+    const destinySoulBonus = matchedSoulStatus
+      ? computeDestinySoulBattleBonuses({
+          status: matchedSoulStatus,
+          heroId: slot.heroId,
+        })
+      : {
+          active: false,
+          pairRingsActive: false,
+          atkPct: 0,
+          magPct: 0,
+          hpPct: 0,
+          defPct: 0,
+          spdBonus: 0,
+          critRate: 0,
+          critDmgPct: 0,
+          defPiercePct: 0,
+          dmgReductionPct: 0,
+          stunResistPct: 0,
+          startSp: 0,
+        };
+    const adjustedDerived = destinySoulBonus.active
+      ? {
+          ...derived,
+          maxHp: Math.max(1, Math.round(derived.maxHp * (1 + destinySoulBonus.hpPct / 100))),
+          atk: Math.max(1, Math.round(derived.atk * (1 + destinySoulBonus.atkPct / 100))),
+          mag: Math.max(1, Math.round(derived.mag * (1 + destinySoulBonus.magPct / 100))),
+          def: Math.max(1, Math.round(derived.def * (1 + destinySoulBonus.defPct / 100))),
+          spd: derived.spd + destinySoulBonus.spdBonus,
+          critRate: Math.min(derived.critCap, derived.critRate + destinySoulBonus.critRate),
+          critDmgPct: (derived.critDmgPct ?? 150) + destinySoulBonus.critDmgPct,
+          defPiercePct: (derived.defPiercePct ?? 0) + destinySoulBonus.defPiercePct,
+          dmgReductionPct: Math.min(75, (derived.dmgReductionPct ?? 0) + destinySoulBonus.dmgReductionPct),
+          stunResistPct: Math.min(90, (derived.stunResistPct ?? 0) + destinySoulBonus.stunResistPct),
+        }
+      : derived;
     const paladinBonuses = getPaladinSanctuaryBonuses(preset.paladinSanctuary, slot.heroId);
     const transAwakening = getTranscendentAwakeningBonuses(hero.transcendentAwakening);
     const natMilMods =
@@ -900,6 +956,8 @@ export function simulateBattle(
         (guojiaRejuv.active ? 12 : 0) +
         transAwakening.startSp +
         (paladinBonuses.startSp ?? 0) +
+        destinySoulBonus.startSp +
+        (anyDestinySoulActive && activeDestinyTierDef ? activeDestinyTierDef.armyOpeningSp : 0) +
         (natMilMods?.startSp ?? 0) +
         campaignMods.allyStartSpBonus
     );
@@ -933,6 +991,10 @@ export function simulateBattle(
     if (campaignMods.allyOpeningShield) pushSimStatus('SHIELD', 2);
     if (campaignMods.allyOpeningAtkUp) pushSimStatus('ATK_UP', 2);
     if (campaignMods.allyOpeningDefUp) pushSimStatus('DEF_UP', 2);
+    if (anyDestinySoulActive && activeDestinyTierDef?.armyOpeningBuff) {
+      pushSimStatus('ATK_UP', 2);
+      pushSimStatus('DEF_UP', 2);
+    }
 
     const regGrantedSkills = getHeroSpecialRegimentSkillIds(assignedReg?.def.id, slot.heroId);
     const flagGrantedSkills = getHeroStrategicFlagSkillIds(assignedFlag?.def.id);
@@ -1015,11 +1077,11 @@ export function simulateBattle(
       troopClass: activeTroopClass,
       element: tpl.element,
       elementLevel: hero.elementLevel ?? 1,
-      battleStartHp: Math.max(1, Math.round(derived.maxHp * (campaignMods.allyStartHpPct / 100))),
+      battleStartHp: Math.max(1, Math.round(adjustedDerived.maxHp * (campaignMods.allyStartHpPct / 100))),
       inBattleHealedTotal: 0,
       traits: [...hero.activeTraits],
-      stats: derived,
-      hp: Math.max(1, Math.round(derived.maxHp * (campaignMods.allyStartHpPct / 100))),
+      stats: adjustedDerived,
+      hp: Math.max(1, Math.round(adjustedDerived.maxHp * (campaignMods.allyStartHpPct / 100))),
       sp: startSp,
       x: spawnPositions.allyCoords[allyIdx]?.x ?? (slot.row === 'FRONT' ? 1 : 0),
       y: spawnPositions.allyCoords[allyIdx]?.y ?? (allyIdx % rows),
@@ -1153,6 +1215,12 @@ export function simulateBattle(
     }
     if (campaignMods.enemyOpeningMoraleDown) {
       enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+    }
+    if (anyDestinySoulActive && activeDestinyTierDef?.enemyOpeningDebuff) {
+      enemyStats.def = Math.max(1, Math.round(enemyStats.def * 0.88));
+      if (!enemyStatuses.some((s) => s.type === 'MORALE_DOWN')) {
+        enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+      }
     }
     if (preset.activeStratagemOpId === 'DISCORD_SCHEME') {
       const mult = 1 - stratagemEval.enemyDebuffPct / 100;

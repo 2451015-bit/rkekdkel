@@ -50,7 +50,7 @@ export interface FinanceEfficiencyDiscounts {
 export interface HeroFinanceBreakdown {
   heroId: string;
   heroName: string;
-  baseGrade: 'B' | 'A' | 'S' | 'EX';
+  baseGrade: 'B' | 'A' | 'S' | 'EX' | 'UR';
   level: number;
   promotionTier: number;
   officeTitle: string | null;
@@ -558,11 +558,12 @@ export function computeHeroStipend(
 ): { stipendGold: number; deploymentAllowanceGold: number; officeTitle: string | null } {
   const tpl = HERO_TEMPLATES[hero.id];
   const grade = tpl?.baseGrade ?? 'B';
-  const baseByGrade: Record<'B' | 'A' | 'S' | 'EX', number> = {
+  const baseByGrade: Record<'B' | 'A' | 'S' | 'EX' | 'UR', number> = {
     B: 7,
     A: 11,
     S: 17,
     EX: 25,
+    UR: 30,
   };
   const gradeBase = baseByGrade[grade] ?? 9;
   const promoAdd = Math.min(5, Math.max(0, hero.promotionTier ?? 0)) * 3.5;

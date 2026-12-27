@@ -76,6 +76,9 @@ import { resolveMasterPackageById } from './utils/masterPackages';
 
 const ALL_HERO_TEMPLATES = Object.values(HERO_TEMPLATES);
 const GACHA_MASTER_POOL = ALL_HERO_TEMPLATES.filter((h) => isMasterEligibleHero(h.id));
+const GACHA_UR_POOL = ALL_HERO_TEMPLATES.filter(
+  (h) => !isMasterEligibleHero(h.id) && h.baseGrade === 'UR'
+);
 const GACHA_EX_POOL = ALL_HERO_TEMPLATES.filter(
   (h) => !isMasterEligibleHero(h.id) && h.baseGrade === 'EX'
 );
@@ -767,6 +770,16 @@ const WarLedgerModal = React.lazy(() => import('./components/WarLedgerModal').th
 const StrategyTechModal = React.lazy(() => import('./components/StrategyTechModal').then((m) => ({ default: m.StrategyTechModal })));
 const ImperialEventModal = React.lazy(() => import('./components/ImperialEventModal').then((m) => ({ default: m.ImperialEventModal })));
 const PetNurtureModal = React.lazy(() => import('./components/PetNurtureModal').then((m) => ({ default: m.PetNurtureModal })));
+const DestinySoulModal = React.lazy(() => import('./components/DestinySoulModal').then((m) => ({ default: m.DestinySoulModal })));
+import {
+  DESTINY_SOUL_HERO_IDS,
+  DESTINY_SOUL_RING_BY_TEMPLATE_ID,
+  DestinySoulPairId,
+  evaluateAllDestinySoulPairs,
+  getDestinySoulPairById,
+  getDestinySoulUpgradeCost,
+  normalizeDestinySoulState,
+} from './data/destinySoulData';
 import {
   PET_DAILY_NURTURE_LIMIT,
   PET_DEFS,
@@ -1246,7 +1259,7 @@ function hydrateParsedSave(parsed: Partial<GameSaveState>): GameSaveState {
         }
       }
       const rawTier = typeof h.promotionTier === 'number' ? h.promotionTier : 0;
-      const maxTier = tpl.baseGrade === 'EX' ? 5 : 4;
+      const maxTier = tpl.baseGrade === 'UR' ? 6 : tpl.baseGrade === 'EX' ? 5 : 4;
       const safeTier = Math.max(0, Math.min(maxTier, rawTier)) as HeroInstance['promotionTier'];
       const gongsunMasterRank = isMasterEligibleHero(hid)
         ? getGongsunMasterRank({ id: hid, gongsunMasterRank: h.gongsunMasterRank })
@@ -2224,6 +2237,7 @@ export default function App() {
   const [showTechModal, setShowTechModal] = useState(false);
   const [showEventModal, setShowEventModal] = useState(false);
   const [showPetModal, setShowPetModal] = useState(false);
+  const [showDestinySoul, setShowDestinySoul] = useState(false);
   const [showCommandModal, setShowCommandModal] = useState(false);
   const [showPatchNotesModal, setShowPatchNotesModal] = useState(false);
   const [showWarCouncilModal, setShowWarCouncilModal] = useState(false);
@@ -2290,6 +2304,8 @@ export default function App() {
   const [trainingSubTabNonce, setTrainingSubTabNonce] = useState(0);
   const [troopHallInitialMode, setTroopHallInitialMode] = useState<'TROOP' | 'FLAG' | 'BOOK' | 'SEAL'>('TROOP');
   const [troopHallModeNonce, setTroopHallModeNonce] = useState(0);
+  const [troopHallInitialPillar, setTroopHallInitialPillar] = useState<'TROOP_UI' | 'SHINGI_UI' | 'DESTINY_SOUL_UI' | 'SECRET_ARTS_UI'>('TROOP_UI');
+  const [troopHallPillarNonce, setTroopHallPillarNonce] = useState(0);
   const [troopHallInitialScope, setTroopHallInitialScope] = useState<'NORMAL' | 'SPECIAL'>('NORMAL');
   const [troopHallScopeNonce, setTroopHallScopeNonce] = useState(0);
   const [citadelInitialTab, setCitadelInitialTab] = useState<CitadelTab>('MAP');
@@ -2405,6 +2421,7 @@ export default function App() {
         if (showTechModal) { setShowTechModal(false); return; }
         if (showEventModal) { setShowEventModal(false); return; }
         if (showPetModal) { setShowPetModal(false); return; }
+        if (showDestinySoul) { setShowDestinySoul(false); return; }
         return;
       }
 
@@ -2466,6 +2483,7 @@ export default function App() {
     showLedgerModal,
     showPatchNotesModal,
     showPetModal,
+    showDestinySoul,
     showQuestsModal,
     showRecruit,
     showSeasonalEventsModal,
@@ -2659,12 +2677,13 @@ export default function App() {
     });
   };
 
-  // Gacha Pull Handler (1x or 5x — every newly pulled normal ally starts at D등급; 명장 drops strictly from configured master heroes)
+  // Gacha Pull Handler (Single Unified STANDARD banner — ALL heroes including 명장, 설화(UR), 천명(EX), 정예, 편장)
   const handleGachaPull = (
     count: 1 | 5,
     currency: 'GOLD' | 'TICKET',
-    bannerId: GachaBannerId = 'PICKUP_GONGSUNZAN'
+    _bannerId: GachaBannerId = 'STANDARD'
   ): GachaPullResult[] => {
+    const bannerId: GachaBannerId = 'STANDARD';
     const ticketCost = count === 5 ? 5 : 1;
     const goldCost = count === 5 ? 1150 : 250;
 
@@ -2673,6 +2692,7 @@ export default function App() {
 
     const allHeroes = ALL_HERO_TEMPLATES;
     const masterPool = GACHA_MASTER_POOL;
+    const urPool = GACHA_UR_POOL;
     const exPool = GACHA_EX_POOL;
     const elitePool = GACHA_ELITE_POOL;
     const standardPool = GACHA_STANDARD_POOL;
@@ -2685,15 +2705,10 @@ export default function App() {
     let pityCount = save.gachaPityCount ?? 0;
     let highPityCount = save.gachaHighPityCount ?? 0;
 
-    const isPickupBanner =
-      bannerId === 'PICKUP_GONGSUNZAN' ||
-      bannerId === 'PICKUP_ZHANGLIANG' ||
-      bannerId === 'PICKUP_GUOJIA' ||
-      bannerId === 'PICKUP_SUYEONHWA' ||
-      bannerId === 'PICKUP_LYUJUN';
-    const masterRate = isPickupBanner ? 2.5 : 1.5;
-    const exRate = isPickupBanner ? 3.5 : 4.0;
-    const eliteRate = isPickupBanner ? 30.32 : 30.5;
+    const masterRate = 2.0;
+    const urRate = 2.0;
+    const exRate = 4.5;
+    const eliteRate = 29.5;
 
     const newHistoryEntries: GachaHistoryEntry[] = [];
 
@@ -2703,6 +2718,7 @@ export default function App() {
 
       const roll = Math.random() * 100;
       let pickedMaster = false;
+      let pickedUr = false;
       let pickedEx = false;
       let pickedElite = false;
 
@@ -2710,39 +2726,26 @@ export default function App() {
         pickedMaster = true;
       } else if (roll < masterRate && masterPool.length > 0) {
         pickedMaster = true;
-      } else if (roll < masterRate + exRate && exPool.length > 0) {
+      } else if (roll < masterRate + urRate && urPool.length > 0) {
+        pickedUr = true;
+      } else if (roll < masterRate + urRate + exRate && exPool.length > 0) {
         pickedEx = true;
-      } else if (highPityCount >= 5 || roll < masterRate + exRate + eliteRate) {
+      } else if (highPityCount >= 5 || roll < masterRate + urRate + exRate + eliteRate) {
         pickedElite = true;
       }
 
       if (pickedMaster) {
         pityCount = 0;
         highPityCount = 0;
-      } else if (pickedEx || pickedElite) {
+      } else if (pickedUr || pickedEx || pickedElite) {
         highPityCount = 0;
       }
 
-      let picked = standardPool[0] ?? elitePool[0] ?? exPool[0] ?? allHeroes[0];
+      let picked = standardPool[0] ?? elitePool[0] ?? exPool[0] ?? urPool[0] ?? allHeroes[0];
       if (pickedMaster && masterPool.length > 0) {
-        const featuredId =
-          bannerId === 'PICKUP_GONGSUNZAN'
-            ? 'gongsunzan'
-            : bannerId === 'PICKUP_ZHANGLIANG'
-            ? 'zhangliang'
-            : bannerId === 'PICKUP_GUOJIA'
-            ? 'guojia'
-            : bannerId === 'PICKUP_SUYEONHWA'
-            ? 'suyeonhwa'
-            : bannerId === 'PICKUP_LYUJUN'
-            ? 'lyujun'
-            : null;
-        const featuredHero = featuredId ? masterPool.find((m) => m.id === featuredId) : null;
-        if (featuredHero && Math.random() < 0.7) {
-          picked = featuredHero;
-        } else {
-          picked = masterPool[Math.floor(Math.random() * masterPool.length)] ?? picked;
-        }
+        picked = masterPool[Math.floor(Math.random() * masterPool.length)] ?? picked;
+      } else if (pickedUr && urPool.length > 0) {
+        picked = urPool[Math.floor(Math.random() * urPool.length)] ?? picked;
       } else if (pickedEx && exPool.length > 0) {
         picked = exPool[Math.floor(Math.random() * exPool.length)] ?? picked;
       } else {
@@ -2766,7 +2769,17 @@ export default function App() {
       if (!alreadyOwned) {
         simOwnedIds.add(picked.id);
         newlyRecruitedIds.push(picked.id);
-        sealGain = isMaster ? 3 : picked.baseGrade === 'EX' ? 3 : picked.baseGrade === 'S' ? 2 : picked.baseGrade === 'A' ? 1 : 0;
+        sealGain = isMaster
+          ? 3
+          : picked.baseGrade === 'UR'
+          ? 4
+          : picked.baseGrade === 'EX'
+          ? 3
+          : picked.baseGrade === 'S'
+          ? 2
+          : picked.baseGrade === 'A'
+          ? 1
+          : 0;
         bonusSeals += sealGain;
       } else {
         materialGain = 1;
@@ -2796,13 +2809,16 @@ export default function App() {
       });
     }
 
-    playSfx(results.some((r) => r.isMaster || r.baseGrade === 'EX' || r.isNew) ? 'levelup' : 'skill');
+    playSfx(
+      results.some((r) => r.isMaster || r.baseGrade === 'UR' || r.baseGrade === 'EX' || r.isNew)
+        ? 'levelup'
+        : 'skill'
+    );
 
     setSave((prev) => {
       if (currency === 'TICKET' && prev.recruitTickets < ticketCost) return prev;
       if (currency === 'GOLD' && prev.gold < goldCost) return prev;
 
-      // Apply deltas directly onto prev to prevent stale-closure overwrites during rapid clicks
       const nextRoster = { ...prev.roster };
       const nextMaterials = { ...prev.heroMaterials };
       let nextSlots = [...prev.formationSlots];
@@ -2818,7 +2834,6 @@ export default function App() {
             ]);
           }
         } else {
-          // Concurrent pull already acquired this hero; convert cleanly to shard + seal
           nextMaterials[hid] = (nextMaterials[hid] ?? 0) + 1;
           actualBonusSeals += 1;
         }
@@ -2829,10 +2844,15 @@ export default function App() {
 
       let nextChronicle: WarChronicleEntry[] = prev.warChronicle ?? [];
       for (const r of results) {
-        if (r.isNew && (r.isMaster || r.baseGrade === 'EX' || r.baseGrade === 'S')) {
+        if (
+          r.isNew &&
+          (r.isMaster || r.baseGrade === 'UR' || r.baseGrade === 'EX' || r.baseGrade === 'S')
+        ) {
           const tpl = HERO_TEMPLATES[r.heroId];
           const heroTitle = r.isMaster
             ? '천하 명장'
+            : r.baseGrade === 'UR'
+            ? '설화(UR) 인연 영웅'
             : r.baseGrade === 'EX'
             ? '천명(EX) 영웅'
             : 'S급 명장';
@@ -2843,7 +2863,13 @@ export default function App() {
               category: 'RECRUIT',
               title: `${tpl?.name ?? r.heroId} 등용`,
               detail: `${heroTitle} ${tpl?.name ?? r.heroId} 장수가 막하에 합류했습니다.`,
-              eraBadge: r.isMaster ? '명장 등용' : r.baseGrade === 'EX' ? '천명 강림' : '호걸 귀순',
+              eraBadge: r.isMaster
+                ? '명장 등용'
+                : r.baseGrade === 'UR'
+                ? '설화 강림'
+                : r.baseGrade === 'EX'
+                ? '천명 강림'
+                : '호걸 귀순',
               milestoneKey: `recruit_${r.heroId}`,
             })
           );
@@ -5033,6 +5059,10 @@ export default function App() {
       arm_paladin_crusade_plate: { reqLv: 3, gold: 1400, iron: 50, stone: 16, ownerLabel: '허저(팔라딘)' },
       wpn_diaochan_shingi_glaive: { reqLv: 2, gold: 1200, iron: 40, stone: 12, ownerLabel: '초선(신기)' },
       arm_diaochan_shingi_silkmail: { reqLv: 3, gold: 1400, iron: 50, stone: 16, ownerLabel: '초선(신기)' },
+      wpn_tianfeng_shingi_scroll: { reqLv: 2, gold: 1200, iron: 40, stone: 12, ownerLabel: '전풍(신기)' },
+      arm_tianfeng_shingi_robe: { reqLv: 3, gold: 1400, iron: 50, stone: 16, ownerLabel: '전풍(신기)' },
+      wpn_jushou_shingi_sword: { reqLv: 2, gold: 1200, iron: 40, stone: 12, ownerLabel: '저수(신기)' },
+      arm_jushou_shingi_mail: { reqLv: 3, gold: 1400, iron: 50, stone: 16, ownerLabel: '저수(신기)' },
     };
     const spec = FORGEABLE_RELICS[templateId];
     const tpl = ITEM_TEMPLATES[templateId];
@@ -14409,6 +14439,199 @@ export default function App() {
     setShowSeasonalEventsModal(true);
   }, []);
 
+  const handleHeaderOpenDestinySoul = useCallback(() => {
+    playSfx('scroll_open');
+    setShowDestinySoul(false);
+    setActiveTab('TROOP_HALL');
+    setTroopHallInitialPillar('DESTINY_SOUL_UI');
+    setTroopHallPillarNonce((n) => n + 1);
+  }, []);
+
+  const handleUpgradeDestinySoul = useCallback((_pairId?: DestinySoulPairId): string => {
+    const snap = latestSaveRef.current;
+    const curState = normalizeDestinySoulState(snap.destinySoul);
+    const allStatuses = evaluateAllDestinySoulPairs({
+      roster: snap.roster,
+      deployedIds: snap.deployedIds,
+      bonds: snap.bonds,
+      soulState: curState,
+      inventory: snap.inventory,
+    });
+    const anyReady = allStatuses.some((s) => s.canUpgradeSoul);
+    if (!anyReady) {
+      return allStatuses[0]?.inactiveReasons[0] ?? '동심연혼 강화 조건이 충족되지 않았습니다.';
+    }
+    const cost = getDestinySoulUpgradeCost(curState.level);
+    if (!cost) return '이미 천년연혼(Lv.10) 최고 경지입니다.';
+    const combinedShards = DESTINY_SOUL_HERO_IDS.reduce(
+      (sum, hid) => sum + (snap.heroMaterials[hid] ?? 0),
+      0
+    );
+    if (snap.gold < cost.goldCost) {
+      return `은화가 부족합니다. (필요: ${cost.goldCost.toLocaleString()})`;
+    }
+    if (snap.promotionSeals < cost.sealCost) {
+      return `공훈 인장이 부족합니다. (필요: ${cost.sealCost})`;
+    }
+    if (combinedShards < cost.shardCost) {
+      return `설화(UR) 연혼 장수 합산 조각이 부족합니다. (필요: ${cost.shardCost})`;
+    }
+    playSfx('levelup');
+    setSave((prev) => {
+      const latestSoul = normalizeDestinySoulState(prev.destinySoul);
+      const nextMats = { ...prev.heroMaterials };
+      let remain = cost.shardCost;
+      if (remain > 0) {
+        for (const hid of DESTINY_SOUL_HERO_IDS) {
+          if (remain <= 0) break;
+          const useCount = Math.min(nextMats[hid] ?? 0, remain);
+          if (useCount > 0) {
+            nextMats[hid] = Math.max(0, (nextMats[hid] ?? 0) - useCount);
+            remain -= useCount;
+          }
+        }
+      }
+      return {
+        ...prev,
+        gold: Math.max(0, prev.gold - cost.goldCost),
+        promotionSeals: Math.max(0, prev.promotionSeals - cost.sealCost),
+        heroMaterials: nextMats,
+        destinySoul: {
+          ...latestSoul,
+          level: cost.nextLevel,
+          unlocked: true,
+          upgradesCount: latestSoul.upgradesCount + 1,
+          lastUpgradedDay: prev.day,
+        },
+      };
+    });
+    return `동심연혼 Lv.${cost.nextLevel} 강화 완료! 새로운 공명 능력이 개방되었습니다.`;
+  }, []);
+
+  const handleDeployDestinySoulPair = useCallback((pairId: DestinySoulPairId = 'nakrang_hodong'): string => {
+    const pairDef = getDestinySoulPairById(pairId);
+    const snap = latestSaveRef.current;
+    if (!snap.roster[pairDef.heroAId] || !snap.roster[pairDef.heroBId]) {
+      return `${pairDef.name} 두 장수를 모두 보유해야 동시 출진할 수 있습니다.`;
+    }
+    setSave((prev) => {
+      const keep = prev.deployedIds.filter(
+        (id) => id !== pairDef.heroAId && id !== pairDef.heroBId
+      );
+      const nextIds = [
+        pairDef.heroAId,
+        pairDef.heroBId,
+        ...keep.slice(0, Math.max(0, MAX_DEPLOY_UNITS - 2)),
+      ];
+      const nextSlots = buildAutoFormationSlots(prev.roster, nextIds);
+      return {
+        ...prev,
+        formationSlots: nextSlots,
+        deployedIds: nextSlots.map((s) => s.heroId),
+      };
+    });
+    playSfx('tab_switch');
+    return `${pairDef.name} 두 장수를 출진 부대에 동시 배치했습니다!`;
+  }, []);
+
+  const handleForgeDestinyRing = useCallback((templateId: string): string => {
+    const spec = DESTINY_SOUL_RING_BY_TEMPLATE_ID[templateId];
+    const tpl = ITEM_TEMPLATES[templateId];
+    if (!spec || !tpl) return '단조할 수 없는 연혼 가락지입니다.';
+    const snap = latestSaveRef.current;
+    const curSoul = normalizeDestinySoulState(snap.destinySoul);
+    const alreadyOwned =
+      snap.inventory.some((it) => it.templateId === templateId) ||
+      (curSoul.forgedRingIds ?? []).includes(templateId);
+    if (alreadyOwned) return `${tpl.name}은(는) 이미 단조하여 보유 중입니다.`;
+    if (
+      snap.gold < spec.forgeGold ||
+      snap.iron < spec.forgeIron ||
+      snap.refinementStones < spec.forgeStones
+    ) {
+      return `가락지 단조에는 은화 ${spec.forgeGold.toLocaleString()} · 철 ${spec.forgeIron} · 강화석 ${spec.forgeStones}이 필요합니다.`;
+    }
+    playSfx('combo');
+    setSave((prev) => {
+      const latestSoul = normalizeDestinySoulState(prev.destinySoul);
+      if (
+        prev.inventory.some((it) => it.templateId === templateId) ||
+        (latestSoul.forgedRingIds ?? []).includes(templateId)
+      ) {
+        return prev;
+      }
+      if (
+        prev.gold < spec.forgeGold ||
+        prev.iron < spec.forgeIron ||
+        prev.refinementStones < spec.forgeStones
+      ) {
+        return prev;
+      }
+      const nextItem: InventoryItem = {
+        instanceId: `destiny_ring_${templateId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        templateId,
+        upgradeLevel: 0,
+      };
+      return {
+        ...prev,
+        gold: Math.max(0, prev.gold - spec.forgeGold),
+        iron: Math.max(0, prev.iron - spec.forgeIron),
+        refinementStones: Math.max(0, prev.refinementStones - spec.forgeStones),
+        inventory: [...prev.inventory, nextItem],
+        destinySoul: {
+          ...latestSoul,
+          forgedRingIds: Array.from(new Set([...(latestSoul.forgedRingIds ?? []), templateId])),
+        },
+      };
+    });
+    return `${tpl.name} 단조 완료! 미착용 시에도 기본 능력이 발현되며 양장 동시 착용 시 쌍환 공명이 발동합니다.`;
+  }, []);
+
+  const handleAutoEquipDestinyRings = useCallback((pairId: DestinySoulPairId): string => {
+    const pairDef = getDestinySoulPairById(pairId);
+    const snap = latestSaveRef.current;
+    if (!snap.roster[pairDef.heroAId] || !snap.roster[pairDef.heroBId]) {
+      return `${pairDef.name} 두 장수를 모두 보유해야 전용 가락지를 장착할 수 있습니다.`;
+    }
+    const ringAItem = snap.inventory.find((it) => it.templateId === pairDef.ringA.templateId);
+    const ringBItem = snap.inventory.find((it) => it.templateId === pairDef.ringB.templateId);
+    if (!ringAItem && !ringBItem) {
+      return '먼저 전용 가락지를 단조해 주세요.';
+    }
+    setSave((prev) => {
+      const nextRoster = { ...prev.roster };
+      const equipOne = (heroId: string, templateId: string) => {
+        const hero = nextRoster[heroId];
+        const ringObj = prev.inventory.find((it) => it.templateId === templateId);
+        if (!hero || !ringObj) return false;
+        // Clear from any previous wearer
+        for (const [otherId, otherHero] of Object.entries(nextRoster)) {
+          if (otherId !== heroId && otherHero.equippedItems?.RING === ringObj.instanceId) {
+            nextRoster[otherId] = {
+              ...otherHero,
+              equippedItems: { ...otherHero.equippedItems, RING: undefined },
+            };
+          }
+        }
+        nextRoster[heroId] = {
+          ...hero,
+          equippedItems: { ...(hero.equippedItems ?? {}), RING: ringObj.instanceId },
+        };
+        return true;
+      };
+      equipOne(pairDef.heroAId, pairDef.ringA.templateId);
+      equipOne(pairDef.heroBId, pairDef.ringB.templateId);
+      return {
+        ...prev,
+        roster: nextRoster,
+      };
+    });
+    playSfx('equip');
+    return ringAItem && ringBItem
+      ? `${pairDef.name} 쌍환 가락지 장착 완료! 쌍환 공명이 활성화되었습니다.`
+      : `보유 중인 전용 가락지를 장착했습니다. 나머지 가락지도 단조하면 쌍환 공명이 발동합니다.`;
+  }, []);
+
   const handleHeaderOpenCouncil = useCallback(() => {
     playSfx('scroll_open');
     setShowWarCouncilModal(true);
@@ -14574,6 +14797,7 @@ export default function App() {
             onOpenCommandHub={handleHeaderOpenCommand}
             onToggleForcedLandscape={handleHeaderToggleLandscape}
             onOpenRecruit={handleHeaderOpenRecruit}
+            onOpenDestinySoul={handleHeaderOpenDestinySoul}
           />
         )}
 
@@ -14836,6 +15060,7 @@ export default function App() {
               nationalPolicyId={save.nationalPolicyId}
               nationalMilitary={save.nationalMilitary}
               paladinSanctuary={save.paladinSanctuary}
+              destinySoul={save.destinySoul}
               legendarySecretArts={save.legendarySecretArts}
               onRecordSecretArtActivation={handleRecordSecretArtActivation}
               pets={save.pets}
@@ -15478,6 +15703,18 @@ export default function App() {
                   legendarySecretArts={save.legendarySecretArts}
                   onUnlockSecretArt={handleUnlockSecretArt}
                   onUpgradeSecretArt={handleUpgradeSecretArt}
+                  initialHallPillar={troopHallInitialPillar}
+                  hallPillarNonce={troopHallPillarNonce}
+                  bonds={save.bonds}
+                  deployedIds={save.deployedIds}
+                  promotionSeals={save.promotionSeals}
+                  heroMaterials={save.heroMaterials}
+                  destinySoul={save.destinySoul}
+                  onUpgradeDestinySoul={handleUpgradeDestinySoul}
+                  onDeployDestinySoulPair={handleDeployDestinySoulPair}
+                  onForgeDestinyRing={handleForgeDestinyRing}
+                  onAutoEquipDestinyRings={handleAutoEquipDestinyRings}
+                  onOpenRecruit={() => setShowRecruit(true)}
                 />
               )}
 
@@ -15738,6 +15975,7 @@ export default function App() {
           onDismantleMasterShards={handleDismantleMasterShards}
           onBuyRecruitTicket={handleBuyRecruitTicket}
           onBuyMasterPackage={handleBuyMasterPackage}
+          onOpenDestinySoul={handleHeaderOpenDestinySoul}
           onClose={() => setShowRecruit(false)}
         />
       )}
@@ -15850,6 +16088,27 @@ export default function App() {
             setActiveTab('ARMORY');
           }}
           onClose={() => setShowPetModal(false)}
+        />
+      )}
+      {showDestinySoul && (
+        <DestinySoulModal
+          roster={save.roster}
+          deployedIds={save.deployedIds}
+          bonds={save.bonds}
+          soulState={save.destinySoul}
+          inventory={save.inventory}
+          gold={save.gold}
+          iron={save.iron}
+          enhanceStones={save.refinementStones}
+          promotionSeals={save.promotionSeals}
+          heroMaterials={save.heroMaterials}
+          compact={isPhoneViewport}
+          onUpgradeSoul={handleUpgradeDestinySoul}
+          onDeployPair={handleDeployDestinySoulPair}
+          onForgeRing={handleForgeDestinyRing}
+          onAutoEquipRings={handleAutoEquipDestinyRings}
+          onOpenRecruit={() => setShowRecruit(true)}
+          onClose={() => setShowDestinySoul(false)}
         />
       )}
       </Suspense>

@@ -15,11 +15,11 @@ import {
   getPromotionStatMult,
 } from './combatMath';
 
-export type PromotionCrestKind = 'IRON' | 'EMERALD' | 'COBALT' | 'AMETHYST' | 'SUPREME' | 'CELESTIAL';
+export type PromotionCrestKind = 'IRON' | 'EMERALD' | 'COBALT' | 'AMETHYST' | 'SUPREME' | 'CELESTIAL' | 'MYTHIC_SOUL';
 
 export interface PromotionTierVisualSpec {
   tier: HeroPromotionTier;
-  code: 'D' | 'C' | 'B' | 'A' | 'S' | 'EX';
+  code: 'D' | 'C' | 'B' | 'A' | 'S' | 'EX' | 'UR';
   label: string;
   rankTitle: string;
   litStars: number;
@@ -39,6 +39,7 @@ export interface PromotionTierVisualSpec {
 
 export const PROMOTION_TIER_ORDER: HeroPromotionTier[] = [0, 1, 2, 3, 4];
 export const EX_PROMOTION_TIER_ORDER: HeroPromotionTier[] = [0, 1, 2, 3, 4, 5];
+export const UR_PROMOTION_TIER_ORDER: HeroPromotionTier[] = [0, 1, 2, 3, 4, 5, 6];
 
 export const PROMOTION_TIER_VISUALS: Record<HeroPromotionTier, PromotionTierVisualSpec> = {
   0: {
@@ -155,10 +156,29 @@ export const PROMOTION_TIER_VISUALS: Record<HeroPromotionTier, PromotionTierVisu
     unlocksCrescentCritCap: true,
     crestKind: 'CELESTIAL',
   },
+  6: {
+    tier: 6,
+    code: 'UR',
+    label: getPromotionLabel(6),
+    rankTitle: '동심 연혼',
+    litStars: 6,
+    maxStars: 6,
+    color: '#F472B6',
+    accentColor: '#FCE7F3',
+    bgGradient: 'from-[#6B1340] via-[#4A114E] to-[#1D0B28]',
+    borderColor: '#F472B6',
+    glowColor: 'rgba(244, 114, 182, 0.72)',
+    statMult: getPromotionStatMult(6),
+    critBonus: getPromotionCritBonus(6),
+    attrCapBonus: 72,
+    unlocksTraitAwakening: true,
+    unlocksCrescentCritCap: true,
+    crestKind: 'MYTHIC_SOUL',
+  },
 };
 
 export function getPromotionTierVisualMeta(tier?: HeroPromotionTier | number): PromotionTierVisualSpec {
-  const safe = Math.max(0, Math.min(5, Math.floor(tier ?? 0))) as HeroPromotionTier;
+  const safe = Math.max(0, Math.min(6, Math.floor(tier ?? 0))) as HeroPromotionTier;
   return PROMOTION_TIER_VISUALS[safe];
 }
 

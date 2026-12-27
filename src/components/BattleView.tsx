@@ -73,6 +73,12 @@ import {
 import { getHeroMasterEmblemsSummary } from '../data/masterEmblems';
 import { getArmySpecialTalismanTotals } from '../data/specialTalismans';
 import { getArmySacredRelicTotals } from '../data/sacredRelics';
+import {
+  computeDestinySoulBattleBonuses,
+  evaluateAllDestinySoulPairs,
+  getDestinySoulPairByHeroId,
+  getDestinySoulPairById,
+} from '../data/destinySoulData';
 import { SPECIAL_REGIMENT_MAP } from '../data/specialRegiments';
 import { getEnemyDifficultyMilitiaInfo } from '../data/strategyExpansionData';
 import {
@@ -401,6 +407,7 @@ interface BattleViewProps {
   nationalPolicyId?: NationalPolicyId;
   nationalMilitary?: NationalMilitaryState;
   paladinSanctuary?: PaladinSanctuaryState;
+  destinySoul?: import('../types/game').DestinySoulState;
   legendarySecretArts?: Partial<Record<LegendarySecretArtId, LegendarySecretArtState>>;
   onRecordSecretArtActivation?: (id: LegendarySecretArtId) => void;
   pets?: PetSystemState;
@@ -3017,6 +3024,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   nationalPolicyId,
   nationalMilitary,
   paladinSanctuary,
+  destinySoul,
   legendarySecretArts,
   onRecordSecretArtActivation,
   pets,
@@ -3136,6 +3144,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const colEval = useMemo(() => evaluateCollections(roster, inventory), [roster, inventory]);
   const activePetBonuses = useMemo(() => computeActivePetBonuses(pets), [pets]);
   const campaignMods = useMemo(() => computeCampaignModifiers(loadCampaignTactics()), []);
+  const destinySoulStatuses = useMemo(
+    () =>
+      evaluateAllDestinySoulPairs({
+        roster,
+        deployedIds: activeHeroIds,
+        bonds,
+        soulState: destinySoul,
+        inventory,
+      }),
+    [roster, activeHeroIds, bonds, destinySoul, inventory]
+  );
+  const anyDestinySoulActive = useMemo(
+    () => destinySoulStatuses.some((s) => s.isResonanceActive),
+    [destinySoulStatuses]
+  );
+  const activeDestinyTierDef = useMemo(
+    () => destinySoulStatuses.find((s) => s.isResonanceActive)?.tierDef,
+    [destinySoulStatuses]
+  );
+  const destinySoulSavedRef = useRef<Set<string>>(new Set());
 
   // Initialize battle units
   const [units, setUnits] = useState<BattleUnit[]>(() => {
@@ -3237,9 +3265,49 @@ export const BattleView: React.FC<BattleViewProps> = ({
           nationalPolicyId,
           nationalMilitary,
           paladinSanctuary,
+          destinySoul,
           petBonuses: activePetBonuses,
           jinhaeChangryongUpgraded,
         });
+        const matchedPairDef = getDestinySoulPairByHeroId(slot.heroId);
+        const matchedSoulStatus = matchedPairDef
+          ? destinySoulStatuses.find((s) => s.pairId === matchedPairDef.id)
+          : undefined;
+        const destinySoulBonus = matchedSoulStatus
+          ? computeDestinySoulBattleBonuses({
+              status: matchedSoulStatus,
+              heroId: slot.heroId,
+            })
+          : {
+              active: false,
+              pairRingsActive: false,
+              atkPct: 0,
+              magPct: 0,
+              hpPct: 0,
+              defPct: 0,
+              spdBonus: 0,
+              critRate: 0,
+              critDmgPct: 0,
+              defPiercePct: 0,
+              dmgReductionPct: 0,
+              stunResistPct: 0,
+              startSp: 0,
+            };
+        const adjustedDerived = destinySoulBonus.active
+          ? {
+              ...derived,
+              maxHp: Math.max(1, Math.round(derived.maxHp * (1 + destinySoulBonus.hpPct / 100))),
+              atk: Math.max(1, Math.round(derived.atk * (1 + destinySoulBonus.atkPct / 100))),
+              mag: Math.max(1, Math.round(derived.mag * (1 + destinySoulBonus.magPct / 100))),
+              def: Math.max(1, Math.round(derived.def * (1 + destinySoulBonus.defPct / 100))),
+              spd: derived.spd + destinySoulBonus.spdBonus,
+              critRate: Math.min(derived.critCap, derived.critRate + destinySoulBonus.critRate),
+              critDmgPct: (derived.critDmgPct ?? 150) + destinySoulBonus.critDmgPct,
+              defPiercePct: (derived.defPiercePct ?? 0) + destinySoulBonus.defPiercePct,
+              dmgReductionPct: Math.min(75, (derived.dmgReductionPct ?? 0) + destinySoulBonus.dmgReductionPct),
+              stunResistPct: Math.min(90, (derived.stunResistPct ?? 0) + destinySoulBonus.stunResistPct),
+            }
+          : derived;
         const paladinBonuses = getPaladinSanctuaryBonuses(paladinSanctuary, slot.heroId);
         const transAwakening = getTranscendentAwakeningBonuses(hero.transcendentAwakening);
         const natMilMods =
@@ -3365,6 +3433,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (guojiaRejuv.active ? 12 : 0) +
             transAwakening.startSp +
             paladinBonuses.startSp +
+            destinySoulBonus.startSp +
+            (anyDestinySoulActive && activeDestinyTierDef ? activeDestinyTierDef.armyOpeningSp : 0) +
             (natMilMods?.startSp ?? 0) +
             campaignMods.allyStartSpBonus
         );
@@ -3406,6 +3476,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (campaignMods.allyOpeningShield) pushInitStatus('SHIELD', 2);
         if (campaignMods.allyOpeningAtkUp) pushInitStatus('ATK_UP', 2);
         if (campaignMods.allyOpeningDefUp) pushInitStatus('DEF_UP', 2);
+        if (anyDestinySoulActive && activeDestinyTierDef?.armyOpeningBuff) {
+          pushInitStatus('ATK_UP', 2);
+          pushInitStatus('DEF_UP', 2);
+        }
 
         const equippedItemNames: string[] = [];
         const equippedTemplateIds: string[] = [];
@@ -3508,9 +3582,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
           elementLevel: hero.elementLevel ?? 1,
           inBattleHealedTotal: 0,
           traits: [...hero.activeTraits],
-          stats: derived,
+          stats: adjustedDerived,
           ...(() => {
-            const baseStartHp = derived.maxHp * (campaignMods.allyStartHpPct / 100);
+            const baseStartHp = adjustedDerived.maxHp * (campaignMods.allyStartHpPct / 100);
             const initHp =
               typeof hero.currentTroops === 'number' && Number.isFinite(hero.currentTroops)
                 ? Math.max(
@@ -3720,6 +3794,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
       if (campaignMods.enemyOpeningMoraleDown) {
         enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+      }
+      if (anyDestinySoulActive && activeDestinyTierDef?.enemyOpeningDebuff) {
+        enemyStats.def = Math.max(1, Math.round(enemyStats.def * 0.88));
+        if (!enemyStatuses.some((s) => s.type === 'MORALE_DOWN')) {
+          enemyStatuses.push({ type: 'MORALE_DOWN', turns: 2 });
+        }
       }
       if (activeCitadelStratagemOp === 'DISCORD_SCHEME') {
         const mult = 1 - stratagemEval.enemyDebuffPct / 100;
@@ -9275,6 +9355,80 @@ export const BattleView: React.FC<BattleViewProps> = ({
             triggerYellowTurbanPulse(ytUnit, 0, workingUnits);
           }
         });
+
+        // Start-of-turn 동심연혼(同心緣魂) & 쌍환 가락지 공명 (3쌍 전체 지원)
+        let armyTurnHealPctMax = 0;
+        destinySoulStatuses.forEach((pStatus) => {
+          const pDef = getDestinySoulPairById(pStatus.pairId);
+          if (!pStatus.isResonanceActive && !pStatus.pairRingsActive) return;
+          const pairUnits = workingUnits.filter(
+            (u) =>
+              u.team === 'ALLY' &&
+              u.hp > 0 &&
+              (u.heroId === pDef.heroAId || u.heroId === pDef.heroBId)
+          );
+          const soulTier = pStatus.tierDef;
+          const m = pStatus.heroLevelSynergyMult;
+          const turnHealPct =
+            (pStatus.isResonanceActive ? soulTier.turnHealPct * m : 0) +
+            (pStatus.pairRingsActive ? pDef.pairRingTurnHealPct : 0);
+          const spAdd = pStatus.isResonanceActive ? Math.round(soulTier.turnSpGain * m) : 0;
+          const doCleanse = pStatus.isResonanceActive && soulTier.autoCleansePerTurn;
+          if (pairUnits.length > 0 && (turnHealPct > 0 || spAdd > 0 || doCleanse)) {
+            const healRatio = Math.min(0.2, turnHealPct / 100);
+            pairUnits.forEach((pu) => {
+              const healAmt = healRatio > 0 ? Math.max(1, Math.round(pu.stats.maxHp * healRatio)) : 0;
+              if (healAmt > 0) pu.hp = Math.min(pu.stats.maxHp, pu.hp + healAmt);
+              if (spAdd > 0) pu.sp = Math.min(pu.stats.maxSp, pu.sp + spAdd);
+              if (doCleanse) {
+                const debuffIdx = pu.statuses.findIndex((s) =>
+                  ['BURN', 'POISON', 'STUN', 'CONFUSION', 'MORALE_DOWN', 'ROUT', 'SILENCE'].includes(s.type)
+                );
+                if (debuffIdx >= 0) pu.statuses.splice(debuffIdx, 1);
+              }
+              spawnPopup(
+                pu.x,
+                pu.y,
+                `${pStatus.pairRingsActive ? '쌍환' : '연혼'} ↑${healAmt}${spAdd > 0 ? ` SP+${spAdd}` : ''}`,
+                'HEAL'
+              );
+            });
+            addLog(
+              `[${pDef.name} ${pStatus.isResonanceActive ? `연혼 Lv.${soulTier.level}` : '쌍환 공명'}] 공명 회복${doCleanse ? ' · 약화 정화' : ''}!`,
+              'SYNERGY'
+            );
+          }
+          if (pStatus.isResonanceActive && soulTier.armyTurnHealPct > armyTurnHealPctMax) {
+            armyTurnHealPctMax = soulTier.armyTurnHealPct;
+          }
+          // Lv.7+ once-per-battle lethal-save safety net for active pair heroes
+          if (pStatus.isResonanceActive && soulTier.lethalSavePct > 0) {
+            workingUnits.forEach((u) => {
+              if (
+                u.team === 'ALLY' &&
+                (u.heroId === pDef.heroAId || u.heroId === pDef.heroBId) &&
+                u.hp <= 0 &&
+                !destinySoulSavedRef.current.has(u.heroId)
+              ) {
+                destinySoulSavedRef.current.add(u.heroId);
+                u.hp = Math.max(1, Math.round(u.stats.maxHp * (soulTier.lethalSavePct / 100)));
+                if (!u.statuses.some((s) => s.type === 'SHIELD')) {
+                  u.statuses.push({ type: 'SHIELD', turns: 1 });
+                }
+                spawnPopup(u.x, u.y, `연혼 불사!`, 'HEAL');
+                addLog(`[동심연혼 Lv.${pStatus.soulLevel}] ${u.name}의 가락지가 치명상을 막아냈습니다!`, 'SYNERGY');
+              }
+            });
+          }
+        });
+        if (armyTurnHealPctMax > 0) {
+          workingUnits.forEach((au) => {
+            if (au.team === 'ALLY' && au.hp > 0) {
+              const aHeal = Math.max(1, Math.round(au.stats.maxHp * (armyTurnHealPctMax / 100)));
+              au.hp = Math.min(au.stats.maxHp, au.hp + aHeal);
+            }
+          });
+        }
         recordContributionDiff(
           beforeTurnAuraUnits,
           workingUnits,

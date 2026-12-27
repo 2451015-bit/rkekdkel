@@ -252,7 +252,7 @@ export interface GachaPullResult {
   isMaster: boolean;
   materialGain: number;
   sealGain: number;
-  baseGrade: 'B' | 'A' | 'S' | 'EX';
+  baseGrade: 'B' | 'A' | 'S' | 'EX' | 'UR';
 }
 
 interface RecruitModalProps {
@@ -279,6 +279,7 @@ interface RecruitModalProps {
   onDismantleMasterShards?: (heroId: string, count: number) => string;
   onBuyRecruitTicket?: (count: 1 | 5) => string;
   onBuyMasterPackage?: (packageId: string) => string;
+  onOpenDestinySoul?: () => void;
   onClose: () => void;
 }
 
@@ -304,54 +305,9 @@ const BANNER_META: Record<
     featuredHeroId: string;
   }
 > = {
-  PICKUP_GONGSUNZAN: {
-    title: '백마질삭',
-    subtitle: '남은 시간: 상시 픽업 · 공손찬',
-    verticalChars: ['공', '손', '찬'],
-    splashUrl: '/src/assets/images/gacha_banner_gongsunzan_1796016882630.jpg',
-    fallbackUrl: '/src/assets/images/hero_gongsunzan_1795924985127.jpg',
-    thumbUrl: '/src/assets/images/hero_gongsunzan_1795924985127.jpg',
-    featuredHeroId: 'gongsunzan',
-  },
-  PICKUP_ZHANGLIANG: {
-    title: '태평인공',
-    subtitle: '남은 시간: 상시 픽업 · 장량',
-    verticalChars: ['장', '량'],
-    splashUrl: '/src/assets/images/hero_zhangliang_1796836302967.jpg',
-    fallbackUrl: '/src/assets/images/hero_zhangliang_1796836302967.jpg',
-    thumbUrl: '/src/assets/images/hero_zhangliang_1796836302967.jpg',
-    featuredHeroId: 'zhangliang',
-  },
-  PICKUP_GUOJIA: {
-    title: '천기봉효',
-    subtitle: '남은 시간: 상시 픽업 · 곽가',
-    verticalChars: ['곽', '가', '봉', '효'],
-    splashUrl: '/src/assets/images/en_guojia_1796747249673.jpg',
-    fallbackUrl: '/src/assets/images/en_guojia_1796747249673.jpg',
-    thumbUrl: '/src/assets/images/en_guojia_1796747249673.jpg',
-    featuredHeroId: 'guojia',
-  },
-  PICKUP_SUYEONHWA: {
-    title: '청련만화',
-    subtitle: '남은 시간: 상시 픽업 · 소연화',
-    verticalChars: ['소', '연', '화'],
-    splashUrl: '/src/assets/images/hero_suyeonhwa_1797068786731.jpg',
-    fallbackUrl: '/src/assets/images/hero_suyeonhwa_1797068786731.jpg',
-    thumbUrl: '/src/assets/images/hero_suyeonhwa_1797068786731.jpg',
-    featuredHeroId: 'suyeonhwa',
-  },
-  PICKUP_LYUJUN: {
-    title: '와룡화극',
-    subtitle: '남은 시간: 상시 픽업 · 여준',
-    verticalChars: ['여', '준', '백', '봉'],
-    splashUrl: '/src/assets/images/hero_lyujun_1796747145905.jpg',
-    fallbackUrl: '/src/assets/images/hero_lyujun_1796747145905.jpg',
-    thumbUrl: '/src/assets/images/hero_lyujun_1796747145905.jpg',
-    featuredHeroId: 'lyujun',
-  },
   STANDARD: {
     title: '상시 모집',
-    subtitle: '전 진영 장수 및 조각 모집',
+    subtitle: '명장 · 설화(UR) · 천명(EX) · 일반 전 영웅 통합',
     verticalChars: ['상', '시', '모', '집'],
     splashUrl: '/src/assets/images/gacha_banner_standard_1796016882391.jpg',
     fallbackUrl: '/src/assets/images/hero_zhaoyun_1795863800090.jpg',
@@ -380,10 +336,11 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
   onDismantleMasterShards,
   onBuyRecruitTicket,
   onBuyMasterPackage,
+  onOpenDestinySoul,
   onClose,
 }) => {
   const { inspectHero, save } = useDetailInspect();
-  const [activeBanner, setActiveBanner] = useState<GachaBannerId>('PICKUP_GONGSUNZAN');
+  const activeBanner: GachaBannerId = 'STANDARD';
   const [currencyMode, setCurrencyMode] = useState<'TICKET' | 'GOLD'>(() =>
     recruitTickets >= 1 ? 'TICKET' : 'GOLD'
   );
@@ -682,77 +639,83 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
             compact ? 'flex-row items-stretch px-2.5 py-1 gap-1.5' : 'flex-col @md:flex-row items-stretch px-3 @sm:px-6 py-2.5 @md:py-3 gap-2'
           }`}
         >
-          {/* Banner Switcher */}
+          {/* Single Unified Standard Banner Summary */}
           <div
             className={`shrink-0 ${
               compact
-                ? 'w-[144px] flex flex-col justify-start gap-1 pt-1 overflow-y-auto max-h-full pr-0.5'
-                : 'grid grid-cols-2 @sm:grid-cols-3 @md:flex @md:flex-col w-full @md:w-52 gap-1.5 @md:gap-1.5 @md:pt-1 overflow-y-auto max-h-full pr-0.5'
+                ? 'w-[160px] flex flex-col justify-start gap-1.5 pt-1'
+                : 'flex flex-col w-full @md:w-56 gap-2 @md:pt-1'
             }`}
           >
-            {(['PICKUP_GONGSUNZAN', 'PICKUP_ZHANGLIANG', 'PICKUP_GUOJIA', 'PICKUP_SUYEONHWA', 'PICKUP_LYUJUN', 'STANDARD'] as GachaBannerId[]).map((bid) => {
-              const info = BANNER_META[bid];
-              const isSelected = activeBanner === bid;
-              return (
-                <button
-                  key={bid}
-                  type="button"
-                  data-testid={`gacha-banner-${bid}`}
-                  onClick={() => setActiveBanner(bid)}
-                  className={`relative flex items-center justify-between text-left transition-all cursor-pointer border-2 ${
-                    compact ? 'p-1.5 gap-1.5 rounded-md' : 'p-2 @md:p-2 gap-1.5 @md:gap-2 rounded-lg'
-                  } ${
-                    isSelected
-                      ? 'bg-[#2C1F12]/90 border-[#E5BC66] shadow-[0_0_14px_rgba(229,188,102,0.35)]'
-                      : 'bg-[#1A140F]/75 border-[#5B4732]/80 hover:border-[#9E7D52]'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div
-                      className={`font-black truncate ${
-                        compact ? 'text-xs' : 'text-xs @md:text-sm @lg:text-base'
-                      } ${isSelected ? 'text-[#FFE9AF]' : 'text-[#DFD0B7]'}`}
-                    >
-                      {info.title}
-                    </div>
-                    <div
-                      className={`font-medium text-[#75D488] truncate ${
-                        compact ? 'text-[10.5px] mt-0' : 'text-[10.5px] @md:text-[11px] mt-0.5'
-                      }`}
-                    >
-                      {bid === 'PICKUP_GONGSUNZAN'
-                        ? '픽업 · 공손찬'
-                        : bid === 'PICKUP_ZHANGLIANG'
-                        ? '픽업 · 장량'
-                        : bid === 'PICKUP_GUOJIA'
-                        ? '픽업 · 곽가'
-                        : bid === 'PICKUP_SUYEONHWA'
-                        ? '픽업 · 소연화'
-                        : bid === 'PICKUP_LYUJUN'
-                        ? '픽업 · 여준'
-                        : '상시 · 일반/명장'}
-                    </div>
+            <div
+              data-testid="gacha-banner-STANDARD"
+              className={`rounded-lg bg-[#2A1E13]/92 border-2 border-[#E5BC66] shadow-[0_0_18px_rgba(229,188,102,0.3)] ${
+                compact ? 'p-2 space-y-1.5' : 'p-3 space-y-2'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className={`${compact ? 'text-xs' : 'text-sm @md:text-base'} font-black text-[#FFE9AF]`}>
+                    상시 모집
                   </div>
-                  <SmartImg
-                    src={info.thumbUrl}
-                    alt={info.title}
-                    decoding="async"
-                    style={getPortraitImgStyle(info.thumbUrl, 'square')}
-                    className={`${
-                      compact ? 'w-9 h-9' : 'w-8 h-8 @md:w-11 @md:h-11'
-                    } rounded object-cover border border-[#A5814C] shrink-0`}
-                  />
-                  {isSelected && (
-                    <span
-                      aria-hidden="true"
-                      className={`absolute -right-[7px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45 bg-[#E5BC66] border-t border-r border-[#FFF2C6] ${
-                        compact ? 'block' : 'hidden @md:block'
-                      }`}
-                    />
-                  )}
-                </button>
-              );
-            })}
+                  <div className="text-[10.5px] font-semibold text-[#75D488]">
+                    전 영웅 통합 등용소
+                  </div>
+                </div>
+                <SmartImg
+                  src={banner.thumbUrl}
+                  alt={banner.title}
+                  decoding="async"
+                  style={getPortraitImgStyle(banner.thumbUrl, 'square')}
+                  className={`${compact ? 'w-9 h-9' : 'w-11 h-11'} rounded object-cover border border-[#A5814C] shrink-0`}
+                />
+              </div>
+
+              <div className="border-t border-[#5B4732]/70 pt-1.5 space-y-1 text-[10.5px] font-mono-num text-[#E8D7B9]">
+                <div className="flex items-center justify-between">
+                  <span className="text-[#F7D27A] font-bold">명장 (5인)</span>
+                  <span>2.00%</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[#F9A8D4] font-bold">설화(UR) (6인)</span>
+                  <span>2.00%</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[#67E8F9] font-bold">천명(EX) (8인)</span>
+                  <span>4.50%</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[#C4B5FD]">정예 (S/A)</span>
+                  <span>29.50%</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[#93C5FD]">편장 (B)</span>
+                  <span>62.00%</span>
+                </div>
+              </div>
+            </div>
+
+            {onOpenDestinySoul && (
+              <button
+                type="button"
+                data-testid="recruit-open-destiny-soul"
+                onClick={() => {
+                  onClose();
+                  onOpenDestinySoul();
+                }}
+                className={`rounded-lg border border-[#F472B6]/80 bg-gradient-to-r from-[#4A1432]/95 to-[#2D103D]/95 hover:brightness-110 text-left transition-all cursor-pointer ${
+                  compact ? 'px-2 py-1.5' : 'px-3 py-2'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-black text-[#FBCFE8]">동심연혼(同心緣魂)</span>
+                  <span className="text-[9.5px] font-mono-num font-bold text-[#F9A8D4]">UR 6인</span>
+                </div>
+                <div className="text-[10px] text-[#E9D5FF] leading-tight mt-0.5">
+                  낙랑·호동 · 평강·온달 · 춘향·몽룡
+                </div>
+              </button>
+            )}
           </div>
 
           {/* Center Hero Overlay Label & Inspect Button */}
@@ -1088,6 +1051,8 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                           <div className="text-[11px] font-mono-num text-[#B7A68E]">
                             {res.isMaster ? (
                               '명장'
+                            ) : res.baseGrade === 'UR' ? (
+                              <span className="text-[#F9A8D4] font-bold">설화(UR) · 신규 D등급</span>
                             ) : res.baseGrade === 'EX' ? (
                               <span className="text-[#22D3EE] font-bold">천명(EX) · 신규 D등급</span>
                             ) : (
@@ -1216,7 +1181,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                         <Crown className="w-4 h-4 text-[#F5D689]" />
                         <span className="text-sm font-extrabold text-[#F5D689]">명장</span>
                         <span className="text-xs font-mono-num font-bold text-[#EFE5D1]">
-                          종합 확률: {activeBanner !== 'STANDARD' ? '2.50%' : '1.50%'}
+                          종합 확률: 2.00%
                         </span>
                       </div>
                       {visibleMasters.length === 0 ? (
@@ -1243,18 +1208,40 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                   const visibleNormals = normalPoolHeroes.filter(
                     (h) => poolFaction === 'ALL' || h.faction === poolFaction
                   );
+                  const urPool = visibleNormals.filter((h) => h.baseGrade === 'UR');
                   const exPool = visibleNormals.filter((h) => h.baseGrade === 'EX');
                   const elitePool = visibleNormals.filter((h) => h.baseGrade === 'S' || h.baseGrade === 'A');
                   const standardPool = visibleNormals.filter((h) => h.baseGrade === 'B');
                   return (
                     <>
+                      {urPool.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-3 pb-1 border-b border-[#9D174D]">
+                            <Sparkles className="w-4 h-4 text-[#F472B6]" />
+                            <span className="text-sm font-extrabold text-[#FCE7F3]">설화(UR) 인연 영웅</span>
+                            <span className="text-xs font-mono-num font-bold text-[#F9A8D4]">
+                              종합 확률: 2.00% · 동심연혼 3쌍 계보 (UR 승급 해금)
+                            </span>
+                          </div>
+                          <div
+                            className={`grid ${
+                              compact
+                                ? 'grid-cols-6 gap-2'
+                                : 'grid-cols-3 @sm:grid-cols-5 @md:grid-cols-7 gap-2.5'
+                            }`}
+                          >
+                            {urPool.map((h) => renderPoolHeroCard(h.id))}
+                          </div>
+                        </div>
+                      )}
+
                       {exPool.length > 0 && (
                         <div className="space-y-2">
                           <div className="flex items-center gap-3 pb-1 border-b border-[#255A6B]">
                             <Crown className="w-4 h-4 text-[#22D3EE]" />
                             <span className="text-sm font-extrabold text-[#A5F3FC]">천명(EX) 영웅</span>
                             <span className="text-xs font-mono-num font-bold text-[#67E8F9]">
-                              종합 확률: {activeBanner !== 'STANDARD' ? '3.50%' : '4.00%'} · EX 승급 해금
+                              종합 확률: 4.50% · EX 승급 해금
                             </span>
                           </div>
                           <div
@@ -1274,7 +1261,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                           <Shield className="w-4 h-4 text-[#A97BE6]" />
                           <span className="text-sm font-extrabold text-[#EFE5D1]">일반 · 정예 장수</span>
                           <span className="text-xs font-mono-num font-bold text-[#DFD0B7]">
-                            종합 확률: {activeBanner !== 'STANDARD' ? '30.32%' : '30.50%'}
+                            종합 확률: 29.50%
                           </span>
                         </div>
                         <div
@@ -1294,7 +1281,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                             <Shield className="w-4 h-4 text-[#4F94D4]" />
                             <span className="text-sm font-extrabold text-[#EFE5D1]">일반 · 편장</span>
                             <span className="text-xs font-mono-num font-bold text-[#DFD0B7]">
-                              종합 확률: {activeBanner !== 'STANDARD' ? '63.68%' : '64.00%'}
+                              종합 확률: 62.00%
                             </span>
                           </div>
                           <div
@@ -1816,18 +1803,7 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                               </span>
                             </div>
                             <div className="text-[10.5px] text-[#9E8B73]">
-                              {entry.bannerId === 'PICKUP_GONGSUNZAN'
-                                ? '백마질삭'
-                                : entry.bannerId === 'PICKUP_ZHANGLIANG'
-                                ? '태평인공'
-                                : entry.bannerId === 'PICKUP_GUOJIA'
-                                ? '천기봉효'
-                                : entry.bannerId === 'PICKUP_SUYEONHWA'
-                                ? '청련만화'
-                                : entry.bannerId === 'PICKUP_LYUJUN'
-                                ? '와룡화극'
-                                : '상시 모집'}{' '}
-                              · {entry.day}일차
+                              상시 모집 · {entry.day}일차
                             </div>
                           </div>
                         </div>
@@ -2204,7 +2180,11 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                               </div>
                             ) : (
                               <div className="text-[11px] font-bold" style={{ color: borderMeta.borderColor }}>
-                                {tier >= 5 ? '천명(EX) 최고 달성' : 'S등급 최고 달성'}
+                                {tier >= 6
+                                  ? '설화(UR) 최고 달성'
+                                  : tier >= 5
+                                  ? '천명(EX) 최고 달성'
+                                  : 'S등급 최고 달성'}
                               </div>
                             )}
                           </div>
@@ -2290,17 +2270,18 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                 {dockOverlay === 'HELP' ? (
                   <>
                     <div className="p-3 rounded bg-[#1E1610] border border-[#544130] space-y-1.5">
-                      <div className="font-extrabold text-[#F5D689]">등급 및 뽑기 확률</div>
-                      <div>· 명장 (공손찬·장량·곽가·소연화·여준, 각 픽업 배너 70% 집중): 2.50% (명장 픽업) / 1.50% (상시)</div>
-                      <div>· 천명(EX) 영웅 (EX 풀): 3.50% (픽업) / 4.00% (상시)</div>
-                      <div>· 일반 정예 장수 (S/A 풀): 30.32% (픽업) / 30.50% (상시) · 편장 (B 풀): 63.68%</div>
+                      <div className="font-extrabold text-[#F5D689]">상시 모집 통합 확률 (단일 배너)</div>
+                      <div>· 명장 (공손찬·장량·곽가·소연화·여준 균등): 2.00%</div>
+                      <div>· 설화(UR) 인연 영웅 (낙랑공주·호동왕자 균등): 1.50%</div>
+                      <div>· 천명(EX) 영웅 (EX 풀 균등): 4.00%</div>
+                      <div>· 일반 정예 장수 (S/A 풀): 30.50% · 편장 (B 풀): 62.00%</div>
                       <div>· 5회 모집마다 최소 정예 장수 1명 보장, 60회 모집 시 명장 확정!</div>
-                      <div>· 패키지 탭의 [명장 전용 패키지]에서는 설정된 5인 명장만 확정 영입·조각 각성할 수 있습니다.</div>
+                      <div>· 기존 픽업 모집을 통합해 모든 영웅이 상시 모집 한 곳에서 등장합니다.</div>
                     </div>
                     <div className="p-3 rounded bg-[#1E1610] border border-[#544130] space-y-1.5">
-                      <div className="font-extrabold text-[#5FD397]">D → C → B → A → S → 천명(EX) 승급 규칙</div>
+                      <div className="font-extrabold text-[#5FD397]">D → C → B → A → S → 천명(EX) → 설화(UR) 승급 규칙</div>
                       <div>· 모든 장수는 처음 모집 시 D등급으로 합류합니다.</div>
-                      <div>· 일반 장수는 S등급까지, 천명(EX) 영웅은 S등급 이후 천명(EX)까지 추가 승급이 개방됩니다.</div>
+                      <div>· 천명(EX) 영웅은 천명(EX)까지, 설화(UR) 영웅(낙랑공주·호동왕자)은 설화(UR)까지 추가 승급이 개방됩니다.</div>
                       <div>· 명장은 금색 테두리로 구분되며 명장각에서 성급을 승급합니다.</div>
                     </div>
                   </>

@@ -33,6 +33,7 @@ const TIER_SHORT_LABEL: Record<HeroPromotionTier, { text: string; color: string;
   3: { text: 'A', color: '#BD94F5', border: '#9B72CF', glow: 'rgba(155,114,207,0.44)' },
   4: { text: 'S', color: '#FF7D5F', border: '#FF6B4A', glow: 'rgba(255,107,74,0.52)' },
   5: { text: 'EX', color: '#22D3EE', border: '#22D3EE', glow: 'rgba(34,211,238,0.56)' },
+  6: { text: 'UR', color: '#F9A8D4', border: '#F472B6', glow: 'rgba(244,114,182,0.68)' },
 };
 
 export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
@@ -56,6 +57,8 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_simayi_manhwa_1798207377142.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_diaochan_manhwa_1798207380911.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_diaochan_shingi_manhwa_1798237138713.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_nakrang_princess_1798357167773.jpg': { objectPosition: '50% 20%' },
+  '/src/assets/images/hero_hodong_prince_1798357166783.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_gongsunzan_manhwa_1798207382212.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_xiaoqiao_manhwa_1798208642448.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_daqiao_manhwa_1798208643816.jpg': { objectPosition: '50% 18%' },
@@ -125,6 +128,12 @@ export const PORTRAIT_FOCUS_MAP: Record<string, React.CSSProperties> = {
   '/src/assets/images/hero_cheonmyeong_wimugeuk_1797088489421.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_cheonmyeong_yeohwa_1797088489096.jpg': { objectPosition: '50% 20%' },
   '/src/assets/images/heojeo_paladin_portrait_1797473554533.jpg': { objectPosition: '50% 16%' },
+  '/src/assets/images/hero_xuchu_paladin_v2_1798377668228.jpg': { objectPosition: '50% 16%' },
+  '/src/assets/images/hero_tianfeng_shingi_1798377669511.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_jushou_shingi_1798377670004.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_pyeonggang_princess_1798377672355.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_ondal_general_1798377671168.jpg': { objectPosition: '50% 18%' },
+  '/src/assets/images/hero_chunhyang_1798377672314.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/cheongju_manhwa_portrait_1797473556064.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/jiangwei_unique_portrait_1797473557851.jpg': { objectPosition: '50% 18%' },
   '/src/assets/images/hero_caoren_unique_1797473994614.jpg': { objectPosition: '50% 18%' },

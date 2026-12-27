@@ -132,6 +132,7 @@ import {
   getHeroAttrKeywordBonusStats,
   getRankOnlyMasterBonuses,
 } from '../data/heroGrowthData';
+import { computeDestinySoulRingOwnerPassive } from '../data/destinySoulData';
 import {
   BOSS_SKILL_MECHANICS,
   BossSkillMechanicDef,
@@ -2032,9 +2033,15 @@ export const ALL_TROOP_CLASS_IDS: TroopClassId[] = [
   'siege',
 ];
 
-export function gradeToTier(_grade?: 'B' | 'A' | 'S' | 'EX'): HeroPromotionTier {
+export function gradeToTier(_grade?: 'B' | 'A' | 'S' | 'EX' | 'UR'): HeroPromotionTier {
   // 모든 아군 영웅은 무조건 D등급(0)부터 시작하여 성장합니다.
   return 0;
+}
+
+export function getMaxPromotionTierForGrade(baseGrade?: 'B' | 'A' | 'S' | 'EX' | 'UR'): HeroPromotionTier {
+  if (baseGrade === 'UR') return 6;
+  if (baseGrade === 'EX') return 5;
+  return 4;
 }
 
 export function getPromotionLabel(tier: HeroPromotionTier): string {
@@ -2051,6 +2058,8 @@ export function getPromotionLabel(tier: HeroPromotionTier): string {
       return 'S등급';
     case 5:
       return '천명(EX)';
+    case 6:
+      return '설화(UR)';
     default:
       return 'D등급';
   }
@@ -2070,12 +2079,15 @@ export function getPromotionStatMult(tier: HeroPromotionTier): number {
       return 1.34;
     case 5:
       return 1.45;
+    case 6:
+      return 1.58;
     default:
       return 1.0;
   }
 }
 
 export function getPromotionCritBonus(tier: HeroPromotionTier): number {
+  if (tier >= 6) return 12;
   if (tier >= 5) return 9;
   if (tier === 4) return 6;
   if (tier === 3) return 4;
@@ -2086,7 +2098,7 @@ export function getPromotionCritBonus(tier: HeroPromotionTier): number {
 
 export function getNextPromotionCost(
   currentTier: HeroPromotionTier,
-  baseGrade?: 'B' | 'A' | 'S' | 'EX'
+  baseGrade?: 'B' | 'A' | 'S' | 'EX' | 'UR'
 ): { nextTier: HeroPromotionTier; materialCost: number; sealCost: number; goldCost: number } | null {
   switch (currentTier) {
     case 0:
@@ -2098,8 +2110,12 @@ export function getNextPromotionCost(
     case 3:
       return { nextTier: 4, materialCost: 4, sealCost: 12, goldCost: 1350 };
     case 4:
-      return baseGrade === 'EX'
+      return baseGrade === 'EX' || baseGrade === 'UR'
         ? { nextTier: 5, materialCost: 5, sealCost: 16, goldCost: 2100 }
+        : null;
+    case 5:
+      return baseGrade === 'UR'
+        ? { nextTier: 6, materialCost: 6, sealCost: 22, goldCost: 3200 }
         : null;
     default:
       return null;
@@ -2108,7 +2124,7 @@ export function getNextPromotionCost(
 
 export interface HeroBorderMeta {
   isMaster: boolean;
-  code: '명장' | '천명' | 'D' | 'C' | 'B' | 'A' | 'S';
+  code: '명장' | '설화' | '천명' | 'D' | 'C' | 'B' | 'A' | 'S';
   label: string;
   borderColor: string;
   glowColor: string;
@@ -2134,6 +2150,16 @@ export function getHeroBorderMeta(
     };
   }
   switch (promotionTier) {
+    case 6:
+      return {
+        isMaster: false,
+        code: '설화',
+        label: '설화(UR)',
+        borderColor: '#F472B6',
+        glowColor: 'rgba(244, 114, 182, 0.68)',
+        badgeBg: 'linear-gradient(180deg, #BE185D 0%, #581C87 100%)',
+        badgeText: '#FCE7F3',
+      };
     case 5:
       return {
         isMaster: false,
@@ -8713,6 +8739,7 @@ export function calculateHeroCoreAndDerived(
     nationalPolicyId?: NationalPolicyId;
     nationalMilitary?: NationalMilitaryState;
     paladinSanctuary?: PaladinSanctuaryState;
+    destinySoul?: Parameters<typeof computeDestinySoulRingOwnerPassive>[0]['soulState'];
     petBonuses?: {
       atkPct?: number;
       magPct?: number;
@@ -8809,6 +8836,11 @@ export function calculateHeroCoreAndDerived(
   const resBonuses = legionResonance.bonuses;
   const constellationBonuses = getHeroConstellationBonuses(hero);
   const paladinBonuses = getPaladinSanctuaryBonuses(options?.paladinSanctuary, hero.id);
+  const destinyRingPassive = computeDestinySoulRingOwnerPassive({
+    heroId: hero.id,
+    inventory,
+    soulState: options?.destinySoul,
+  });
 
   const stanceDef = getCitadelReadinessStanceDef(
     options?.readinessStanceId ?? options?.citadelGovernance?.readinessStanceId
@@ -9082,6 +9114,7 @@ export function calculateHeroCoreAndDerived(
     transBonuses.critBonus +
     domesticCritBonus +
     paladinBonuses.critBonus +
+    destinyRingPassive.critRate +
     (unifiedCol?.critBonus ?? 0);
   let bonusMove =
     edictMove +
@@ -9255,6 +9288,7 @@ export function calculateHeroCoreAndDerived(
         domesticAtkMagPct +
         lifeAtkPct +
         paladinBonuses.atkPct +
+        destinyRingPassive.atkPct +
         (options?.petBonuses?.atkPct ?? 0) +
         (nationalMilMods?.atkPct ?? 0) +
         (unifiedCol?.atkPct ?? 0)) /
@@ -9297,6 +9331,7 @@ export function calculateHeroCoreAndDerived(
         transBonuses.magPct +
         domesticAtkMagPct +
         lifeMagPct +
+        destinyRingPassive.magPct +
         (options?.petBonuses?.magPct ?? 0) +
         (nationalMilMods?.magPct ?? 0) +
         (unifiedCol?.magPct ?? 0)) /
@@ -9337,6 +9372,7 @@ export function calculateHeroCoreAndDerived(
         transBonuses.defPct +
         lifeDefPct +
         paladinBonuses.defPct +
+        destinyRingPassive.defPct +
         (options?.petBonuses?.defPct ?? 0) +
         (nationalMilMods?.defPct ?? 0) +
         (unifiedCol?.defPct ?? 0)) /
@@ -9372,6 +9408,7 @@ export function calculateHeroCoreAndDerived(
         transBonuses.hpPct +
         lifeHpPct +
         paladinBonuses.hpPct +
+        destinyRingPassive.hpPct +
         (options?.petBonuses?.hpPct ?? 0) +
         (nationalMilMods?.hpPct ?? 0) +
         (unifiedCol?.hpPct ?? 0)) /
@@ -18256,7 +18293,16 @@ export function normalizePaladinSanctuaryState(
   const consecrationLevel = Math.max(1, Math.min(PALADIN_SANCTUARY_MAX_LEVEL, rawLevel));
   const activeVowId: PaladinVowId =
     raw?.activeVowId && validVowIds.has(raw.activeVowId) ? raw.activeVowId : 'OATH_GUARDIAN';
-  const allowedRelics = new Set(['wpn_paladin_oath_hammer', 'arm_paladin_crusade_plate']);
+  const allowedRelics = new Set([
+    'wpn_paladin_oath_hammer',
+    'arm_paladin_crusade_plate',
+    'wpn_diaochan_shingi_glaive',
+    'arm_diaochan_shingi_silkmail',
+    'wpn_tianfeng_shingi_scroll',
+    'arm_tianfeng_shingi_robe',
+    'wpn_jushou_shingi_sword',
+    'arm_jushou_shingi_mail',
+  ]);
   const forgedRelicIds = Array.isArray(raw?.forgedRelicIds)
     ? Array.from(new Set(raw.forgedRelicIds.filter((id) => allowedRelics.has(id))))
     : [];
@@ -18446,7 +18492,13 @@ export function getPaladinSanctuaryBonuses(
   startSp: number;
 } {
   const norm = normalizePaladinSanctuaryState(sanctuary);
-  if (!norm.unlocked || heroId !== 'xuchu_paladin') {
+  const SHINGI_SANCTUARY_HERO_IDS = new Set([
+    'xuchu_paladin',
+    'diaochan_shingi',
+    'tianfeng_shingi',
+    'jushou_shingi',
+  ]);
+  if (!norm.unlocked || !heroId || !SHINGI_SANCTUARY_HERO_IDS.has(heroId)) {
     return {
       active: false,
       consecrationLevel: norm.consecrationLevel,

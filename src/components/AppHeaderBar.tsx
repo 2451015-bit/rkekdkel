@@ -40,6 +40,7 @@ interface AppHeaderBarProps<T extends string> {
   onOpenCommandHub: () => void;
   onToggleForcedLandscape: () => void;
   onOpenRecruit: () => void;
+  onOpenDestinySoul?: () => void;
 }
 
 interface HeaderBrandButtonProps {
@@ -174,6 +175,7 @@ function AppHeaderBarInner<T extends string>({
   onOpenCommandHub,
   onToggleForcedLandscape,
   onOpenRecruit,
+  onOpenDestinySoul,
 }: AppHeaderBarProps<T>) {
   return (
     <header

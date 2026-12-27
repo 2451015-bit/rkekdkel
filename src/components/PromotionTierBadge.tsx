@@ -3,6 +3,7 @@ import { HeroPromotionTier } from '../types/game';
 import {
   EX_PROMOTION_TIER_ORDER,
   PROMOTION_TIER_ORDER,
+  UR_PROMOTION_TIER_ORDER,
   PromotionCrestKind,
   getPromotionTierVisualMeta,
 } from '../utils/tacticalGuideHelpers';
@@ -143,6 +144,25 @@ export const PromotionCrestIcon: React.FC<CrestIconProps> = ({
           <circle cx="12" cy="10.2" r="1.3" fill="#FFFFFF" />
         </>
       )}
+
+      {kind === 'MYTHIC_SOUL' && (
+        <>
+          <path
+            d="M12 2.2C14.8 4.4 18.8 5.4 20.5 9.8C21.8 13.3 19.2 18.8 12 22C4.8 18.8 2.2 13.3 3.5 9.8C5.2 5.4 9.2 4.4 12 2.2Z"
+            fill={color}
+            fillOpacity="0.65"
+            stroke={accentColor}
+            strokeWidth="1.4"
+          />
+          <path
+            d="M12 6.8C13.5 8.5 16 10.1 16 12.6C16 15 14.1 16.8 12 17.8C9.9 16.8 8 15 8 12.6C8 10.1 10.5 8.5 12 6.8Z"
+            fill="#FCE7F3"
+            stroke="#FBBF24"
+            strokeWidth="1"
+          />
+          <circle cx="12" cy="12.2" r="1.5" fill="#BE185D" />
+        </>
+      )}
     </svg>
   );
 };
@@ -189,6 +209,7 @@ interface PromotionTierBadgeProps {
   justPromoted?: boolean;
   canPromote?: boolean;
   allowExTier?: boolean;
+  allowUrTier?: boolean;
   compact?: boolean;
   className?: string;
 }
@@ -199,6 +220,7 @@ export const PromotionTierBadge: React.FC<PromotionTierBadgeProps> = ({
   justPromoted = false,
   canPromote = false,
   allowExTier = false,
+  allowUrTier = false,
   compact = false,
   className = '',
 }) => {
@@ -303,11 +325,12 @@ export const PromotionTierBadge: React.FC<PromotionTierBadgeProps> = ({
   }
 
   // variant === 'ladder'
-  const showExRail = allowExTier || tier >= 5;
-  const maxLadderTier: HeroPromotionTier = showExRail ? 5 : 4;
+  const showUrRail = allowUrTier || tier >= 6;
+  const showExRail = showUrRail || allowExTier || tier >= 5;
+  const maxLadderTier: HeroPromotionTier = showUrRail ? 6 : showExRail ? 5 : 4;
   const clampedTier = Math.min(maxLadderTier, tier) as HeroPromotionTier;
   const nextMeta = clampedTier < maxLadderTier ? getPromotionTierVisualMeta((clampedTier + 1) as HeroPromotionTier) : null;
-  const ladderSteps = showExRail ? EX_PROMOTION_TIER_ORDER : PROMOTION_TIER_ORDER;
+  const ladderSteps = showUrRail ? UR_PROMOTION_TIER_ORDER : showExRail ? EX_PROMOTION_TIER_ORDER : PROMOTION_TIER_ORDER;
 
   return (
     <div

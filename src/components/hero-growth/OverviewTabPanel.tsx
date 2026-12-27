@@ -72,6 +72,7 @@ const TIER_COLORS: Record<HeroPromotionTier, string> = {
   3: '#E2B75B',
   4: '#F5B041',
   5: '#22D3EE',
+  6: '#F472B6',
 };
 
 interface OverviewTabPanelProps {
@@ -480,7 +481,8 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                 variant="ladder"
                 justPromoted={justPromoted}
                 canPromote={canPromoteMat || canPromoteSeal}
-                allowExTier={tpl.baseGrade === 'EX'}
+                allowExTier={tpl.baseGrade === 'EX' || tpl.baseGrade === 'UR'}
+                allowUrTier={tpl.baseGrade === 'UR'}
                 compact={compact}
               />
 

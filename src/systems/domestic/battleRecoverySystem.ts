@@ -663,7 +663,15 @@ export function computeHeroWoundedTreatmentQuote(
   const isSpecialTier = Boolean(reg) || Boolean(cls?.exclusiveHeroId) || cls?.tier === 2;
 
   const gradeMult =
-    tpl?.baseGrade === 'EX' ? 1.45 : tpl?.baseGrade === 'S' ? 1.25 : tpl?.baseGrade === 'A' ? 1.1 : 1.0;
+    tpl?.baseGrade === 'UR'
+      ? 1.55
+      : tpl?.baseGrade === 'EX'
+      ? 1.45
+      : tpl?.baseGrade === 'S'
+      ? 1.25
+      : tpl?.baseGrade === 'A'
+      ? 1.1
+      : 1.0;
   const levelMult = 1 + Math.max(0, (hero.level ?? 1) - 1) * 0.015;
   const severityRatio = Math.max(0.15, Math.min(1, totalWounded / Math.max(1, maxTroops)));
   const severityMult = 0.85 + severityRatio * 0.5;
@@ -909,7 +917,8 @@ export function computeHeroDeathCostBreakdown(
   const tpl = HERO_TEMPLATES[heroId];
   const heroName = tpl?.name ?? heroId;
   const grade = tpl?.baseGrade ?? 'B';
-  const gradeMult = grade === 'EX' ? 1.55 : grade === 'S' ? 1.3 : grade === 'A' ? 1.12 : 1.0;
+  const gradeMult =
+    grade === 'UR' ? 1.7 : grade === 'EX' ? 1.55 : grade === 'S' ? 1.3 : grade === 'A' ? 1.12 : 1.0;
   const lv = Math.max(1, hero.level ?? 1);
 
   const str = (tpl?.baseStats.str ?? 60) + (hero.allocatedStats?.str ?? 0);

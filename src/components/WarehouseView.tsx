@@ -1738,7 +1738,8 @@ export const WarehouseView: React.FC<WarehouseViewProps> = ({
                         <PromotionTierBadge
                           tier={tier}
                           variant="ladder"
-                          allowExTier={inspectedTemplate.baseGrade === 'EX'}
+                          allowExTier={inspectedTemplate.baseGrade === 'EX' || inspectedTemplate.baseGrade === 'UR'}
+                          allowUrTier={inspectedTemplate.baseGrade === 'UR'}
                           compact
                         />
                         {promoFeedback && (

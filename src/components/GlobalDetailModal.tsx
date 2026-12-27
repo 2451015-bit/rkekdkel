@@ -217,7 +217,16 @@ function makePreviewHeroInstance(heroId: string): HeroInstance {
     exp: 0,
     unspentPoints: 0,
     allocatedStats: { str: 0, int: 0, ldr: 0, agi: 0 },
-    promotionTier: tpl.baseGrade === 'EX' ? 5 : tpl.baseGrade === 'S' ? 4 : tpl.baseGrade === 'A' ? 3 : 2,
+    promotionTier:
+      tpl.baseGrade === 'UR'
+        ? 6
+        : tpl.baseGrade === 'EX'
+        ? 5
+        : tpl.baseGrade === 'S'
+        ? 4
+        : tpl.baseGrade === 'A'
+        ? 3
+        : 2,
     elementLevel: 1,
     affection: 0,
     legendAwakened: false,

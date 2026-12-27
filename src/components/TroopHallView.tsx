@@ -75,11 +75,13 @@ import {
   normalizeSpecialTalismansState,
 } from '../data/specialTalismans';
 import {
+  BondState,
   BuildingId,
   CitadelWorkshopMaterialId,
   CommandSealCampDef,
   CommandSealDef,
   CommandSealState,
+  DestinySoulState,
   HeroInstance,
   InventoryItem,
   ItemSlot,
@@ -112,6 +114,13 @@ import {
   normalizeLegendarySecretArtsState,
 } from '../data/legendarySecretArts';
 import { LegendarySecretArtsPanel } from './LegendarySecretArtsPanel';
+import { DestinySoulPanel } from './DestinySoulModal';
+import {
+  DESTINY_SOUL_MAX_LEVEL,
+  DestinySoulPairId,
+  evaluateAllDestinySoulPairs,
+  normalizeDestinySoulState,
+} from '../data/destinySoulData';
 import {
   PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS,
   calculateHeroCoreAndDerived,
@@ -217,6 +226,18 @@ export interface TroopHallViewProps {
   legendarySecretArts?: Partial<Record<LegendarySecretArtId, LegendarySecretArtState>>;
   onUnlockSecretArt?: (id: LegendarySecretArtId) => { ok: boolean; message: string };
   onUpgradeSecretArt?: (id: LegendarySecretArtId) => { ok: boolean; message: string };
+  initialHallPillar?: 'TROOP_UI' | 'SHINGI_UI' | 'DESTINY_SOUL_UI' | 'SECRET_ARTS_UI';
+  hallPillarNonce?: number;
+  bonds?: Record<string, BondState>;
+  deployedIds?: string[];
+  promotionSeals?: number;
+  heroMaterials?: Record<string, number>;
+  destinySoul?: DestinySoulState;
+  onUpgradeDestinySoul?: (pairId?: DestinySoulPairId) => string;
+  onDeployDestinySoulPair?: (pairId?: DestinySoulPairId) => string;
+  onForgeDestinyRing?: (templateId: string) => string;
+  onAutoEquipDestinyRings?: (pairId: DestinySoulPairId) => string;
+  onOpenRecruit?: () => void;
   compact?: boolean;
 }
 
@@ -335,6 +356,18 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
   legendarySecretArts,
   onUnlockSecretArt,
   onUpgradeSecretArt,
+  initialHallPillar,
+  hallPillarNonce = 0,
+  bonds = {},
+  deployedIds = [],
+  promotionSeals = 0,
+  heroMaterials = {},
+  destinySoul,
+  onUpgradeDestinySoul,
+  onDeployDestinySoulPair,
+  onForgeDestinyRing,
+  onAutoEquipDestinyRings,
+  onOpenRecruit,
   compact = false,
 }) => {
   const {
@@ -348,7 +381,12 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     inspectEmblem,
     inspectTalisman,
   } = useDetailInspect();
-  const [hallPillar, setHallPillar] = useState<'TROOP_UI' | 'SHINGI_UI' | 'SECRET_ARTS_UI'>('TROOP_UI');
+  const [hallPillar, setHallPillar] = useState<'TROOP_UI' | 'SHINGI_UI' | 'DESTINY_SOUL_UI' | 'SECRET_ARTS_UI'>(
+    initialHallPillar ?? 'TROOP_UI'
+  );
+  const [selectedShingiHeroId, setSelectedShingiHeroId] = useState<
+    'xuchu_paladin' | 'diaochan_shingi' | 'tianfeng_shingi' | 'jushou_shingi'
+  >('xuchu_paladin');
   const [hallMode, setHallMode] = useState<'TROOP' | 'FLAG' | 'BOOK' | 'SEAL' | 'TALISMAN'>(initialHallMode);
   const [paladinFeedback, setPaladinFeedback] = useState<{ text: string; tone: 'INFO' | 'WARN' } | null>(null);
   const [troopScope, setTroopScope] = useState<'NORMAL' | 'SPECIAL'>(initialTroopScope);
@@ -403,6 +441,12 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
       setTroopScope(initialTroopScope);
     }
   }, [troopScopeNonce, initialTroopScope]);
+
+  useEffect(() => {
+    if (hallPillarNonce > 0 && initialHallPillar) {
+      setHallPillar(initialHallPillar);
+    }
+  }, [hallPillarNonce, initialHallPillar]);
 
   const validRosterHeroes = useMemo(
     () => Object.values(roster).filter((h) => Boolean(HERO_TEMPLATES[h.id])),
@@ -1392,6 +1436,132 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
     specialTalismans,
     paladinState,
   ]);
+  const destinySoulNorm = useMemo(() => normalizeDestinySoulState(destinySoul), [destinySoul]);
+  const destinyActivePairCount = useMemo(
+    () =>
+      evaluateAllDestinySoulPairs({
+        roster,
+        deployedIds,
+        bonds,
+        soulState: destinySoulNorm,
+        inventory,
+      }).filter((p) => p.isResonanceActive || p.pairRingsActive).length,
+    [roster, deployedIds, bonds, destinySoulNorm, inventory]
+  );
+
+  const SHINGI_HERO_DEFS = useMemo(
+    () =>
+      [
+        {
+          id: 'xuchu_paladin' as const,
+          label: '허저(팔라딘)',
+          subtitle: '성약 중세 철갑 · 수호 팔라딘',
+          accent: '#6BD0F2',
+          badgeClass: 'bg-[#143242] border-[#5EC4E8]/75 text-[#9CE7FF]',
+          panelClass: 'border-[#3D6078] bg-[#101820]',
+          skillBtnClass: 'border-[#2C475A] hover:border-[#6BD0F2] bg-[#14202A]',
+          ownerTone: 'border-[#488CA6] bg-[#102633] text-[#9CE7FF]',
+          skills: [
+            'sig_xuchu_paladin_oath_hammer',
+            'wpn_paladin_oath_smite',
+            'arm_paladin_crusade_aegis',
+          ],
+          relics: [
+            { id: 'wpn_paladin_oath_hammer', reqLv: 2, goldCost: 1200, ironCost: 40, stoneCost: 12 },
+            { id: 'arm_paladin_crusade_plate', reqLv: 3, goldCost: 1400, ironCost: 50, stoneCost: 16 },
+          ],
+        },
+        {
+          id: 'diaochan_shingi' as const,
+          label: '초선(신기)',
+          subtitle: '무예 쌍절 · 검무 신기',
+          accent: '#FCA5A5',
+          badgeClass: 'bg-[#3B1822] border-[#D47387]/70 text-[#FFB8C6]',
+          panelClass: 'border-[#8E4B5A] bg-gradient-to-br from-[#231016] via-[#170C10] to-[#10090C]',
+          skillBtnClass: 'border-[#5A2D38] hover:border-[#FCA5A5] bg-[#1D0E13]',
+          ownerTone: 'border-[#B85E73] bg-[#2D141B] text-[#FFB8C6]',
+          skills: [
+            'sig_diaochan_shingi_blade',
+            'wpn_diaochan_shingi_strike',
+            'arm_diaochan_shingi_veil',
+          ],
+          relics: [
+            { id: 'wpn_diaochan_shingi_glaive', reqLv: 2, goldCost: 1200, ironCost: 40, stoneCost: 12 },
+            { id: 'arm_diaochan_shingi_silkmail', reqLv: 3, goldCost: 1400, ironCost: 50, stoneCost: 16 },
+          ],
+        },
+        {
+          id: 'tianfeng_shingi' as const,
+          label: '전풍(신기)',
+          subtitle: '하북 제일 책사 · 직언의 천재',
+          accent: '#5EEAD4',
+          badgeClass: 'bg-[#103230] border-[#2DD4BF]/70 text-[#99F6E4]',
+          panelClass: 'border-[#2E6B66] bg-gradient-to-br from-[#0F2322] via-[#0D1819] to-[#091112]',
+          skillBtnClass: 'border-[#285450] hover:border-[#5EEAD4] bg-[#112221]',
+          ownerTone: 'border-[#2DD4BF]/75 bg-[#0F2D2B] text-[#99F6E4]',
+          skills: [
+            'sig_tianfeng_shingi_scroll',
+            'wpn_tianfeng_shingi_strike',
+            'arm_tianfeng_shingi_ward',
+          ],
+          relics: [
+            { id: 'wpn_tianfeng_shingi_scroll', reqLv: 2, goldCost: 1200, ironCost: 40, stoneCost: 12 },
+            { id: 'arm_tianfeng_shingi_robe', reqLv: 3, goldCost: 1400, ironCost: 50, stoneCost: 16 },
+          ],
+        },
+        {
+          id: 'jushou_shingi' as const,
+          label: '저수(신기)',
+          subtitle: '기주 도독 · 병법 수성의 명장',
+          accent: '#A5B4FC',
+          badgeClass: 'bg-[#1E2347] border-[#818CF8]/70 text-[#C7D2FE]',
+          panelClass: 'border-[#454D85] bg-gradient-to-br from-[#161933] via-[#101324] to-[#0B0D18]',
+          skillBtnClass: 'border-[#343B69] hover:border-[#A5B4FC] bg-[#15182E]',
+          ownerTone: 'border-[#818CF8]/75 bg-[#1C2142] text-[#C7D2FE]',
+          skills: [
+            'sig_jushou_shingi_command',
+            'wpn_jushou_shingi_strike',
+            'arm_jushou_shingi_bastion',
+          ],
+          relics: [
+            { id: 'wpn_jushou_shingi_sword', reqLv: 2, goldCost: 1200, ironCost: 40, stoneCost: 12 },
+            { id: 'arm_jushou_shingi_mail', reqLv: 3, goldCost: 1400, ironCost: 50, stoneCost: 16 },
+          ],
+        },
+      ] as const,
+    []
+  );
+
+  const activeShingiDef =
+    SHINGI_HERO_DEFS.find((d) => d.id === selectedShingiHeroId) ?? SHINGI_HERO_DEFS[0];
+  const activeShingiHeroInst = roster[activeShingiDef.id];
+  const activeShingiHeroTpl = HERO_TEMPLATES[activeShingiDef.id];
+  const activeShingiBonuses = useMemo(
+    () => getPaladinSanctuaryBonuses(paladinState, activeShingiDef.id),
+    [paladinState, activeShingiDef.id]
+  );
+  const activeShingiDerivedStats = useMemo(() => {
+    if (!activeShingiHeroInst) return null;
+    return calculateHeroCoreAndDerived(activeShingiHeroInst, inventory, undefined, {
+      specialRegiments,
+      strategicFlags,
+      warArts,
+      commandSeals,
+      masterEmblems,
+      specialTalismans,
+      paladinSanctuary: paladinState,
+    });
+  }, [
+    activeShingiHeroInst,
+    inventory,
+    specialRegiments,
+    strategicFlags,
+    warArts,
+    commandSeals,
+    masterEmblems,
+    specialTalismans,
+    paladinState,
+  ]);
 
   return (
     <div
@@ -1440,6 +1610,23 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
               <span>신기 UI · 성약 제단</span>
               <span className="font-mono-num text-[10px] opacity-85">
                 {paladinState.unlocked ? `Lv.${paladinState.consecrationLevel}/${PALADIN_SANCTUARY_MAX_LEVEL}` : '미개방'}
+              </span>
+            </button>
+            <button
+              type="button"
+              data-testid="hall-pillar-destiny-soul"
+              onClick={() => setHallPillar('DESTINY_SOUL_UI')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap ${
+                hallPillar === 'DESTINY_SOUL_UI'
+                  ? 'bg-gradient-to-b from-[#F472B6] to-[#BE185D] text-white border border-[#FBCFE8] shadow-[0_0_12px_rgba(244,114,182,0.45)]'
+                  : 'text-[#F9A8D4] hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>연혼 UI · 동심연혼</span>
+              <span className="font-mono-num text-[10px] opacity-90">
+                Lv.{destinySoulNorm.level}/{DESTINY_SOUL_MAX_LEVEL}
+                {destinyActivePairCount > 0 ? ` · 활성 ${destinyActivePairCount}` : ''}
               </span>
             </button>
             <button
@@ -1596,6 +1783,25 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
           onUnlockSecretArt={onUnlockSecretArt}
           onUpgradeSecretArt={onUpgradeSecretArt}
         />
+      ) : hallPillar === 'DESTINY_SOUL_UI' ? (
+        <DestinySoulPanel
+          roster={roster}
+          deployedIds={deployedIds}
+          bonds={bonds}
+          soulState={destinySoulNorm}
+          inventory={inventory}
+          gold={gold}
+          iron={iron}
+          enhanceStones={refinementStones}
+          promotionSeals={promotionSeals}
+          heroMaterials={heroMaterials}
+          compact={compact}
+          onUpgradeSoul={(pairId) => onUpgradeDestinySoul?.(pairId) ?? '연혼 강화 기능을 사용할 수 없습니다.'}
+          onDeployPair={onDeployDestinySoulPair}
+          onForgeRing={onForgeDestinyRing}
+          onAutoEquipRings={onAutoEquipDestinyRings}
+          onOpenRecruit={onOpenRecruit}
+        />
       ) : hallPillar === 'SHINGI_UI' ? (
         <div data-testid="shingi-paladin-sanctuary" className="space-y-4">
           {/* 성약 신기 제단 단일 특수 기능 배너 */}
@@ -1603,376 +1809,329 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
             <SmartImg
               src={PALADIN_SANCTUARY_IMAGE}
               alt="성약 신기 제단"
-              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-40 contrast-[1.08] saturate-[1.12]"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-35 contrast-[1.08] saturate-[1.12]"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0A131A]/95 via-[#0F1B25]/85 to-[#0A131A]/92" />
-            <div className="relative z-10 flex flex-col @lg:flex-row items-start gap-4">
-              <div className="shrink-0 flex items-center gap-2.5">
-                {paladinHeroTpl && (
-                  <button
-                    type="button"
-                    data-testid="shingi-paladin-portrait-btn"
-                    onClick={() => inspectHero('xuchu_paladin')}
-                    title="허저(팔라딘) 상세 정보 보기"
-                    className="shrink-0 cursor-pointer hover:scale-[1.03] transition-transform flex flex-col items-center gap-1"
-                  >
-                    <HeroPortrait
-                      src={resolveHeroPortraitUrl(paladinHeroInst, {
-                        inventory,
-                        specialRegiments,
-                        fallbackUrl: paladinHeroTpl.portraitUrl,
-                      })}
-                      name={paladinHeroTpl.name}
-                      element={paladinHeroTpl.element}
-                      size="md"
-                    />
-                    <span className="text-[10px] font-bold text-[#9CE7FF]">허저(팔라딘)</span>
-                  </button>
-                )}
-                {diaochanShingiHeroTpl && (
-                  <button
-                    type="button"
-                    data-testid="shingi-diaochan-portrait-btn"
-                    onClick={() => inspectHero('diaochan_shingi')}
-                    title="초선(신기) 상세 정보 보기"
-                    className="shrink-0 cursor-pointer hover:scale-[1.03] transition-transform flex flex-col items-center gap-1"
-                  >
-                    <HeroPortrait
-                      src={resolveHeroPortraitUrl(diaochanShingiHeroInst, {
-                        inventory,
-                        specialRegiments,
-                        fallbackUrl: diaochanShingiHeroTpl.portraitUrl,
-                      })}
-                      name={diaochanShingiHeroTpl.name}
-                      element={diaochanShingiHeroTpl.element}
-                      size="md"
-                    />
-                    <span className="text-[10px] font-bold text-[#FCA5A5]">초선(신기)</span>
-                  </button>
-                )}
-              </div>
-
-              <div className="min-w-0 flex-1 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-[#143242] border border-[#5EC4E8]/80 text-[10.5px] font-black text-[#9CE7FF]">
-                        신기 UI · 단독 특수 체계
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-[#1E2A36] border border-[#8BA3B8]/60 text-[10.5px] font-bold text-[#DCE8F2]">
-                        {paladinState.unlocked
-                          ? `성약 축성 Lv.${paladinState.consecrationLevel} / ${PALADIN_SANCTUARY_MAX_LEVEL}`
-                          : '미봉헌 (개방 필요)'}
-                      </span>
-                    </div>
-                    <h2 className="mt-1 text-base @xl:text-lg font-display font-bold text-[#EAF6FF]">
-                      성약 신기 제단 · 허저(팔라딘) &amp; 초선(신기)
-                    </h2>
-                  </div>
-
+            <div className="relative z-10 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {!paladinState.unlocked ? (() => {
-                      const unlockEval = evaluatePaladinSanctuaryUnlock({
-                        roster,
-                        buildings,
-                        conqueredProvinceIds,
-                        highestDifficultyCleared,
-                        gold,
-                        refinementStones,
-                        iron,
-                        citadelWorkshopMaterials,
-                      });
-                      const req = PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS;
-                      return (
-                        <button
-                          type="button"
-                          data-testid="unlock-paladin-sanctuary"
-                          onClick={() => {
-                            const res = onUnlockPaladinSanctuary?.();
-                            if (res) {
-                              setPaladinFeedback({ text: res.message, tone: res.ok ? 'INFO' : 'WARN' });
-                            }
-                          }}
-                          className={`px-3.5 py-2 rounded-lg text-xs font-extrabold shadow whitespace-nowrap cursor-pointer ${
-                            unlockEval.canUnlock
-                              ? 'bg-gradient-to-b from-[#6BD0F2] to-[#2B7899] hover:brightness-110 text-[#07131A]'
-                              : 'bg-[#1D2B36] border border-[#567488] text-[#B8D4E6] hover:border-[#6BD0F2]'
-                          }`}
-                        >
-                          제단 봉헌 개방 (은화 {req.goldCost.toLocaleString()} · 연마석 {req.stonesCost} · 철광 {req.ironCost} · 현철괴 {req.workshopMaterials.heavenly_iron_ingot ?? 4})
-                        </button>
-                      );
-                    })() : paladinState.consecrationLevel < PALADIN_SANCTUARY_MAX_LEVEL ? (
+                    <span className="px-2 py-0.5 rounded bg-[#143242] border border-[#5EC4E8]/80 text-[10.5px] font-black text-[#9CE7FF]">
+                      신기 UI · 성약 신기 제단
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#1E2A36] border border-[#8BA3B8]/60 text-[10.5px] font-bold text-[#DCE8F2]">
+                      {paladinState.unlocked
+                        ? `성약 축성 Lv.${paladinState.consecrationLevel} / ${PALADIN_SANCTUARY_MAX_LEVEL}`
+                        : '미봉헌 (개방 필요)'}
+                    </span>
+                  </div>
+                  <h2 className="mt-1 text-base @xl:text-lg font-display font-bold text-[#EAF6FF]">
+                    성약 신기 제단 · 4인의 특별 신기장수
+                  </h2>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {!paladinState.unlocked ? (() => {
+                    const unlockEval = evaluatePaladinSanctuaryUnlock({
+                      roster,
+                      buildings,
+                      conqueredProvinceIds,
+                      highestDifficultyCleared,
+                      gold,
+                      refinementStones,
+                      iron,
+                      citadelWorkshopMaterials,
+                    });
+                    const req = PALADIN_SANCTUARY_UNLOCK_REQUIREMENTS;
+                    return (
                       <button
                         type="button"
-                        data-testid="upgrade-paladin-sanctuary"
+                        data-testid="unlock-paladin-sanctuary"
                         onClick={() => {
-                          const res = onUpgradePaladinSanctuary?.();
+                          const res = onUnlockPaladinSanctuary?.();
                           if (res) {
                             setPaladinFeedback({ text: res.message, tone: res.ok ? 'INFO' : 'WARN' });
                           }
                         }}
-                        className="px-3.5 py-2 rounded-lg bg-gradient-to-b from-[#6BD0F2] to-[#2B7899] hover:brightness-110 text-[#07131A] text-xs font-extrabold shadow whitespace-nowrap cursor-pointer"
+                        className={`px-3.5 py-2 rounded-lg text-xs font-extrabold shadow whitespace-nowrap cursor-pointer ${
+                          unlockEval.canUnlock
+                            ? 'bg-gradient-to-b from-[#6BD0F2] to-[#2B7899] hover:brightness-110 text-[#07131A]'
+                            : 'bg-[#1D2B36] border border-[#567488] text-[#B8D4E6] hover:border-[#6BD0F2]'
+                        }`}
                       >
-                        축성 Lv.{paladinState.consecrationLevel + 1} 승급 (은화 {paladinUpgradeCost.gold.toLocaleString()} · 연마석 {paladinUpgradeCost.stones} · 철광 {paladinUpgradeCost.iron})
+                        제단 봉헌 개방 (은화 {req.goldCost.toLocaleString()} · 연마석 {req.stonesCost} · 철광 {req.ironCost} · 현철괴 {req.workshopMaterials.heavenly_iron_ingot ?? 4})
                       </button>
-                    ) : (
-                      <span className="px-3 py-1.5 rounded-lg bg-[#15342B] border border-[#58C496] text-xs font-bold text-[#8FEBC0] whitespace-nowrap">
-                        최고 축성 Lv.{PALADIN_SANCTUARY_MAX_LEVEL} 완성
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <p className="text-xs text-[#C7D8E5] leading-relaxed">
-                  15살 때 잘못된 음식을 먹고 생사의 기로에서 열병을 앓은 뒤, 위나라의 호치 허저와는 전혀 다른 중세 철갑·카이트 실드·플랜지드 워해머의 <strong className="text-[#9CE7FF]">현실 기사도 규율</strong>에 눈뜬 이계 특별장수{' '}
-                  <button
-                    type="button"
-                    onClick={() => inspectHero('xuchu_paladin')}
-                    className="font-bold text-[#FFE29A] underline cursor-pointer"
-                  >
-                    허저(팔라딘)
-                  </button>
-                  만을 위한 성약 제단입니다. 극한 전장 정복과 치소 중건, 그리고 충분한 신기 재료를 모두 갖춘 군주만 봉헌할 수 있습니다.
-                </p>
-
-                {!paladinState.unlocked && (() => {
-                  const unlockEval = evaluatePaladinSanctuaryUnlock({
-                    roster,
-                    buildings,
-                    conqueredProvinceIds,
-                    highestDifficultyCleared,
-                    gold,
-                    refinementStones,
-                    iron,
-                    citadelWorkshopMaterials,
-                  });
-                  return (
-                    <div
-                      data-testid="paladin-unlock-checklist"
-                      className="rounded-lg border border-[#3B627A] bg-[#0B1721]/92 p-3 space-y-2"
+                    );
+                  })() : paladinState.consecrationLevel < PALADIN_SANCTUARY_MAX_LEVEL ? (
+                    <button
+                      type="button"
+                      data-testid="upgrade-paladin-sanctuary"
+                      onClick={() => {
+                        const res = onUpgradePaladinSanctuary?.();
+                        if (res) {
+                          setPaladinFeedback({ text: res.message, tone: res.ok ? 'INFO' : 'WARN' });
+                        }
+                      }}
+                      className="px-3.5 py-2 rounded-lg bg-gradient-to-b from-[#6BD0F2] to-[#2B7899] hover:brightness-110 text-[#07131A] text-xs font-extrabold shadow whitespace-nowrap cursor-pointer"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] font-extrabold text-[#9CE7FF]">
-                          성약 신기 제단 개방 선행 조건 ({unlockEval.checks.filter((c) => c.met).length}/{unlockEval.checks.length})
-                        </span>
-                        <span className="text-[10.5px] text-[#95B2C6]">
-                          초반 해금 불가 · 중후반 영토·치소·허저 육성 달성 시 개방
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 @sm:grid-cols-2 @xl:grid-cols-3 gap-1.5">
-                        {unlockEval.checks.map((chk) => (
-                          <div
-                            key={chk.id}
-                            className={`px-2 py-1 rounded border text-[11px] flex items-center justify-between gap-2 font-mono-num tabular-nums ${
-                              chk.met
-                                ? 'bg-[#102920] border-[#3C8B69]/70 text-[#9CF2C4]'
-                                : 'bg-[#181312] border-[#66413C]/70 text-[#E5B8B0]'
-                            }`}
-                          >
-                            <span className="truncate font-sans font-bold">
-                              {chk.met ? '✓ ' : '· '}
-                              {chk.label}
-                            </span>
-                            <span className="shrink-0 text-[10px] opacity-90">{chk.detail}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {paladinFeedback && (
-                  <div
-                    className={`rounded border px-3 py-1.5 text-xs font-semibold ${
-                      paladinFeedback.tone === 'WARN'
-                        ? 'border-[#8D4141] bg-[#281414] text-[#F5A8A8]'
-                        : 'border-[#3C839E] bg-[#102633] text-[#9CE7FF]'
-                    }`}
-                  >
-                    {paladinFeedback.text}
-                  </div>
-                )}
+                      축성 Lv.{paladinState.consecrationLevel + 1} 승급 (은화 {paladinUpgradeCost.gold.toLocaleString()} · 연마석 {paladinUpgradeCost.stones} · 철광 {paladinUpgradeCost.iron})
+                    </button>
+                  ) : (
+                    <span className="px-3 py-1.5 rounded-lg bg-[#15342B] border border-[#58C496] text-xs font-bold text-[#8FEBC0] whitespace-nowrap">
+                      최고 축성 Lv.{PALADIN_SANCTUARY_MAX_LEVEL} 완성
+                    </span>
+                  )}
+                </div>
               </div>
+
+              {/* 4인 신기장수 개별 선택 탭 */}
+              <div
+                data-testid="shingi-hero-selector"
+                className="grid grid-cols-2 @md:grid-cols-4 gap-2 pt-1"
+              >
+                {SHINGI_HERO_DEFS.map((def) => {
+                  const tpl = HERO_TEMPLATES[def.id];
+                  const inst = roster[def.id];
+                  const isSel = def.id === activeShingiDef.id;
+                  return (
+                    <button
+                      key={def.id}
+                      type="button"
+                      data-testid={`shingi-tab-${def.id}`}
+                      onClick={() => setSelectedShingiHeroId(def.id)}
+                      className={`flex items-center gap-2.5 p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                        isSel
+                          ? 'bg-[#122633]/95 border-[#6BD0F2] shadow-[0_0_16px_rgba(94,196,232,0.3)]'
+                          : 'bg-[#0B141C]/85 border-[#294052] hover:border-[#6BD0F2]/60 opacity-85 hover:opacity-100'
+                      }`}
+                    >
+                      {tpl && (
+                        <HeroPortrait
+                          src={resolveHeroPortraitUrl(inst, {
+                            inventory,
+                            specialRegiments,
+                            fallbackUrl: tpl.portraitUrl,
+                          })}
+                          name={tpl.name}
+                          element={tpl.element}
+                          size="sm"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-extrabold truncate" style={{ color: def.accent }}>
+                          {def.label}
+                        </div>
+                        <div className="text-[10px] text-[#B8CEDE] truncate">
+                          {inst ? `보유 · Lv.${inst.level}` : '미보유'}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {!paladinState.unlocked && (() => {
+                const unlockEval = evaluatePaladinSanctuaryUnlock({
+                  roster,
+                  buildings,
+                  conqueredProvinceIds,
+                  highestDifficultyCleared,
+                  gold,
+                  refinementStones,
+                  iron,
+                  citadelWorkshopMaterials,
+                });
+                return (
+                  <div
+                    data-testid="paladin-unlock-checklist"
+                    className="rounded-lg border border-[#3B627A] bg-[#0B1721]/92 p-3 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold text-[#9CE7FF]">
+                        성약 신기 제단 개방 선행 조건 ({unlockEval.checks.filter((c) => c.met).length}/{unlockEval.checks.length})
+                      </span>
+                      <span className="text-[10.5px] text-[#95B2C6]">
+                        초반 해금 불가 · 중후반 영토·치소·허저 육성 달성 시 개방
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 @sm:grid-cols-2 @xl:grid-cols-3 gap-1.5">
+                      {unlockEval.checks.map((chk) => (
+                        <div
+                          key={chk.id}
+                          className={`px-2 py-1 rounded border text-[11px] flex items-center justify-between gap-2 font-mono-num tabular-nums ${
+                            chk.met
+                              ? 'bg-[#102920] border-[#3C8B69]/70 text-[#9CF2C4]'
+                              : 'bg-[#181312] border-[#66413C]/70 text-[#E5B8B0]'
+                          }`}
+                        >
+                          <span className="truncate font-sans font-bold">
+                            {chk.met ? '✓ ' : '· '}
+                            {chk.label}
+                          </span>
+                          <span className="shrink-0 text-[10px] opacity-90">{chk.detail}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {paladinFeedback && (
+                <div
+                  className={`rounded border px-3 py-1.5 text-xs font-semibold ${
+                    paladinFeedback.tone === 'WARN'
+                      ? 'border-[#8D4141] bg-[#281414] text-[#F5A8A8]'
+                      : 'border-[#3C839E] bg-[#102633] text-[#9CE7FF]'
+                  }`}
+                >
+                  {paladinFeedback.text}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 @xl:grid-cols-12 gap-3">
-            {/* Left: 축성 능력치 & 허저(팔라딘) 실전 수치 */}
+          {/* 선택된 단일 신기장수 전용 영역 (각 장수 완전 분리 표시) */}
+          <div
+            data-testid={`shingi-active-hero-panel-${activeShingiDef.id}`}
+            className="grid grid-cols-1 @xl:grid-cols-12 gap-3"
+          >
+            {/* Left: 선택 장수 단독 프로필 + 전용 스킬 3종 */}
             <div className="@xl:col-span-5 space-y-3">
-              <div className="rounded-xl border border-[#3D6078] bg-[#101820] p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-xs font-bold text-[#9CE7FF]">
-                    현재 성약 축성 가호 ({paladinActiveVow.name})
-                  </div>
-                  <span className="text-[11px] font-mono-num text-[#7BE3B5]">
-                    {paladinBonuses.active ? '전장 적용 중' : '미봉헌 대기'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono-num">
-                  <div className="px-2 py-1.5 rounded bg-[#16222D] text-[#D7E8F5] flex justify-between">
-                    <span>무력 / 통솔</span>
-                    <strong className="text-[#9CE7FF]">+{paladinBonuses.coreStr} / +{paladinBonuses.coreLdr}</strong>
-                  </div>
-                  <div className="px-2 py-1.5 rounded bg-[#16222D] text-[#D7E8F5] flex justify-between">
-                    <span>공격 / 방어</span>
-                    <strong className="text-[#9CE7FF]">+{paladinBonuses.atkPct}% / +{paladinBonuses.defPct}%</strong>
-                  </div>
-                  <div className="px-2 py-1.5 rounded bg-[#16222D] text-[#D7E8F5] flex justify-between">
-                    <span>체력 / 피해경감</span>
-                    <strong className="text-[#8CE6B4]">+{paladinBonuses.hpPct}% / +{paladinBonuses.dmgReductionPct}%</strong>
-                  </div>
-                  <div className="px-2 py-1.5 rounded bg-[#16222D] text-[#D7E8F5] flex justify-between">
-                    <span>치명 / 방어관통</span>
-                    <strong className="text-[#F5D689]">+{paladinBonuses.critBonus}% / +{paladinBonuses.defPiercePct}%</strong>
-                  </div>
-                  <div className="px-2 py-1.5 rounded bg-[#16222D] text-[#D7E8F5] flex justify-between">
-                    <span>반격 위력</span>
-                    <strong className="text-[#F5D689]">+{paladinBonuses.counterDmgPct}%</strong>
-                  </div>
-                  <div className="px-2 py-1.5 rounded bg-[#16222D] text-[#D7E8F5] flex justify-between">
-                    <span>개전 SP</span>
-                    <strong className="text-[#78C2FF]">+{paladinBonuses.startSp}</strong>
-                  </div>
-                </div>
-
-                {paladinDerivedStats && (
-                  <div className="pt-2 border-t border-[#294052] space-y-1">
-                    <div className="text-[11px] font-bold text-[#F5D689]">
-                      보유 중인 허저(팔라딘) 최종 반영 수치 (Lv.{paladinHeroInst?.level})
+              {activeShingiHeroTpl && (
+                <div className={`rounded-xl border p-3.5 space-y-3 ${activeShingiDef.panelClass}`}>
+                  <div className="flex items-start gap-3">
+                    <button
+                      type="button"
+                      onClick={() => inspectHero(activeShingiDef.id)}
+                      title={`${activeShingiDef.label} 상세 정보 보기`}
+                      className="shrink-0 cursor-pointer hover:scale-[1.03] transition-transform"
+                    >
+                      <HeroPortrait
+                        src={resolveHeroPortraitUrl(activeShingiHeroInst, {
+                          inventory,
+                          specialRegiments,
+                          fallbackUrl: activeShingiHeroTpl.portraitUrl,
+                        })}
+                        name={activeShingiHeroTpl.name}
+                        element={activeShingiHeroTpl.element}
+                        size="lg"
+                      />
+                    </button>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-black" style={{ color: activeShingiDef.accent }}>
+                          {activeShingiDef.label}
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${activeShingiDef.badgeClass}`}>
+                          EX 신기장수
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-semibold text-[#D7E8F5]">
+                        {activeShingiDef.subtitle}
+                      </div>
+                      <p className="text-[11px] text-[#C7D8E5] leading-relaxed">
+                        {activeShingiHeroTpl.bio}
+                      </p>
+                      {activeShingiHeroTpl.quote && (
+                        <p className="text-[10.5px] italic text-[#9CE7FF]/85">
+                          “{activeShingiHeroTpl.quote}”
+                        </p>
+                      )}
+                      {activeShingiDerivedStats ? (
+                        <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-mono-num text-[#EAF6FF]">
+                          <span>Lv.{activeShingiHeroInst?.level}</span>
+                          <span>HP {activeShingiDerivedStats.derived.maxHp.toLocaleString()}</span>
+                          <span>공격 {activeShingiDerivedStats.derived.atk.toLocaleString()}</span>
+                          <span>책략 {activeShingiDerivedStats.derived.mag.toLocaleString()}</span>
+                          <span>방어 {activeShingiDerivedStats.derived.def.toLocaleString()}</span>
+                          <span>치명 {activeShingiDerivedStats.derived.critRate}%</span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <span className="text-[10.5px] text-[#CFA4AD]">미보유 상태</span>
+                          {onOpenRecruit && (
+                            <button
+                              type="button"
+                              onClick={onOpenRecruit}
+                              className="px-2 py-0.5 rounded bg-gradient-to-r from-[#E5BC66] to-[#B7822E] text-[#1A1106] text-[10px] font-extrabold cursor-pointer hover:brightness-110"
+                            >
+                              상시 모집 이동
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <div className="flex flex-wrap gap-2 text-[11px] font-mono-num text-[#DCE8F2]">
-                      <span>HP {paladinDerivedStats.derived.maxHp.toLocaleString()}</span>
-                      <span>공격 {paladinDerivedStats.derived.atk.toLocaleString()}</span>
-                      <span>방어 {paladinDerivedStats.derived.def.toLocaleString()}</span>
-                      <span>치명 {paladinDerivedStats.derived.critRate}%</span>
+                  </div>
+
+                  {/* 현재 축성 가호 */}
+                  <div className="pt-2 border-t border-white/10 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[11px] font-bold text-[#9CE7FF]">
+                        성약 축성 가호 ({paladinActiveVow.name})
+                      </div>
+                      <span className="text-[10.5px] font-mono-num text-[#7BE3B5]">
+                        {activeShingiBonuses.active ? '전장 적용 중' : '미봉헌 대기'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 text-[10.5px] font-mono-num">
+                      <div className="px-2 py-1 rounded bg-black/30 text-[#D7E8F5] flex justify-between">
+                        <span>무력/통솔</span>
+                        <strong className="text-[#9CE7FF]">+{activeShingiBonuses.coreStr}/+{activeShingiBonuses.coreLdr}</strong>
+                      </div>
+                      <div className="px-2 py-1 rounded bg-black/30 text-[#D7E8F5] flex justify-between">
+                        <span>공격/방어</span>
+                        <strong className="text-[#9CE7FF]">+{activeShingiBonuses.atkPct}%/+{activeShingiBonuses.defPct}%</strong>
+                      </div>
+                      <div className="px-2 py-1 rounded bg-black/30 text-[#D7E8F5] flex justify-between">
+                        <span>체력/경감</span>
+                        <strong className="text-[#8CE6B4]">+{activeShingiBonuses.hpPct}%/+{activeShingiBonuses.dmgReductionPct}%</strong>
+                      </div>
+                      <div className="px-2 py-1 rounded bg-black/30 text-[#D7E8F5] flex justify-between">
+                        <span>치명/관통</span>
+                        <strong className="text-[#F5D689]">+{activeShingiBonuses.critBonus}%/+{activeShingiBonuses.defPiercePct}%</strong>
+                      </div>
                     </div>
                   </div>
-                )}
-              </div>
+                </div>
+              )}
 
-              {/* 전용 스킬 4종 바로보기 */}
-              <div className="rounded-xl border border-[#3D6078] bg-[#101820] p-3.5 space-y-2">
-                <div className="text-xs font-bold text-[#F5D689]">허저(팔라딘) 전용 무예 · 장비 스킬</div>
+              <div className={`rounded-xl border p-3.5 space-y-2 ${activeShingiDef.panelClass}`}>
+                <div className="text-xs font-bold text-[#F5D689]">
+                  {activeShingiDef.label} 전용 무예 · 신기 스킬
+                </div>
                 <div className="grid grid-cols-1 gap-1.5">
-                  {[
-                    'sig_xuchu_paladin_oath_hammer',
-                    'wpn_paladin_oath_smite',
-                    'arm_paladin_crusade_aegis',
-                  ].map((skId) => {
+                  {activeShingiDef.skills.map((skId) => {
                     const sk = SKILLS[skId];
                     if (!sk) return null;
                     return (
                       <button
                         key={skId}
                         type="button"
-                        onClick={() => inspectSkill(skId, 1, 'xuchu_paladin')}
-                        className="text-left p-2 rounded-lg border border-[#2C475A] hover:border-[#6BD0F2] bg-[#14202A] transition-colors cursor-pointer"
+                        onClick={() => inspectSkill(skId, 1, activeShingiDef.id)}
+                        className={`text-left p-2 rounded-lg border transition-colors cursor-pointer ${activeShingiDef.skillBtnClass}`}
                       >
                         <div className="flex items-center justify-between text-xs font-bold text-[#EAF6FF]">
                           <span>{sk.name}</span>
-                          <span className="text-[10.5px] font-mono-num text-[#78C2FF]">
+                          <span className="text-[10.5px] font-mono-num" style={{ color: activeShingiDef.accent }}>
                             {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
                           </span>
                         </div>
-                        <p className="text-[10.5px] text-[#B3C8D8] mt-0.5 line-clamp-1">{sk.description}</p>
+                        <p className="text-[10.5px] text-[#B3C8D8] mt-0.5 line-clamp-2">{sk.description}</p>
                       </button>
                     );
                   })}
                 </div>
               </div>
-
-              {/* 초선(신기) 전용 프로필 · 실전 수치 · 4대 스킬 */}
-              {diaochanShingiHeroTpl && (
-                <div
-                  data-testid="shingi-diaochan-panel"
-                  className="rounded-xl border border-[#8E4B5A] bg-gradient-to-br from-[#231016] via-[#170C10] to-[#10090C] p-3.5 space-y-2.5"
-                >
-                  <div className="flex items-start gap-3">
-                    <button
-                      type="button"
-                      onClick={() => inspectHero('diaochan_shingi')}
-                      title="초선(신기) 상세 정보 보기"
-                      className="shrink-0 cursor-pointer hover:scale-[1.03] transition-transform"
-                    >
-                      <HeroPortrait
-                        src={resolveHeroPortraitUrl(diaochanShingiHeroInst, {
-                          inventory,
-                          specialRegiments,
-                          fallbackUrl: diaochanShingiHeroTpl.portraitUrl,
-                        })}
-                        name={diaochanShingiHeroTpl.name}
-                        element={diaochanShingiHeroTpl.element}
-                        size="sm"
-                      />
-                    </button>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-extrabold text-[#FFD2DA]">
-                          초선(신기) · 무예 쌍절 검무
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[#3B1822] border border-[#D47387]/60 text-[10px] font-bold text-[#FFB8C6]">
-                          EX 특별 신기장수
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#E8CAD0] leading-relaxed">
-                        {diaochanShingiHeroTpl.bio}
-                      </p>
-                      {diaochanShingiDerivedStats ? (
-                        <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-mono-num text-[#F7E6EA]">
-                          <span>Lv.{diaochanShingiHeroInst?.level}</span>
-                          <span>HP {diaochanShingiDerivedStats.derived.maxHp.toLocaleString()}</span>
-                          <span>공격 {diaochanShingiDerivedStats.derived.atk.toLocaleString()}</span>
-                          <span>방어 {diaochanShingiDerivedStats.derived.def.toLocaleString()}</span>
-                          <span>치명 {diaochanShingiDerivedStats.derived.critRate}%</span>
-                        </div>
-                      ) : (
-                        <div className="text-[10.5px] text-[#CFA4AD]">
-                          미보유 상태 · 장수 모집 또는 특별 영입으로 확보 후 전용 신기 장비와 함께 운용하세요.
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 gap-1.5 pt-1 border-t border-[#4B232D]">
-                    {[
-                      'sig_diaochan_shingi_blade',
-                      'wpn_diaochan_shingi_strike',
-                      'arm_diaochan_shingi_veil',
-                    ].map((skId) => {
-                      const sk = SKILLS[skId];
-                      if (!sk) return null;
-                      return (
-                        <button
-                          key={skId}
-                          type="button"
-                          onClick={() => inspectSkill(skId, 1, 'diaochan_shingi')}
-                          className="text-left p-2 rounded-lg border border-[#5A2D38] hover:border-[#FCA5A5] bg-[#1D0E13] transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center justify-between text-xs font-bold text-[#FFE2E7]">
-                            <span>{sk.name}</span>
-                            <span className="text-[10.5px] font-mono-num text-[#FFB0BE]">
-                              {sk.isPassive ? '패시브' : `SP ${sk.spCost}`}
-                            </span>
-                          </div>
-                          <p className="text-[10.5px] text-[#D7B3BC] mt-0.5 line-clamp-1">
-                            {sk.description}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </div>
 
-            {/* Right: 3대 기사도 맹세 태세 전환 + 영웅급 성약 신기 2종 단조 */}
+            {/* Right: 맹세 태세 전환 + 선택 장수 전용 영웅급 신기 2종 단조 */}
             <div className="@xl:col-span-7 space-y-3">
               <div className="rounded-xl border border-[#3D6078] bg-[#101820] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-xs font-bold text-[#9CE7FF]">
                     ① 기사도 맹세 태세 전환 (전장 개시 시 자동 적용)
                   </div>
-                  <span className="text-[11px] text-[#9FB8CC]">원하는 태세를 클릭해 즉시 전환</span>
+                  <span className="text-[11px] text-[#9FB8CC]">신기장수 4인 전원 적용</span>
                 </div>
                 <div className="grid grid-cols-1 @md:grid-cols-3 gap-2.5">
                   {PALADIN_SANCTUARY_VOWS.map((vow) => {
@@ -2017,52 +2176,15 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#3D6078] bg-[#101820] p-3.5 space-y-2.5">
+              <div className={`rounded-xl border p-3.5 space-y-2.5 ${activeShingiDef.panelClass}`}>
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-xs font-bold text-[#F5D689]">
-                    ② 신기 전용 영웅급(EPIC) 장비 단조 (허저 팔라딘 · 초선 신기)
+                    ② {activeShingiDef.label} 전용 영웅급(EPIC) 신기 장비 단조
                   </div>
                   <span className="text-[11px] text-[#9FB8CC]">축성 Lv.2 / Lv.3 달성 시 단조 개방</span>
                 </div>
                 <div className="grid grid-cols-1 @md:grid-cols-2 gap-2.5">
-                  {[
-                    {
-                      id: 'wpn_paladin_oath_hammer',
-                      reqLv: 2,
-                      goldCost: 1200,
-                      ironCost: 40,
-                      stoneCost: 12,
-                      ownerLabel: '허저(팔라딘) 전용',
-                      ownerTone: 'border-[#488CA6] bg-[#102633] text-[#9CE7FF]',
-                    },
-                    {
-                      id: 'arm_paladin_crusade_plate',
-                      reqLv: 3,
-                      goldCost: 1400,
-                      ironCost: 50,
-                      stoneCost: 16,
-                      ownerLabel: '허저(팔라딘) 전용',
-                      ownerTone: 'border-[#488CA6] bg-[#102633] text-[#9CE7FF]',
-                    },
-                    {
-                      id: 'wpn_diaochan_shingi_glaive',
-                      reqLv: 2,
-                      goldCost: 1200,
-                      ironCost: 40,
-                      stoneCost: 12,
-                      ownerLabel: '초선(신기) 전용',
-                      ownerTone: 'border-[#B85E73] bg-[#2D141B] text-[#FFB8C6]',
-                    },
-                    {
-                      id: 'arm_diaochan_shingi_silkmail',
-                      reqLv: 3,
-                      goldCost: 1400,
-                      ironCost: 50,
-                      stoneCost: 16,
-                      ownerLabel: '초선(신기) 전용',
-                      ownerTone: 'border-[#B85E73] bg-[#2D141B] text-[#FFB8C6]',
-                    },
-                  ].map((spec) => {
+                  {activeShingiDef.relics.map((spec) => {
                     const tpl = ITEM_TEMPLATES[spec.id];
                     if (!tpl) return null;
                     const forged =
@@ -2099,8 +2221,8 @@ export const TroopHallView: React.FC<TroopHallViewProps> = ({
                               >
                                 {tpl.name} (영웅)
                               </button>
-                              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${spec.ownerTone}`}>
-                                {spec.ownerLabel}
+                              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${activeShingiDef.ownerTone}`}>
+                                {activeShingiDef.label} 전용
                               </span>
                             </div>
                             <div className="text-[10.5px] font-mono-num text-[#9CE7FF]">
