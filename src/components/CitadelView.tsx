@@ -2437,7 +2437,7 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
                 </div>
 
                 {/* Quick Buttons under nameplate */}
-                <div className="flex items-center gap-1.5 max-w-[78vw] @lg:max-w-[540px] @2xl:max-w-none overflow-x-auto no-scrollbar pb-0.5">
+                <div className="flex items-center gap-1.5 max-w-full @lg:max-w-[540px] @2xl:max-w-none overflow-x-auto no-scrollbar pb-0.5">
                   <button
                     type="button"
                     data-testid="chiso-quick-council"
@@ -2766,9 +2766,9 @@ export const CitadelView: React.FC<CitadelViewProps> = ({
 
               {/* Rotating Event Card (군웅축록) */}
               <div
-                className={`rounded-lg bg-[#231911]/92 border border-[#8A6A3E] shadow-lg ${
+                className={`rounded-lg bg-[#231911]/92 border border-[#8A6A3E] shadow-lg shrink-0 ${
                   compactLandscape
-                    ? 'hidden @2xl:block w-36 p-1.5 space-y-0.5 self-end'
+                    ? 'block w-36 p-1 space-y-0.5 self-end'
                     : 'w-full @lg:w-44 p-2 space-y-1 self-end'
                 }`}
               >

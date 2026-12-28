@@ -340,7 +340,12 @@ import {
   getTroopAttackVfxProfile,
 } from './BattleVfxLayer';
 import { SmartImg } from './SmartImg';
-import { BattleTerrainBackdrop } from './BattleTerrainBackdrop';
+import {
+  BattleTerrainBackdrop,
+  OpenWorldBiome,
+  pickRandomOpenWorldBiome,
+  syncTilesToOpenWorldBiome,
+} from './BattleTerrainBackdrop';
 import {
   BattleAuraLegendModal,
 } from './BattleAuraOverlays';
@@ -606,415 +611,16 @@ const TerrainTileArt: React.FC<{
   roadHint?: boolean;
   tileX?: number;
   tileY?: number;
-}> = React.memo(({ terrain, bridgeOrientation, tileX = 0, tileY = 0 }) => {
-  const seed = (tileX * 37 + tileY * 17) & 255;
-  const v = (seed % 100) / 100;
-
-  if (terrain === 'PLAIN') {
-    const flowerOn = seed % 5 === 0;
-    const tuftShift = (seed % 9) - 4;
-    return (
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
-          {/* Sunlit meadow turf patches */}
-          <ellipse cx={22 + tuftShift} cy={18 + (seed % 8)} rx="15" ry="7" fill="rgba(164, 198, 92, 0.24)" />
-          <ellipse cx={58 - tuftShift} cy={42 - (seed % 7)} rx="16" ry="8" fill="rgba(72, 108, 38, 0.20)" />
-          {/* Painted classic grass blade tufts */}
-          <path
-            d={`M${14 + tuftShift} 28 Q${12 + tuftShift} 22 ${10 + tuftShift} 19 M${14 + tuftShift} 28 Q${15 + tuftShift} 21 ${17 + tuftShift} 18 M${14 + tuftShift} 28 Q${17 + tuftShift} 23 ${20 + tuftShift} 21`}
-            stroke="rgba(196, 224, 128, 0.56)"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <path
-            d={`M${54 - tuftShift} 46 Q${52 - tuftShift} 40 ${50 - tuftShift} 37 M${54 - tuftShift} 46 Q${56 - tuftShift} 39 ${58 - tuftShift} 36`}
-            stroke="rgba(68, 98, 34, 0.52)"
-            strokeWidth="1.15"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <path
-            d={`M${40 + (tuftShift >> 1)} 22 Q${39 + (tuftShift >> 1)} 17 ${37 + (tuftShift >> 1)} 15 M${40 + (tuftShift >> 1)} 22 Q${42 + (tuftShift >> 1)} 17 ${44 + (tuftShift >> 1)} 15`}
-            stroke="rgba(178, 210, 108, 0.45)"
-            strokeWidth="1"
-            strokeLinecap="round"
-            fill="none"
-          />
-          {/* Subtle soil pebbles / wildflowers */}
-          {flowerOn && (
-            <>
-              <circle cx={26 + tuftShift} cy={40} r="1.4" fill="#FFF7D6" opacity="0.82" />
-              <circle cx={29 + tuftShift} cy={38} r="1.1" fill="#FDE047" opacity="0.78" />
-              <circle cx={60} cy={18} r="1.2" fill="#FFFBEB" opacity="0.72" />
-            </>
-          )}
-          <circle cx={18 + (seed % 14)} cy={48} r="1" fill="rgba(116, 98, 62, 0.35)" />
-          <circle cx={62 - (seed % 12)} cy={14} r="0.9" fill="rgba(116, 98, 62, 0.32)" />
-        </svg>
-      </div>
-    );
-  }
-  if (terrain === 'FOREST') {
-    const ox = (seed % 7) - 3;
-    const oy = (seed % 5) - 2;
-    return (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{
-          boxShadow: 'inset 0 0 0 1px rgba(108, 152, 72, 0.28), inset 0 0 12px rgba(12, 24, 8, 0.35)',
-        }}
-      >
-        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
-          {/* Deep cast tree shadows */}
-          <ellipse cx={24 + ox} cy={34 + oy} rx="14" ry="8" fill="rgba(14, 24, 10, 0.48)" />
-          <ellipse cx={58 - ox} cy={32} rx="14" ry="8.5" fill="rgba(14, 24, 10, 0.48)" />
-          <ellipse cx={42} cy={50 - oy} rx="16" ry="7.5" fill="rgba(14, 24, 10, 0.52)" />
-
-          {/* Tree 1 — Pine / conifer left */}
-          <rect x={18.5 + ox} y={28 + oy} width="3" height="8" rx="0.8" fill="#4A321D" />
-          <polygon points={`${20 + ox},${6 + oy} ${7 + ox},${24 + oy} ${33 + ox},${24 + oy}`} fill="#2E5422" stroke="#182E12" strokeWidth="0.8" />
-          <polygon points={`${20 + ox},${12 + oy} ${10 + ox},${29 + oy} ${30 + ox},${29 + oy}`} fill="#3C6B2C" stroke="#182E12" strokeWidth="0.7" />
-          <polygon points={`${20 + ox},${6 + oy} ${13 + ox},${18 + oy} ${20 + ox},${17 + oy}`} fill="rgba(128, 178, 86, 0.52)" />
-
-          {/* Tree 2 — Lush broadleaf crown right */}
-          <rect x={54.5 - ox} y={27} width="3.2" height="8.5" rx="0.8" fill="#4E3520" />
-          <circle cx={56 - ox} cy={20} r="12.5" fill="#2F5921" stroke="#162E10" strokeWidth="0.9" />
-          <circle cx={51 - ox} cy={17} r="8" fill="#497A32" />
-          <circle cx={61 - ox} cy={21} r="7.5" fill="#26471B" />
-          <circle cx={52 - ox} cy={13.5} r="4.5" fill="rgba(156, 206, 98, 0.58)" />
-
-          {/* Tree 3 — Center foreground dense canopy */}
-          <rect x={37.5} y={40 - oy} width="3.2" height="8.5" rx="0.8" fill="#462F1B" />
-          <circle cx={39} cy={34 - oy} r="13" fill="#356325" stroke="#173011" strokeWidth="0.9" />
-          <circle cx={33} cy={31 - oy} r="8" fill="#4F8435" />
-          <circle cx={45} cy={35 - oy} r="7.5" fill="#26491B" />
-          <circle cx={34.5} cy={27.5 - oy} r="4.6" fill="rgba(168, 214, 108, 0.62)" />
-
-          {/* Subtle woodland bush tuft */}
-          <circle cx={14} cy={47} r="4.5" fill="#2E5420" />
-          <circle cx={12.5} cy={45.5} r="2.6" fill="#508238" />
-          <circle cx={68} cy={48} r="4" fill="#2B4E1D" />
-          <circle cx={66.8} cy={46.5} r="2.2" fill="#4E7D34" />
-        </svg>
-      </div>
-    );
-  }
-  if (terrain === 'MOUNTAIN') {
-    return (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{
-          boxShadow: 'inset 0 0 0 1px rgba(176, 158, 128, 0.34), inset 0 0 10px rgba(24, 20, 14, 0.42)',
-        }}
-      >
-        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
-          {/* Rear crag peak */}
-          <polygon points="8,50 30,10 54,50" fill="#635849" stroke="#2D261D" strokeWidth="1" />
-          <polygon points="30,10 18,32 31,34 36,24" fill="#9E8F77" opacity="0.72" />
-          <polygon points="30,10 54,50 34,50" fill="rgba(34, 29, 22, 0.46)" />
-          {/* Foreground alpine peak */}
-          <polygon points="30,52 52,18 76,52" fill="#736654" stroke="#2D261D" strokeWidth="1" />
-          <polygon points="52,18 41,37 52,36" fill="#B6A58A" opacity="0.78" />
-          <polygon points="52,18 76,52 56,52" fill="rgba(32, 28, 21, 0.50)" />
-          {/* Snow-dusted crest tip on tallest peaks */}
-          <polygon points="30,10 25,19 30,17 34,19" fill="rgba(242, 238, 228, 0.65)" />
-          {/* Loose slope rocks */}
-          <ellipse cx="16" cy="49" rx="5" ry="2.6" fill="#5B5144" />
-          <ellipse cx="64" cy="51" rx="6" ry="2.8" fill="#4D4439" />
-        </svg>
-      </div>
-    );
-  }
-  if (terrain === 'RIVER' && bridgeOrientation) {
-    return (
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
-          {/* Flowing water shimmer under bridge */}
-          <path d="M4 12 Q24 6 44 13 T78 10" fill="none" stroke="rgba(186,230,253,0.42)" strokeWidth="1.4" className="anim-waterside-ripple" />
-          <path d="M4 48 Q26 42 48 49 T78 46" fill="none" stroke="rgba(125,211,252,0.38)" strokeWidth="1.3" className="anim-waterside-ripple" />
-          {bridgeOrientation === 'H' ? (
-            <g>
-              <rect x="0" y="16" width="80" height="28" fill="#A68255" stroke="#4D351C" strokeWidth="1.3" />
-              <line x1="0" y1="19" x2="80" y2="19" stroke="#DEC090" strokeWidth="1.4" />
-              <line x1="0" y1="41" x2="80" y2="41" stroke="#684724" strokeWidth="1.4" />
-              {[10, 20, 30, 40, 50, 60, 70].map((px) => (
-                <line key={px} x1={px} y1="17" x2={px} y2="43" stroke="#593D20" strokeWidth="0.9" />
-              ))}
-            </g>
-          ) : (
-            <g>
-              <rect x="23" y="0" width="34" height="60" fill="#A68255" stroke="#4D351C" strokeWidth="1.3" />
-              <line x1="26" y1="0" x2="26" y2="60" stroke="#DEC090" strokeWidth="1.4" />
-              <line x1="54" y1="0" x2="54" y2="60" stroke="#684724" strokeWidth="1.4" />
-              {[10, 20, 30, 40, 50].map((py) => (
-                <line key={py} x1="24" y1={py} x2="56" y2={py} stroke="#593D20" strokeWidth="0.9" />
-              ))}
-            </g>
-          )}
-        </svg>
-      </div>
-    );
-  }
-  if (terrain === 'RIVER') {
-    return (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{
-          boxShadow: 'inset 0 0 0 1px rgba(125, 211, 252, 0.28), inset 0 0 12px rgba(8, 36, 56, 0.42)',
-        }}
-      >
-        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
-          {/* Deep cobalt river current bands */}
-          <path d="M0 10 Q26 4 50 11 T80 8 L80 18 Q52 21 26 14 T0 19 Z" fill="rgba(56, 168, 210, 0.22)" />
-          <path d="M0 32 Q24 26 48 33 T80 29 L80 39 Q50 43 24 36 T0 41 Z" fill="rgba(16, 62, 92, 0.28)" />
-          {/* Crisp animated white-sky ripple crests */}
-          <path
-            d="M4 17 Q22 11 40 17 T76 14"
-            fill="none"
-            stroke="rgba(224, 246, 255, 0.62)"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            className="anim-waterside-ripple"
-          />
-          <path
-            d="M2 33 Q24 27 46 34 T78 30"
-            fill="none"
-            stroke="rgba(125, 211, 252, 0.56)"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            className="anim-waterside-ripple"
-            style={{ animationDelay: `${0.6 + v}s` }}
-          />
-          <path
-            d="M8 48 Q28 43 50 49 T76 45"
-            fill="none"
-            stroke="rgba(224, 242, 254, 0.42)"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-            className="anim-waterside-ripple"
-            style={{ animationDelay: '1.6s' }}
-          />
-          {/* Sunlit specular sparkles */}
-          <circle cx={22 + (seed % 16)} cy={24} r="1.2" fill="rgba(255,255,255,0.72)" />
-          <circle cx={56 - (seed % 12)} cy={41} r="1" fill="rgba(240,253,255,0.65)" />
-        </svg>
-      </div>
-    );
-  }
-  if (terrain === 'WATERSIDE') {
-    return (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{
-          boxShadow:
-            'inset 0 0 0 1px rgba(165, 243, 252, 0.48), inset 2px 2px 6px rgba(235, 214, 166, 0.34)',
-        }}
-      >
-        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
-          {/* Warm sandy & pebble shoreline bank */}
-          <path
-            d="M0 0 L54 0 Q42 18 22 28 Q10 34 0 38 Z"
-            fill="rgba(222, 196, 140, 0.68)"
-          />
-          <path
-            d="M0 0 L42 0 Q32 14 16 22 Q6 27 0 30 Z"
-            fill="rgba(240, 220, 174, 0.56)"
-          />
-          {/* Smooth wet river pebbles */}
-          <ellipse cx="11" cy="9" rx="4.4" ry="2.3" fill="#C4B08A" stroke="rgba(104,84,54,0.52)" strokeWidth="0.65" />
-          <ellipse cx="23" cy="7" rx="3.2" ry="1.8" fill="#A9997C" stroke="rgba(90,74,50,0.45)" strokeWidth="0.55" />
-          <ellipse cx="8" cy="18" rx="3.4" ry="1.9" fill="#B6A583" />
-          <ellipse cx="19" cy="16" rx="2.3" ry="1.4" fill="#D5C4A0" />
-          <circle cx="31" cy="11" r="1.5" fill="#A39276" />
-
-          {/* Shallow turquoise water caustic glints */}
-          <ellipse cx="52" cy="40" rx="15" ry="6" fill="rgba(125, 232, 244, 0.28)" />
-          <ellipse cx="36" cy="48" rx="11" ry="4.5" fill="rgba(186, 246, 255, 0.26)" />
-          <circle cx="58" cy="30" r="1.3" fill="rgba(240, 253, 255, 0.78)" />
-          <circle cx="44" cy="43" r="1.1" fill="rgba(240, 253, 255, 0.68)" />
-
-          {/* Animated white-cyan lapping foam wave crests */}
-          <path
-            d="M0 35 Q18 28 34 22 Q48 16 58 0"
-            fill="none"
-            stroke="rgba(240, 254, 255, 0.85)"
-            strokeWidth="2.3"
-            strokeLinecap="round"
-            className="anim-waterside-ripple"
-          />
-          <path
-            d="M8 44 Q28 37 46 31 Q62 24 74 12"
-            fill="none"
-            stroke="rgba(165, 243, 252, 0.70)"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            className="anim-waterside-ripple"
-            style={{ animationDelay: `${0.7 + v * 0.5}s` }}
-          />
-          <path
-            d="M22 54 Q42 47 60 42 Q72 38 80 32"
-            fill="none"
-            stroke="rgba(125, 211, 252, 0.56)"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-            className="anim-waterside-ripple"
-            style={{ animationDelay: '1.8s' }}
-          />
-
-          {/* Graceful shoreline reeds */}
-          <path
-            d="M66 25 Q68 15 71 7 M69 26 Q72 17 76 11 M63 24 Q62 15 60 9"
-            stroke="#4F8A48"
-            strokeWidth="1.45"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <path d="M66 25 Q69 19 72 16" stroke="#8CC278" strokeWidth="0.9" fill="none" />
-        </svg>
-      </div>
-    );
-  }
-  if (terrain === 'SWAMP') {
-    return (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{
-          boxShadow:
-            'inset 0 0 0 1px rgba(142, 166, 92, 0.48), inset 0 0 11px rgba(14, 22, 12, 0.62)',
-        }}
-      >
-        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
-          {/* Irregular muddy olive outer moss bank & dark stagnant pool */}
-          <path
-            d="M8 34 Q12 16 38 14 Q65 13 72 34 Q69 51 40 53 Q11 52 8 34 Z"
-            fill="rgba(20, 32, 19, 0.82)"
-            stroke="rgba(128, 150, 78, 0.60)"
-            strokeWidth="1.3"
-          />
-          <ellipse cx="40" cy="34" rx="22" ry="12" fill="rgba(32, 50, 30, 0.72)" />
-          <path
-            d="M24 28 Q38 22 54 28"
-            fill="none"
-            stroke="rgba(176, 204, 124, 0.42)"
-            strokeWidth="1.15"
-            strokeLinecap="round"
-          />
-
-          {/* Duckweed & mossy lily pads */}
-          <ellipse cx="28" cy="38" rx="4.6" ry="2.6" fill="#5A7E38" stroke="#30481D" strokeWidth="0.65" />
-          <path d="M28 38 L32.2 37" stroke="#182716" strokeWidth="0.9" />
-          <ellipse cx="52" cy="29" rx="3.8" ry="2.2" fill="#6B8E42" stroke="#30481D" strokeWidth="0.55" />
-          <circle cx="34" cy="44" r="1.6" fill="#7CA04B" opacity="0.9" />
-          <circle cx="38" cy="45" r="1.2" fill="#8FB058" opacity="0.82" />
-          <circle cx="48" cy="41" r="1.4" fill="#749446" opacity="0.85" />
-
-          {/* Animated murky bog gas bubbles */}
-          <circle
-            cx="32"
-            cy="31"
-            r="2.8"
-            fill="rgba(148, 186, 102, 0.22)"
-            stroke="rgba(204, 234, 148, 0.84)"
-            strokeWidth="1"
-            className="anim-swamp-bubble"
-            style={{ animationDelay: `${v * 0.8}s` }}
-          />
-          <circle
-            cx="47"
-            cy="35"
-            r="2.2"
-            fill="rgba(148, 186, 102, 0.18)"
-            stroke="rgba(204, 234, 148, 0.78)"
-            strokeWidth="0.9"
-            className="anim-swamp-bubble"
-            style={{ animationDelay: '1.15s' }}
-          />
-          <circle
-            cx="40"
-            cy="26"
-            r="1.7"
-            fill="none"
-            stroke="rgba(218, 240, 168, 0.72)"
-            strokeWidth="0.8"
-            className="anim-swamp-bubble"
-            style={{ animationDelay: '2.2s' }}
-          />
-
-          {/* Gnarled dark swamp root */}
-          <path d="M58 50 Q62 44 69 45 Q74 46 78 41" stroke="#4D3D24" strokeWidth="2.2" strokeLinecap="round" fill="none" />
-
-          {/* Tall brown-headed cattails (부들) on both banks */}
-          <path
-            d="M12 46 Q11 30 9 18 M15 47 Q17 32 19 22 M9 45 Q6 36 4 29"
-            stroke="#829D48"
-            strokeWidth="1.45"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <rect x="7.8" y="14.5" width="2.5" height="6.4" rx="1.2" fill="#633D22" />
-          <rect x="17.8" y="19" width="2.2" height="5.5" rx="1.1" fill="#5A361E" />
-
-          <path
-            d="M66 43 Q67 28 70 17 M63 42 Q61 31 59 24"
-            stroke="#84A04B"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <rect x="68.8" y="13.5" width="2.5" height="6.2" rx="1.2" fill="#633D22" />
-        </svg>
-      </div>
-    );
-  }
-  if (terrain === 'FORTRESS') {
-    return (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{
-          boxShadow: 'inset 0 0 0 1.5px rgba(218, 184, 118, 0.52), inset 0 0 10px rgba(28, 22, 14, 0.45)',
-        }}
-      >
-        <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
-          {/* Flagstone ashlar courtyard lines */}
-          <line x1="0" y1="20" x2="80" y2="20" stroke="rgba(44,36,26,0.45)" strokeWidth="0.9" />
-          <line x1="0" y1="40" x2="80" y2="40" stroke="rgba(44,36,26,0.45)" strokeWidth="0.9" />
-          <line x1="26" y1="0" x2="26" y2="20" stroke="rgba(44,36,26,0.4)" strokeWidth="0.9" />
-          <line x1="54" y1="0" x2="54" y2="20" stroke="rgba(44,36,26,0.4)" strokeWidth="0.9" />
-          <line x1="40" y1="20" x2="40" y2="40" stroke="rgba(44,36,26,0.4)" strokeWidth="0.9" />
-          <line x1="22" y1="40" x2="22" y2="60" stroke="rgba(44,36,26,0.4)" strokeWidth="0.9" />
-          <line x1="58" y1="40" x2="58" y2="60" stroke="rgba(44,36,26,0.4)" strokeWidth="0.9" />
-          {/* Top battlement crenellations */}
-          <rect x="4" y="2" width="12" height="5" fill="#A69780" stroke="#473B2D" strokeWidth="0.8" />
-          <rect x="24" y="2" width="12" height="5" fill="#A69780" stroke="#473B2D" strokeWidth="0.8" />
-          <rect x="44" y="2" width="12" height="5" fill="#A69780" stroke="#473B2D" strokeWidth="0.8" />
-          <rect x="64" y="2" width="12" height="5" fill="#A69780" stroke="#473B2D" strokeWidth="0.8" />
-          {/* Warm corner brazier glow */}
-          <circle cx="10" cy="11" r="3" fill="rgba(251, 191, 36, 0.36)" />
-          <circle cx="70" cy="11" r="3" fill="rgba(251, 191, 36, 0.36)" />
-        </svg>
-      </div>
-    );
-  }
+}> = React.memo(({ terrain }) => {
+  // Seamless 2D open-world landscape renders cleanly underneath via BattleTerrainBackdrop.
+  // No formal boxes or bridge overlays — only active fire-scorched cracks when ignited.
   if (terrain === 'SCORCHED') {
     return (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{
-          boxShadow: 'inset 0 0 0 1px rgba(234, 98, 48, 0.45)',
-        }}
-      >
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <svg viewBox="0 0 80 60" preserveAspectRatio="none" className="w-full h-full">
-          <path d="M12 18 L28 30 L20 46 M28 30 L52 24 L68 38 M52 24 L46 10" stroke="rgba(249, 115, 22, 0.46)" strokeWidth="1.2" fill="none" />
-          <circle cx="28" cy="30" r="2" fill="rgba(251, 191, 36, 0.58)" />
-          <circle cx="52" cy="24" r="1.6" fill="rgba(248, 113, 113, 0.62)" />
+          <path d="M16 20 Q30 31 24 44 M28 30 Q48 22 64 36 M48 24 L44 12" stroke="rgba(249, 115, 22, 0.56)" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+          <circle cx="28" cy="30" r="2.1" fill="rgba(251, 191, 36, 0.7)" />
+          <circle cx="52" cy="25" r="1.6" fill="rgba(248, 113, 113, 0.72)" />
         </svg>
       </div>
     );
@@ -2067,19 +1673,19 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
   const cellBg = isAoePreview
     ? 'rgba(234, 88, 12, 0.28)'
     : isReachable
-    ? 'rgba(110, 231, 183, 0.22)'
+    ? 'rgba(52, 211, 153, 0.16)'
     : isEnemyDirectRange
-    ? 'rgba(220, 38, 38, 0.24)'
+    ? 'rgba(220, 38, 38, 0.22)'
     : isEnemyMoveThreat
-    ? 'rgba(234, 122, 24, 0.20)'
+    ? 'rgba(234, 122, 24, 0.18)'
     : isEnemyMoveOnly
-    ? 'rgba(100, 116, 139, 0.16)'
+    ? 'rgba(100, 116, 139, 0.14)'
     : isGlobalThreat
-    ? 'rgba(201, 59, 59, 0.18)'
+    ? 'rgba(201, 59, 59, 0.16)'
     : isBossDangerTile
-    ? 'rgba(234, 88, 12, 0.16)'
+    ? 'rgba(234, 88, 12, 0.15)'
     : isSkillRange
-    ? 'rgba(245, 158, 11, 0.18)'
+    ? 'rgba(245, 158, 11, 0.16)'
     : 'transparent';
 
   const elemColor = unit ? ELEMENT_INFO[unit.element].color : '#94A3B8';
@@ -2116,20 +1722,15 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
       onMouseLeave={onCellLeave}
       style={{
         backgroundColor: cellBg,
-        boxShadow: isReachable
-          ? 'inset 0 0 0 1.5px rgba(167, 243, 208, 0.92), inset 0 0 12px rgba(74, 222, 128, 0.28)'
-          : isAttackable || isAoePreview
-          ? 'inset 0 0 0 1.5px rgba(252, 165, 165, 0.92), inset 0 0 10px rgba(239, 68, 68, 0.26)'
-          : undefined,
       }}
-      className={`relative border flex flex-col justify-between text-left transition-[border-color] duration-150 cursor-pointer touch-manipulation min-w-0 min-h-0 overflow-visible ${
-        isReachable || isAttackable ? 'rounded-[5px]' : 'rounded-none'
+      className={`relative border flex flex-col justify-between text-left cursor-pointer touch-manipulation min-w-0 min-h-0 overflow-visible ${
+        isReachable || isAttackable || isAoePreview ? 'rounded-[6px]' : 'rounded-none'
       } p-0 hover:z-[8] ${borderClass} ${
         isFlashing ? 'scale-[1.03] z-[15]' : ''
       } ${isCriticalLow ? 'ring-1 ring-inset ring-[#EF4444]/65' : ''} ${unit ? 'z-[2]' : 'z-[1]'}`}
     >
-      {/* Terrain Atmospheric Feature Overlay */}
-      <TerrainTileArt terrain={terrain} bridgeOrientation={bridgeOrientation} roadHint={roadHint} tileX={x} tileY={y} />
+      {/* Terrain Atmospheric Feature Overlay (dynamic scorch only) */}
+      <TerrainTileArt terrain={terrain} />
 
       {/* Directional Orange Movement Arrow tucked cleanly below centered 진격 label */}
       {moveDir && isReachable && !unit && (
@@ -2725,52 +2326,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
             <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#7F1D1D]/82 font-sans font-bold text-[#FEE2E2]">위험</span>
           ) : isBossDangerTile ? (
             <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#7C2D12]/84 font-sans font-bold text-[#FFEDD5]">보스예고</span>
-          ) : isHoveredCell ? (
-            <span className="inline-block max-w-full truncate px-1.5 py-0.5 rounded bg-[#1E1812]/92 border border-[#B89458]/90 text-[#FAF0DC] text-[9px] font-bold shadow">
-              {terrain === 'RIVER' && bridgeOrientation ? '다리' : TERRAIN_SHORT_BADGE[terrain]}
-            </span>
           ) : null}
-
-          {/* Permanent detailed terrain location badge on empty tiles (all terrains clearly labeled with tactical effect) */}
-          {!isHoveredCell && (
-            <span
-              data-testid={`empty-terrain-tag-${terrain}`}
-              className={`pointer-events-none absolute bottom-[2px] right-[2px] inline-flex items-center gap-[2px] rounded-[3px] px-[3px] py-[1px] font-sans font-black border leading-none shadow-sm ${
-                terrain === 'WATERSIDE'
-                  ? 'bg-[#0C3544]/92 border-[#67E8F9]/90 text-[#CFFAFE]'
-                  : terrain === 'SWAMP'
-                  ? 'bg-[#1C2816]/94 border-[#A3C46C]/90 text-[#E5F4C4]'
-                  : terrain === 'RIVER'
-                  ? bridgeOrientation
-                    ? 'bg-[#3D2B16]/90 border-[#D4B07A]/85 text-[#F5E0B5]'
-                    : 'bg-[#0E2F46]/92 border-[#7DD3FC]/85 text-[#BAE6FD]'
-                  : terrain === 'FORTRESS'
-                  ? 'bg-[#2E2212]/92 border-[#DFB970]/88 text-[#FDECC4]'
-                  : terrain === 'SCORCHED'
-                  ? 'bg-[#461A10]/92 border-[#F87171]/88 text-[#FED7D7]'
-                  : terrain === 'FOREST'
-                  ? 'bg-[#132C1A]/86 border-[#6EE7B7]/65 text-[#D1FAE5]'
-                  : terrain === 'MOUNTAIN'
-                  ? 'bg-[#272420]/88 border-[#D6CCC2]/65 text-[#F5EFE6]'
-                  : 'bg-[#1F2916]/62 border-[#A3B88C]/40 text-[#E7F0DC]/90'
-              }`}
-              style={{ fontSize: isVeryDenseBoard ? '6.2px' : isDenseBoard ? '7.2px' : '8.2px' }}
-            >
-              {terrain === 'RIVER' && bridgeOrientation
-                ? '다리'
-                : terrain === 'RIVER'
-                ? '여울'
-                : TERRAIN_MAP_LABEL[terrain]}
-              {!isVeryDenseBoard && !isDenseBoard && TERRAIN_INFO[terrain].defBonus > 0 && (
-                <span className="font-mono-num opacity-90 text-[7px]">
-                  방+{TERRAIN_INFO[terrain].defBonus}
-                </span>
-              )}
-              {!isVeryDenseBoard && !isDenseBoard && terrain === 'SWAMP' && (
-                <span className="opacity-90 text-[7px]">둔화</span>
-              )}
-            </span>
-          )}
         </div>
       )}
 
@@ -3052,7 +2608,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const activeSupplyDef = activeTrainingSupplyId
     ? TRAINING_SUPPLIES[activeTrainingSupplyId]
     : null;
-  const [tiles, setTiles] = useState<TerrainType[][]>(() => expandMissionTilesByTwoRows(mission.tiles));
+  const [openWorldBiome] = useState<OpenWorldBiome>(() =>
+    pickRandomOpenWorldBiome(mission.tiles)
+  );
+  const [tiles, setTiles] = useState<TerrainType[][]>(() =>
+    syncTilesToOpenWorldBiome(expandMissionTilesByTwoRows(mission.tiles), openWorldBiome)
+  );
   const [fireTileTimers, setFireTileTimers] = useState<Record<string, number>>({});
   const originalTilesRef = useRef<Record<string, TerrainType>>({});
   const fireTileTimersRef = useRef<Record<string, number>>({});
@@ -12038,412 +11599,419 @@ export const BattleView: React.FC<BattleViewProps> = ({
             compact || compactLandscape ? 'pb-[2px]' : 'pb-[3px]'
           }`}
         >
-          <div
-            className={`min-w-0 w-full flex flex-wrap @3xl:flex-nowrap items-center justify-between gap-1 rounded bg-gradient-to-b from-[#2B2219] to-[#1A140F] border border-[#9E7E4C] ${
-              compact || compactLandscape ? 'px-1.5 py-0.5' : 'px-1.5 py-[3px]'
-            } shadow-md`}
-          >
-            {/* Classic Two-Faction Stacked Ribbon Summary (Enemy Red / Ally Blue) */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1 shrink-0 min-w-0">
-              <div className="flex items-center gap-1.5 px-2 py-[3px] rounded-sm bg-gradient-to-r from-[#6B231E] via-[#4A1A16] to-[#2B1210] border border-[#B86852]/85 leading-none font-mono-num">
-                <span className="font-sans font-black text-[#FFE2D6] text-[10.5px] whitespace-nowrap">적군</span>
-                <span className="text-[10px] text-[#E6B8A6] whitespace-nowrap">총병력</span>
-                <strong className="text-[11px] font-black text-[#FFF5E8] tabular-nums">{battleFactionTotals.enemyTotalHp.toLocaleString()}</strong>
-                <span className="text-[10px] text-[#E6B8A6] whitespace-nowrap pl-1">부대</span>
-                <strong className="text-[10.5px] font-bold text-[#FFE8B3] tabular-nums">{battleFactionTotals.enemyCount}</strong>
-                <span className="text-[9.5px] text-[#D8B498] pl-1 whitespace-nowrap">
-                  {turn}턴 · {phase === 'ALLY' ? '아군' : '적군'}
-                </span>
-              </div>
+          {(() => {
+            const isCompactBar = compact || compactLandscape;
+            const btnPad = isCompactBar ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]';
 
-              <div className="flex items-center gap-1.5 px-2 py-[3px] rounded-sm bg-gradient-to-r from-[#1A3952] via-[#172C40] to-[#121D28] border border-[#6E9BBF]/85 leading-none font-mono-num">
-                <span className="font-sans font-black text-[#DCF0FF] text-[10.5px] whitespace-nowrap">아군</span>
-                <span className="text-[10px] text-[#A8CBE6] whitespace-nowrap">총병력</span>
-                <strong className="text-[11px] font-black text-[#F0F9FF] tabular-nums">{battleFactionTotals.allyTotalHp.toLocaleString()}</strong>
-                <span className="text-[10px] text-[#A8CBE6] whitespace-nowrap pl-1">부대</span>
-                <strong className="text-[10.5px] font-bold text-[#A7F3D0] tabular-nums">{battleFactionTotals.allyCount}</strong>
-                <button
-                  type="button"
-                  data-testid="battle-commander-points"
-                  onClick={() => {
-                    if (phase === 'ALLY' && !autoRunning && !endedRef.current) {
-                      setShowCommanderTacticsModal((v) => !v);
-                    }
-                  }}
-                  title="군주 책략 사용 (클릭)"
-                  className={`relative ml-1 overflow-hidden rounded-sm border px-1.5 py-[1.5px] inline-flex items-center gap-1 text-[10px] leading-none transition-colors ${
-                    phase === 'ALLY' && !autoRunning && !endedRef.current
-                      ? 'bg-[#3A2B16] hover:brightness-110 border-[#D9AE5B] text-[#FFF3CE] cursor-pointer'
-                      : 'bg-[#1D1812] border-[#59472E] text-[#9E8E78] cursor-default'
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-y-0 left-0 bg-[#D4A853]/35 pointer-events-none"
-                    style={{ width: `${Math.min(100, Math.max(0, commanderPoints))}%` }}
-                  />
-                  <Sparkles className="relative z-10 w-2.5 h-2.5 text-[#FDE047] shrink-0" />
-                  <span className="relative z-10 font-sans font-bold">군략</span>
-                  <span className="relative z-10 font-black tabular-nums">{commanderPoints}/100</span>
-                </button>
-              </div>
-
-              {!compact && (
-                <div className="hidden lg:flex items-center gap-1.5 pl-1 font-mono-num text-[10px]">
-                  <span className="text-[#93E5F8] font-bold whitespace-nowrap">
-                    전공 {meritScore}
+            const factionCluster = (
+              <div className="flex items-center gap-1 shrink-0 min-w-0">
+                <div className="flex items-center gap-1 px-1.5 py-[2px] rounded-sm bg-gradient-to-r from-[#6B231E] via-[#4A1A16] to-[#2B1210] border border-[#B86852]/85 leading-none font-mono-num">
+                  <span className="font-sans font-black text-[#FFE2D6] text-[10px] whitespace-nowrap">적</span>
+                  <strong className="text-[10.5px] font-black text-[#FFF5E8] tabular-nums">{battleFactionTotals.enemyTotalHp.toLocaleString()}</strong>
+                  <span className="text-[9.5px] text-[#E6B8A6] whitespace-nowrap tabular-nums">({battleFactionTotals.enemyCount})</span>
+                  <span className="text-[9px] text-[#D8B498] pl-0.5 whitespace-nowrap">
+                    {turn}T·{phase === 'ALLY' ? '아군' : '적군'}
                   </span>
-                  <span className="text-[#6E5C42]">·</span>
-                  <div
-                    className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#15181C] border border-[#364150]"
-                    title={`현재 기상: ${WEATHER_INFO[currentWeather].name} — 향후 4턴 기상 예보`}
+                </div>
+
+                <div className="flex items-center gap-1 px-1.5 py-[2px] rounded-sm bg-gradient-to-r from-[#1A3952] via-[#172C40] to-[#121D28] border border-[#6E9BBF]/85 leading-none font-mono-num">
+                  <span className="font-sans font-black text-[#DCF0FF] text-[10px] whitespace-nowrap">아</span>
+                  <strong className="text-[10.5px] font-black text-[#F0F9FF] tabular-nums">{battleFactionTotals.allyTotalHp.toLocaleString()}</strong>
+                  <span className="text-[9.5px] text-[#A8CBE6] whitespace-nowrap tabular-nums">({battleFactionTotals.allyCount})</span>
+                  <button
+                    type="button"
+                    data-testid="battle-commander-points"
+                    onClick={() => {
+                      if (phase === 'ALLY' && !autoRunning && !endedRef.current) {
+                        setShowCommanderTacticsModal((v) => !v);
+                      }
+                    }}
+                    title="군주 책략 사용 (클릭)"
+                    className={`relative ml-0.5 overflow-hidden rounded-sm border px-1.5 py-[1.5px] inline-flex items-center gap-0.5 text-[9.5px] leading-none transition-colors whitespace-nowrap shrink-0 ${
+                      phase === 'ALLY' && !autoRunning && !endedRef.current
+                        ? 'bg-[#3A2B16] hover:brightness-110 border-[#D9AE5B] text-[#FFF3CE] cursor-pointer'
+                        : 'bg-[#1D1812] border-[#59472E] text-[#9E8E78] cursor-default'
+                    }`}
                   >
-                    <span className="text-[9px] text-[#94A3B8] font-sans font-bold">예보</span>
-                    {weatherForecast.map((w, idx) => {
-                      const label =
-                        w === 'CLEAR' ? '☀' : w === 'WIND' ? '風' : w === 'RAIN' ? '雨' : w === 'FOG' ? '霧' : '雪';
-                      const color =
-                        w === 'CLEAR'
-                          ? '#FDE047'
-                          : w === 'WIND'
-                          ? '#5EEAD4'
-                          : w === 'RAIN'
-                          ? '#60A5FA'
-                          : w === 'FOG'
-                          ? '#CBD5E1'
-                          : '#E0F2FE';
-                      return (
-                        <span
-                          key={idx}
-                          title={`${turn + idx + 1}턴 예보: ${WEATHER_INFO[w].name}`}
-                          className="inline-flex items-center gap-0.5 text-[10px] font-bold"
-                          style={{ color }}
-                        >
-                          <span className="text-[8px] text-[#64748B]">{turn + idx + 1}</span>
-                          <span>{label}</span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                  {hoveredCell && tiles[hoveredCell.y]?.[hoveredCell.x] && (() => {
-                    const ht = tiles[hoveredCell.y][hoveredCell.x];
-                    const suitLabel =
-                      ht === 'PLAIN'
-                        ? '평지·적합'
-                        : ht === 'FOREST'
-                        ? '산림·은신'
-                        : ht === 'MOUNTAIN'
-                        ? '산악·험지'
-                        : ht === 'RIVER'
-                        ? '수상·도하'
-                        : ht === 'WATERSIDE'
-                        ? '물가·수공+12%'
-                        : ht === 'SWAMP'
-                        ? '늪·기병-20%'
-                        : ht === 'FORTRESS'
-                        ? '성채·방어'
-                        : '화계·피해';
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-0 left-0 bg-[#D4A853]/35 pointer-events-none"
+                      style={{ width: `${Math.min(100, Math.max(0, commanderPoints))}%` }}
+                    />
+                    <Sparkles className="relative z-10 w-2.5 h-2.5 text-[#FDE047] shrink-0" />
+                    <span className="relative z-10 font-sans font-bold">군략</span>
+                    <span className="relative z-10 font-black tabular-nums">{commanderPoints}</span>
+                  </button>
+                </div>
+              </div>
+            );
+
+            const meritWeatherCluster = (
+              <div className="flex items-center gap-1.5 font-mono-num text-[10px] shrink-0">
+                <span className="text-[#93E5F8] font-bold whitespace-nowrap">
+                  전공 {meritScore}
+                </span>
+                <div
+                  className="flex items-center gap-1 px-1.5 py-[1px] rounded bg-[#15181C] border border-[#364150]"
+                  title={`현재 기상: ${WEATHER_INFO[currentWeather].name} — 향후 4턴 기상 예보`}
+                >
+                  <span className="text-[9px] text-[#94A3B8] font-sans font-bold">예보</span>
+                  {weatherForecast.map((w, idx) => {
+                    const label =
+                      w === 'CLEAR' ? '☀' : w === 'WIND' ? '風' : w === 'RAIN' ? '雨' : w === 'FOG' ? '霧' : '雪';
+                    const color =
+                      w === 'CLEAR'
+                        ? '#FDE047'
+                        : w === 'WIND'
+                        ? '#5EEAD4'
+                        : w === 'RAIN'
+                        ? '#60A5FA'
+                        : w === 'FOG'
+                        ? '#CBD5E1'
+                        : '#E0F2FE';
                     return (
-                      <span className="px-1.5 py-0.5 rounded bg-[#181512] border border-[#463A2E] text-[#DFD0B8] font-sans font-bold whitespace-nowrap">
-                        {suitLabel}
+                      <span
+                        key={idx}
+                        title={`${turn + idx + 1}턴 예보: ${WEATHER_INFO[w].name}`}
+                        className="inline-flex items-center gap-0.5 text-[9.5px] font-bold whitespace-nowrap"
+                        style={{ color }}
+                      >
+                        <span className="text-[8px] text-[#64748B]">{turn + idx + 1}</span>
+                        <span>{label}</span>
                       </span>
                     );
-                  })()}
+                  })}
                 </div>
-              )}
-            </div>
+                {!isCompactBar && hoveredCell && tiles[hoveredCell.y]?.[hoveredCell.x] && (() => {
+                  const ht = tiles[hoveredCell.y][hoveredCell.x];
+                  const suitLabel =
+                    ht === 'PLAIN'
+                      ? '평지·적합'
+                      : ht === 'FOREST'
+                      ? '산림·은신'
+                      : ht === 'MOUNTAIN'
+                      ? '산악·험지'
+                      : ht === 'RIVER'
+                      ? '수상·도하'
+                      : ht === 'WATERSIDE'
+                      ? '물가·수공+12%'
+                      : ht === 'SWAMP'
+                      ? '늪·기병-20%'
+                      : ht === 'FORTRESS'
+                      ? '성채·방어'
+                      : '화계·피해';
+                  return (
+                    <span className="px-1.5 py-0.5 rounded bg-[#181512] border border-[#463A2E] text-[#DFD0B8] font-sans font-bold whitespace-nowrap">
+                      {suitLabel}
+                    </span>
+                  );
+                })()}
+              </div>
+            );
 
-            {/* Right Cluster: Battle Action Controls */}
-            <div className={`flex items-center shrink-0 ${compact || compactLandscape ? 'gap-1' : 'gap-1.5'}`}>
-              {onToggleForcedLandscape && (
+            const primaryControls = (
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  data-testid="battle-toggle-forced-landscape"
-                  onClick={onToggleForcedLandscape}
-                  title="강제 가로모드 전환"
-                  className={`inline-flex items-center gap-0.5 ${
-                    compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                  } rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                    forcedLandscape
-                      ? 'bg-[#1D352B] border-[#4CA97E]/75 text-[#9CF0C4]'
-                      : 'bg-[#20252E] border-transparent text-[#B8A890]'
+                  data-testid="mobile-tactical-drawer-btn"
+                  onClick={() => setShowMobileTacticalDrawer((v) => !v)}
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                    showMobileTacticalDrawer
+                      ? 'bg-[#2C241B] border border-[#7C6A52] text-[#F5EFE2]'
+                      : 'bg-[#20252E] text-[#E6D6B8]'
                   }`}
                 >
-                  <RotateCw className="w-3 h-3" />
-                  가로
+                  <Eye className="w-3 h-3" />
+                  정보
                 </button>
-              )}
 
-              <button
-                type="button"
-                onClick={() => setInspectMode((v) => !v)}
-                data-testid="toggle-enemy-inspect-mode"
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded font-semibold border cursor-pointer whitespace-nowrap shrink-0 ${
-                  inspectMode
-                    ? 'bg-[#6A2B1D] border-[#F5B041] text-[#FFF3D1]'
-                    : 'bg-[#20252E] border-transparent text-[#D6C4A6] hover:bg-[#2B313D]'
-                }`}
-              >
-                <Crosshair className="w-3 h-3" />
-                정찰
-              </button>
+                {!compact && (
+                  <button
+                    type="button"
+                    data-testid="toggle-right-inspector-btn"
+                    onClick={() => setShowRightInspector((v) => !v)}
+                    title={showRightInspector ? '우측 패널 접기 (전장 넓게 보기)' : '우측 장수 정보 패널 열기'}
+                    className={`hidden xl:inline-flex items-center gap-1 px-1.5 py-1 text-[11px] rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 border ${
+                      showRightInspector
+                        ? 'bg-[#261E16] border-[#6E5636] text-[#E6D6B8] hover:bg-[#33281E]'
+                        : 'bg-[#1D352B] border-[#4CA97E]/80 text-[#9CF0C4] hover:brightness-110'
+                    }`}
+                  >
+                    {showRightInspector ? (
+                      <>
+                        <PanelRightClose className="w-3 h-3" />
+                        전장넓게
+                      </>
+                    ) : (
+                      <>
+                        <PanelRightOpen className="w-3 h-3" />
+                        패널열기
+                      </>
+                    )}
+                  </button>
+                )}
 
-              <button
-                type="button"
-                onClick={() => setShowAllEnemyThreat((v) => !v)}
-                data-testid="toggle-all-enemy-threat"
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded font-semibold border cursor-pointer whitespace-nowrap shrink-0 ${
-                  showAllEnemyThreat
-                    ? 'bg-[#6E1F1B] border-[#FF7664] text-[#FFE4E0]'
-                    : 'bg-[#20252E] border-transparent text-[#F0A095] hover:bg-[#2B313D]'
-                }`}
-              >
-                <AlertTriangle className="w-3 h-3" />
-                위험
-              </button>
+                <button
+                  type="button"
+                  data-testid="battle-speed-toggle"
+                  onClick={() => setBattleSpeed((s) => (s === 1 ? 2 : s === 2 ? 3 : 1))}
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded font-mono-num font-bold cursor-pointer whitespace-nowrap shrink-0 ${
+                    battleSpeed === 3
+                      ? 'bg-[#4B2014] text-[#FFB26B] border border-[#E07A47]'
+                      : battleSpeed === 2
+                      ? 'bg-[#362916] text-[#F5B041]'
+                      : 'bg-[#20252E] text-[#C6CBD4]'
+                  }`}
+                >
+                  <Gauge className="w-3 h-3" />
+                  {battleSpeed}x
+                </button>
 
-              <button
-                type="button"
-                data-testid="battle-toggle-vfx-intensity"
-                onClick={() => {
-                  const next: SkillVfxIntensity =
-                    skillVfxIntensity === 'HIGH' ? 'NORMAL' : skillVfxIntensity === 'NORMAL' ? 'LOW' : 'HIGH';
-                  setSkillVfxIntensity(next);
-                  try {
-                    window.localStorage.setItem('gunungjeon_vfx_intensity', next);
-                  } catch {
-                    // ignore storage errors
+                <button
+                  type="button"
+                  data-testid="battle-doctrine-btn"
+                  onClick={() =>
+                    setAutoDoctrine((prev) =>
+                      prev === 'BALANCED' ? 'AGGRESSIVE' : prev === 'AGGRESSIVE' ? 'DEFENSIVE' : 'BALANCED'
+                    )
                   }
-                }}
-                title="전투 스킬 이펙트 및 화면 흔들림 강도 전환"
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                  skillVfxIntensity === 'HIGH'
-                    ? 'bg-[#3B2111] border-[#F59E0B] text-[#FDE68A]'
-                    : skillVfxIntensity === 'NORMAL'
-                    ? 'bg-[#1D2B38] border-[#60A5FA] text-[#BFDBFE]'
-                    : 'bg-[#20252E] border-transparent text-[#9CA3AF]'
-                }`}
-              >
-                <Zap className="w-3 h-3" />
-                연출:{skillVfxIntensity === 'HIGH' ? '화려' : skillVfxIntensity === 'NORMAL' ? '기본' : '간소'}
-              </button>
-
-              <button
-                type="button"
-                data-testid="battle-toggle-aura-btn"
-                onClick={toggleAuraSystem}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setShowAuraLegendModal(true);
-                }}
-                title="전장 오라 표시 ON/OFF (군주·군사·통솔/무력/지력/매력 95+)"
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                  auraEnabled
-                    ? 'bg-[#2C241B] border-[#7C6A52] text-[#F5EFE2]'
-                    : 'bg-[#20252E] border-transparent text-[#9CA3AF]'
-                }`}
-              >
-                <Sparkles className="w-3 h-3" />
-                오라:{auraEnabled ? 'ON' : 'OFF'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowAuraLegendModal(true)}
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded bg-[#20252E] hover:bg-[#2C3340] font-semibold text-[#FDE68A] cursor-pointer whitespace-nowrap shrink-0`}
-                title="오라 우선순위 및 색상 안내"
-              >
-                오라규칙
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowFieldGuideModal(true)}
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded bg-[#20252E] hover:bg-[#2C3340] font-semibold text-[#D4A853] cursor-pointer whitespace-nowrap shrink-0`}
-                title="전장 도감"
-              >
-                <BookOpen className="w-3 h-3" />
-              </button>
-
-              <div className="inline-flex items-center gap-0.5 rounded border border-[#4E3B28] bg-[#19140E] px-1 py-[1px] shrink-0">
-                <button
-                  type="button"
-                  data-testid="battle-zoom-out"
-                  onClick={() => setBoardZoom((z) => clampBattleZoom(z - BATTLE_ZOOM_STEP))}
-                  title="전장 축소"
-                  className="p-0.5 text-[#D6C4A6] hover:text-[#FFE8B3] cursor-pointer"
+                  title="자동전투 전술 교리 전환 (균형 / 맹공 / 수비)"
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded font-bold border cursor-pointer whitespace-nowrap shrink-0 ${
+                    autoDoctrine === 'AGGRESSIVE'
+                      ? 'bg-[#4E1B16] border-[#E05A47] text-[#FFD8D0]'
+                      : autoDoctrine === 'DEFENSIVE'
+                      ? 'bg-[#172F46] border-[#6BB5F5] text-[#DCEFFF]'
+                      : 'bg-[#20252E] border-[#4A3B28] text-[#E5BC66]'
+                  }`}
                 >
-                  <ZoomOut className="w-3 h-3" />
+                  {autoDoctrine === 'AGGRESSIVE' ? '맹공' : autoDoctrine === 'DEFENSIVE' ? '수비' : '균형'}
                 </button>
-                <span className="font-mono-num text-[10px] font-bold text-[#E6D6B8] min-w-[32px] text-center">
-                  {Math.round(boardZoom * 100)}%
-                </span>
+
                 <button
                   type="button"
-                  data-testid="battle-zoom-in"
-                  onClick={() => setBoardZoom((z) => clampBattleZoom(z + BATTLE_ZOOM_STEP))}
-                  title="전장 확대"
-                  className="p-0.5 text-[#D6C4A6] hover:text-[#FFE8B3] cursor-pointer"
+                  onClick={() => setContinuousAuto((v) => !v)}
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                    continuousAuto ? 'bg-[#2E8B6E] text-white' : 'bg-[#20252E] text-[#4CA97E] hover:bg-[#27303D]'
+                  }`}
                 >
-                  <ZoomIn className="w-3 h-3" />
+                  <Bot className="w-3 h-3" />
+                  {continuousAuto ? '자동ON' : '자동'}
                 </button>
+
                 <button
                   type="button"
-                  data-testid="battle-zoom-reset"
+                  data-testid="battle-end-turn-btn"
+                  disabled={phase !== 'ALLY' || autoRunning}
                   onClick={() => {
-                    setBoardZoom(DEFAULT_BATTLE_ZOOM);
-                    setBoardPan({ x: 0, y: 0 });
+                    setRingUnitUid(null);
+                    setShowRingSkills(false);
+                    handleEndAllyPhase();
                   }}
-                  title="전체 맞춤 (45%)"
-                  className="inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-[#262018] hover:bg-[#362C20] text-[9.5px] font-bold text-[#E5BC66] cursor-pointer"
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded font-bold whitespace-nowrap shrink-0 ${
+                    phase === 'ALLY' && !autoRunning
+                      ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
+                      : 'bg-[#252A33] text-[#666F7E] cursor-not-allowed'
+                  }`}
                 >
-                  <Maximize2 className="w-2.5 h-2.5" />
-                  맞춤
+                  <SkipForward className="w-3 h-3" />
+                  턴종료
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    endedRef.current = true;
+                    clearAllBattleTimers();
+                    onRetreat();
+                  }}
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded bg-[#232832] hover:bg-[#313846] font-medium text-[#C6CBD4] cursor-pointer whitespace-nowrap shrink-0`}
+                >
+                  <LogOut className="w-3 h-3" />
+                  퇴각
                 </button>
               </div>
+            );
 
-              <button
-                type="button"
-                data-testid="mobile-tactical-drawer-btn"
-                onClick={() => setShowMobileTacticalDrawer((v) => !v)}
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                  showMobileTacticalDrawer
-                    ? 'bg-[#2C241B] border border-[#7C6A52] text-[#F5EFE2]'
-                    : 'bg-[#20252E] text-[#E6D6B8]'
-                }`}
-              >
-                <Eye className="w-3 h-3" />
-                정보
-              </button>
+            const utilityControls = (
+              <div className="flex items-center gap-1 shrink-0">
+                {onToggleForcedLandscape && (
+                  <button
+                    type="button"
+                    data-testid="battle-toggle-forced-landscape"
+                    onClick={onToggleForcedLandscape}
+                    title="강제 가로모드 전환"
+                    className={`inline-flex items-center gap-0.5 ${btnPad} rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                      forcedLandscape
+                        ? 'bg-[#1D352B] border-[#4CA97E]/75 text-[#9CF0C4]'
+                        : 'bg-[#20252E] border-transparent text-[#B8A890]'
+                    }`}
+                  >
+                    <RotateCw className="w-3 h-3" />
+                    가로
+                  </button>
+                )}
 
-              {!compact && (
                 <button
                   type="button"
-                  data-testid="toggle-right-inspector-btn"
-                  onClick={() => setShowRightInspector((v) => !v)}
-                  title={showRightInspector ? '우측 패널 접기 (전장 넓게 보기)' : '우측 장수 정보 패널 열기'}
-                  className={`hidden xl:inline-flex items-center gap-1 px-1.5 py-1 text-[11px] rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 border ${
-                    showRightInspector
-                      ? 'bg-[#261E16] border-[#6E5636] text-[#E6D6B8] hover:bg-[#33281E]'
-                      : 'bg-[#1D352B] border-[#4CA97E]/80 text-[#9CF0C4] hover:brightness-110'
+                  onClick={() => setInspectMode((v) => !v)}
+                  data-testid="toggle-enemy-inspect-mode"
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded font-semibold border cursor-pointer whitespace-nowrap shrink-0 ${
+                    inspectMode
+                      ? 'bg-[#6A2B1D] border-[#F5B041] text-[#FFF3D1]'
+                      : 'bg-[#20252E] border-transparent text-[#D6C4A6] hover:bg-[#2B313D]'
                   }`}
                 >
-                  {showRightInspector ? (
-                    <>
-                      <PanelRightClose className="w-3 h-3" />
-                      전장넓게
-                    </>
-                  ) : (
-                    <>
-                      <PanelRightOpen className="w-3 h-3" />
-                      패널열기
-                    </>
-                  )}
+                  <Crosshair className="w-3 h-3" />
+                  정찰
                 </button>
-              )}
 
-              <button
-                type="button"
-                data-testid="battle-speed-toggle"
-                onClick={() => setBattleSpeed((s) => (s === 1 ? 2 : s === 2 ? 3 : 1))}
-                className={`inline-flex items-center gap-0.5 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded font-mono-num font-bold cursor-pointer whitespace-nowrap shrink-0 ${
-                  battleSpeed === 3
-                    ? 'bg-[#4B2014] text-[#FFB26B] border border-[#E07A47]'
-                    : battleSpeed === 2
-                    ? 'bg-[#362916] text-[#F5B041]'
-                    : 'bg-[#20252E] text-[#C6CBD4]'
-                }`}
-              >
-                <Gauge className="w-3 h-3" />
-                {battleSpeed}x
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAllEnemyThreat((v) => !v)}
+                  data-testid="toggle-all-enemy-threat"
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded font-semibold border cursor-pointer whitespace-nowrap shrink-0 ${
+                    showAllEnemyThreat
+                      ? 'bg-[#6E1F1B] border-[#FF7664] text-[#FFE4E0]'
+                      : 'bg-[#20252E] border-transparent text-[#F0A095] hover:bg-[#2B313D]'
+                  }`}
+                >
+                  <AlertTriangle className="w-3 h-3" />
+                  위험
+                </button>
 
-              <button
-                type="button"
-                data-testid="battle-doctrine-btn"
-                onClick={() =>
-                  setAutoDoctrine((prev) =>
-                    prev === 'BALANCED' ? 'AGGRESSIVE' : prev === 'AGGRESSIVE' ? 'DEFENSIVE' : 'BALANCED'
-                  )
-                }
-                title="자동전투 전술 교리 전환 (균형 / 맹공 / 수비)"
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded font-bold border cursor-pointer whitespace-nowrap shrink-0 ${
-                  autoDoctrine === 'AGGRESSIVE'
-                    ? 'bg-[#4E1B16] border-[#E05A47] text-[#FFD8D0]'
-                    : autoDoctrine === 'DEFENSIVE'
-                    ? 'bg-[#172F46] border-[#6BB5F5] text-[#DCEFFF]'
-                    : 'bg-[#20252E] border-[#4A3B28] text-[#E5BC66]'
-                }`}
-              >
-                {autoDoctrine === 'AGGRESSIVE' ? '맹공' : autoDoctrine === 'DEFENSIVE' ? '수비' : '균형'}
-              </button>
+                <button
+                  type="button"
+                  data-testid="battle-toggle-vfx-intensity"
+                  onClick={() => {
+                    const next: SkillVfxIntensity =
+                      skillVfxIntensity === 'HIGH' ? 'NORMAL' : skillVfxIntensity === 'NORMAL' ? 'LOW' : 'HIGH';
+                    setSkillVfxIntensity(next);
+                    try {
+                      window.localStorage.setItem('gunungjeon_vfx_intensity', next);
+                    } catch {
+                      // ignore storage errors
+                    }
+                  }}
+                  title="전투 스킬 이펙트 및 화면 흔들림 강도 전환"
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                    skillVfxIntensity === 'HIGH'
+                      ? 'bg-[#3B2111] border-[#F59E0B] text-[#FDE68A]'
+                      : skillVfxIntensity === 'NORMAL'
+                      ? 'bg-[#1D2B38] border-[#60A5FA] text-[#BFDBFE]'
+                      : 'bg-[#20252E] border-transparent text-[#9CA3AF]'
+                  }`}
+                >
+                  <Zap className="w-3 h-3" />
+                  연출:{skillVfxIntensity === 'HIGH' ? '화려' : skillVfxIntensity === 'NORMAL' ? '기본' : '간소'}
+                </button>
 
-              <button
-                onClick={() => setContinuousAuto((v) => !v)}
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                  continuousAuto ? 'bg-[#2E8B6E] text-white' : 'bg-[#20252E] text-[#4CA97E] hover:bg-[#27303D]'
-                }`}
-              >
-                <Bot className="w-3 h-3" />
-                {continuousAuto ? '자동ON' : '자동'}
-              </button>
+                <button
+                  type="button"
+                  data-testid="battle-toggle-aura-btn"
+                  onClick={toggleAuraSystem}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setShowAuraLegendModal(true);
+                  }}
+                  title="전장 오라 표시 ON/OFF (군주·군사·통솔/무력/지력/매력 95+)"
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                    auraEnabled
+                      ? 'bg-[#2C241B] border-[#7C6A52] text-[#F5EFE2]'
+                      : 'bg-[#20252E] border-transparent text-[#9CA3AF]'
+                  }`}
+                >
+                  <Sparkles className="w-3 h-3" />
+                  오라:{auraEnabled ? 'ON' : 'OFF'}
+                </button>
 
-              <button
-                type="button"
-                data-testid="battle-end-turn-btn"
-                disabled={phase !== 'ALLY' || autoRunning}
-                onClick={() => {
-                  setRingUnitUid(null);
-                  setShowRingSkills(false);
-                  handleEndAllyPhase();
-                }}
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded font-bold whitespace-nowrap shrink-0 ${
-                  phase === 'ALLY' && !autoRunning
-                    ? 'bg-[#D4A853] hover:bg-[#E1B764] text-[#111317] cursor-pointer'
-                    : 'bg-[#252A33] text-[#666F7E] cursor-not-allowed'
-                }`}
-              >
-                <SkipForward className="w-3 h-3" />
-                턴종료
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAuraLegendModal(true)}
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded bg-[#20252E] hover:bg-[#2C3340] font-semibold text-[#FDE68A] cursor-pointer whitespace-nowrap shrink-0`}
+                  title="오라 우선순위 및 색상 안내"
+                >
+                  오라규칙
+                </button>
 
-              <button
-                onClick={() => {
-                  endedRef.current = true;
-                  clearAllBattleTimers();
-                  onRetreat();
-                }}
-                className={`inline-flex items-center gap-1 ${
-                  compact || compactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]'
-                } rounded bg-[#232832] hover:bg-[#313846] font-medium text-[#C6CBD4] cursor-pointer whitespace-nowrap shrink-0`}
-              >
-                <LogOut className="w-3 h-3" />
-                퇴각
-              </button>
-            </div>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => setShowFieldGuideModal(true)}
+                  className={`inline-flex items-center gap-0.5 ${btnPad} rounded bg-[#20252E] hover:bg-[#2C3340] font-semibold text-[#D4A853] cursor-pointer whitespace-nowrap shrink-0`}
+                  title="전장 도감"
+                >
+                  <BookOpen className="w-3 h-3" />
+                  {isCompactBar && <span>도감</span>}
+                </button>
+
+                <div className="inline-flex items-center gap-0.5 rounded border border-[#4E3B28] bg-[#19140E] px-1 py-[1px] shrink-0">
+                  <button
+                    type="button"
+                    data-testid="battle-zoom-out"
+                    onClick={() => setBoardZoom((z) => clampBattleZoom(z - BATTLE_ZOOM_STEP))}
+                    title="전장 축소"
+                    className="p-0.5 text-[#D6C4A6] hover:text-[#FFE8B3] cursor-pointer"
+                  >
+                    <ZoomOut className="w-3 h-3" />
+                  </button>
+                  <span className="font-mono-num text-[9.5px] font-bold text-[#E6D6B8] min-w-[28px] text-center">
+                    {Math.round(boardZoom * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="battle-zoom-in"
+                    onClick={() => setBoardZoom((z) => clampBattleZoom(z + BATTLE_ZOOM_STEP))}
+                    title="전장 확대"
+                    className="p-0.5 text-[#D6C4A6] hover:text-[#FFE8B3] cursor-pointer"
+                  >
+                    <ZoomIn className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="battle-zoom-reset"
+                    onClick={() => {
+                      setBoardZoom(DEFAULT_BATTLE_ZOOM);
+                      setBoardPan({ x: 0, y: 0 });
+                    }}
+                    title="전체 맞춤 (45%)"
+                    className="inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-[#262018] hover:bg-[#362C20] text-[9.5px] font-bold text-[#E5BC66] cursor-pointer whitespace-nowrap"
+                  >
+                    <Maximize2 className="w-2.5 h-2.5" />
+                    맞춤
+                  </button>
+                </div>
+              </div>
+            );
+
+            if (isCompactBar) {
+              return (
+                <div className="w-full rounded bg-gradient-to-b from-[#2B2219] to-[#1A140F] border border-[#9E7E4C] px-1 py-[2px] shadow-md space-y-[2px]">
+                  {/* Row 1: Faction summary + PRIMARY actions ALWAYS visible & tappable */}
+                  <div className="min-w-0 w-full flex items-center justify-between gap-1 overflow-x-auto no-scrollbar">
+                    {factionCluster}
+                    {primaryControls}
+                  </div>
+                  {/* Row 2: Utility tools + Zoom + Merit + Weather forecast (scroll-safe) */}
+                  <div className="min-w-0 w-full flex items-center justify-between gap-1.5 border-t border-[#4B3926]/65 pt-[2px] overflow-x-auto no-scrollbar">
+                    {utilityControls}
+                    {meritWeatherCluster}
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div className="min-w-0 w-full flex items-center justify-between gap-1.5 rounded bg-gradient-to-b from-[#2B2219] to-[#1A140F] border border-[#9E7E4C] px-1.5 py-[3px] shadow-md overflow-x-auto no-scrollbar">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {factionCluster}
+                  <div className="hidden lg:flex items-center">{meritWeatherCluster}</div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {utilityControls}
+                  {primaryControls}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Conditional Skill/Tactic Aiming Banner or Battle Cry */}
           {(actionMode.kind === 'SKILL' || actionMode.kind === 'COMMANDER_TACTIC') ? (
@@ -12525,13 +12093,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
             <div
               key={lightningFlashKey}
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-[45] rounded-lg animate-pulse"
+              className="pointer-events-none absolute inset-0 z-[45] rounded-lg"
               style={{
                 background:
-                  'radial-gradient(circle at 60% 35%, rgba(224,242,254,0.42) 0%, rgba(56,189,248,0.18) 38%, transparent 72%)',
-                animationDuration: '320ms',
-                animationIterationCount: 1,
-                animationFillMode: 'forwards',
+                  'radial-gradient(circle at 60% 35%, rgba(224,242,254,0.34) 0%, rgba(56,189,248,0.12) 38%, transparent 72%)',
               }}
             />
           )}
@@ -12872,7 +12437,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               }
             >
               {/* Seamless painted terrain backdrop matching classical Three Kingdoms battlefields (Photos 3, 4, 6, 7) */}
-              <BattleTerrainBackdrop tiles={tiles} cols={cols} rows={rows} />
+              <BattleTerrainBackdrop tiles={tiles} cols={cols} rows={rows} biome={openWorldBiome} />
           {gridCells.map(({ x, y, tileKey }) => {
               const terrain = tiles[y]?.[x] ?? 'PLAIN';
               const tInfo = TERRAIN_INFO[terrain];
@@ -13021,20 +12586,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 attackPreviewDmg = Math.max(1, Math.round(est.estimatedDamage));
               }
 
-              const bridgeOrientation: 'H' | 'V' | null =
-                terrain === 'RIVER'
-                  ? tiles[y]?.[x - 1] &&
-                    tiles[y]?.[x - 1] !== 'RIVER' &&
-                    tiles[y]?.[x + 1] &&
-                    tiles[y]?.[x + 1] !== 'RIVER'
-                    ? 'H'
-                    : tiles[y - 1]?.[x] &&
-                      tiles[y - 1]?.[x] !== 'RIVER' &&
-                      tiles[y + 1]?.[x] &&
-                      tiles[y + 1]?.[x] !== 'RIVER'
-                    ? 'V'
-                    : null
-                  : null;
+              const bridgeOrientation: 'H' | 'V' | null = null;
               let moveDir: 'U' | 'D' | 'L' | 'R' | null = null;
               if (
                 phase === 'ALLY' &&
@@ -13120,17 +12672,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
           <BoardTrajectoryOverlay trajectories={trajectories} cols={cols} rows={rows} />
           <CritSkillParticleOverlay bursts={critParticleBursts} cols={cols} rows={rows} />
 
-          {/* Subtle Mid-Board Battle Frontline Atmosphere Divider (West Ally vs East Enemy) */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[2px] z-[12] opacity-35"
-            style={{
-              background: 'linear-gradient(180deg, transparent 0%, rgba(255,255,255,0.28) 25%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0.28) 75%, transparent 100%)',
-            }}
-          />
+          {/* Continuous open-world 2D battlefield — no artificial center seam line */}
 
           {/* AMBIENT WAR EMBERS & WEATHER ATMOSPHERE OVERLAYS (skipped in LOW VFX mode) */}
-          {skillVfxIntensity !== 'LOW' && <BattleAmbientOverlay weather={currentWeather} />}
+          {!compact && skillVfxIntensity !== 'LOW' && <BattleAmbientOverlay weather={currentWeather} />}
 
           {/* RADIAL COMMAND RING AROUND CLICKED UNIT */}
           {ringUnit && ringPos && phase === 'ALLY' && !autoRunning && (
@@ -13438,24 +12983,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           {/* Center announcement ribbon, bottom-left portrait strip, top-right status strip, and floating left unit drawer removed per user request */}
 
-          {/* Centered Classic Bottom Terrain Description Overlay (matches screenshot: 도로 (평지진형에 적합합니다.)) */}
-          {(pinnedTileCoords || hoveredCell || activeTileUnit) && !hoveredCombatForecast && !hoveredSkillForecast && (
-            <div
-              data-testid="persistent-terrain-desc-bar"
-              className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-[30] max-w-[92%] px-3.5 py-1 rounded bg-[#1A140E]/92 border border-[#A88652]/85 text-center shadow-lg"
-            >
-              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[11px] leading-snug">
-                <span className="font-bold text-[#FAF0DC]">{activeTileInfo.name}</span>
-                {activeTileUnit && (
-                  <span className="text-[#F5D689] font-semibold">
-                    · {activeTileUnit.name}
-                    {activeTileUnitMod ? ` (방${activeTileUnitMod.defBonusPct >= 0 ? `+${activeTileUnitMod.defBonusPct}` : activeTileUnitMod.defBonusPct}%/이동${activeTileUnitMod.moveCost})` : ''}
-                  </span>
-                )}
-                <span className="text-[#DDD0B6]">({activeTileInfo.desc})</span>
-              </div>
-            </div>
-          )}
+          {/* Floating bottom terrain description box removed for clean open-world view */}
 
           {/* Full-screen burst, speedlines, white flash, combo toast, and vignette flash removed for lag reduction */}
 

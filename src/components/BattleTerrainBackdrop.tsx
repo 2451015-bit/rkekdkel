@@ -1,367 +1,249 @@
 import React from 'react';
 import { TerrainType } from '../types/game';
+import { resolveOptimizedAssetUrl } from '../utils/assetUrl';
+
+export type OpenWorldBiome =
+  | 'DESERT'
+  | 'FOREST'
+  | 'FOREST_STREAM'
+  | 'FULL_WATER'
+  | 'MOUNTAIN';
+
+const ALL_BIOMES: OpenWorldBiome[] = [
+  'DESERT',
+  'FOREST',
+  'FOREST_STREAM',
+  'FULL_WATER',
+  'MOUNTAIN',
+];
+
+const BIOME_MAP_ASSETS: Record<OpenWorldBiome, string> = {
+  DESERT: '/src/assets/images/openworld_map_desert_1798444646695.jpg',
+  FOREST: '/src/assets/images/openworld_map_forest_1798444646262.jpg',
+  FOREST_STREAM: '/src/assets/images/openworld_map_forest_stream_1798444646387.jpg',
+  FULL_WATER: '/src/assets/images/openworld_map_full_water_1798444646439.jpg',
+  MOUNTAIN: '/src/assets/images/openworld_map_mountain_1798443843977.jpg',
+};
+
+const BIOME_FALLBACK_BG: Record<OpenWorldBiome, string> = {
+  DESERT: 'linear-gradient(135deg, #c79a52 0%, #dca95a 50%, #9b6c34 100%)',
+  FOREST: 'linear-gradient(135deg, #2d5a27 0%, #3d7533 50%, #1e3d1a 100%)',
+  FOREST_STREAM: 'linear-gradient(135deg, #2d5c2a 0%, #3e7634 65%, #2a6e82 100%)',
+  FULL_WATER: 'linear-gradient(135deg, #0d6296 0%, #1c9ec2 52%, #124d78 100%)',
+  MOUNTAIN: 'linear-gradient(135deg, #544d3e 0%, #756b52 50%, #34402a 100%)',
+};
+
+/**
+ * Picks a truly varied bridgeless 2D open-world biome for each battle:
+ * - Pure desert (no water)
+ * - Pure forest (no water)
+ * - Forest with minimal brook (tiny corner waterside only)
+ * - Pure water (expansive naval/boat waterside terrain)
+ * - Mountain pass
+ */
+export function pickRandomOpenWorldBiome(
+  missionTiles?: TerrainType[][],
+  roll?: number
+): OpenWorldBiome {
+  if (missionTiles && missionTiles.length > 0) {
+    let water = 0;
+    let total = 0;
+    for (let y = 0; y < missionTiles.length; y++) {
+      const row = missionTiles[y];
+      if (!row) continue;
+      for (let x = 0; x < row.length; x++) {
+        total++;
+        if (row[x] === 'RIVER' || row[x] === 'WATERSIDE') water++;
+      }
+    }
+    if (total > 0 && water / total >= 0.48) {
+      return 'FULL_WATER';
+    }
+  }
+  const r = typeof roll === 'number' ? Math.abs(roll) % 1 : Math.random();
+  return ALL_BIOMES[Math.min(ALL_BIOMES.length - 1, Math.floor(r * ALL_BIOMES.length))];
+}
+
+/**
+ * Synchronizes the actual playable terrain grid to the active open-world biome
+ * so terrain mechanics match what the player sees (no phantom water in deserts,
+ * minimal stream in forest-stream maps, expansive ship-friendly water in full-water maps).
+ */
+export function syncTilesToOpenWorldBiome(
+  baseTiles: TerrainType[][],
+  biome: OpenWorldBiome
+): TerrainType[][] {
+  const rows = baseTiles.length;
+  const cols = baseTiles[0]?.length ?? 0;
+  if (rows === 0 || cols === 0) return baseTiles;
+
+  return baseTiles.map((row, y) =>
+    row.map((cell, x) => {
+      const isFortress = cell === 'FORTRESS';
+      const isScorched = cell === 'SCORCHED';
+      if (isScorched) return 'SCORCHED';
+
+      const h = ((x * 37 + y * 73 + (x ^ y) * 17) & 1023) / 1023;
+      const edgeDist = Math.min(x, y, cols - 1 - x, rows - 1 - y);
+
+      if (biome === 'DESERT') {
+        // Pure desert: zero water, zero forest — open golden dunes & occasional rock ridges
+        if (isFortress) return 'FORTRESS';
+        if (cell === 'MOUNTAIN' || (edgeDist === 0 && h > 0.78)) return 'MOUNTAIN';
+        return 'PLAIN';
+      }
+
+      if (biome === 'FOREST') {
+        // Pure forest: zero water — lush woodland with sunlit dirt clearings
+        if (isFortress) return 'FORTRESS';
+        if (cell === 'MOUNTAIN' && edgeDist <= 1) return 'MOUNTAIN';
+        return h < 0.62 ? 'FOREST' : 'PLAIN';
+      }
+
+      if (biome === 'FOREST_STREAM') {
+        // Mostly forest with a very small shallow brook tucked in the far lower-right corner
+        if (isFortress) return 'FORTRESS';
+        const isTinyCornerBrook = x >= cols - 3 && y >= rows - 2 && x + y >= cols + rows - 4;
+        if (isTinyCornerBrook) return 'WATERSIDE';
+        if (cell === 'MOUNTAIN' && edgeDist <= 1 && x < cols - 3) return 'MOUNTAIN';
+        return h < 0.58 ? 'FOREST' : 'PLAIN';
+      }
+
+      if (biome === 'FULL_WATER') {
+        // Expansive open water arena favoring boat/naval formations almost everywhere
+        const isTinyIslet =
+          (x === 0 && y === 0) ||
+          (x === cols - 1 && y === rows - 1) ||
+          (x === 0 && y === rows - 1 && h > 0.6) ||
+          (x === cols - 1 && y === 0 && h > 0.6);
+        if (isTinyIslet) return 'PLAIN';
+        return edgeDist === 0 ? 'WATERSIDE' : 'WATERSIDE';
+      }
+
+      // MOUNTAIN: rocky ridges flanking a broad valley trail (no water)
+      if (isFortress) return 'FORTRESS';
+      if (edgeDist === 0 && h > 0.55) return 'MOUNTAIN';
+      if (cell === 'FOREST' || h > 0.7) return 'FOREST';
+      return 'PLAIN';
+    })
+  );
+}
 
 interface BattleTerrainBackdropProps {
   tiles: TerrainType[][];
   cols: number;
   rows: number;
+  biome?: OpenWorldBiome;
 }
 
 /**
- * Deterministic tile hash so adjacent terrain tiles look richly hand-painted
- * and naturally varied without flickering or runtime noise generation.
- */
-function tileHash(x: number, y: number): number {
-  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return n - Math.floor(n);
-}
-
-/**
- * Full-canvas classic Three Kingdoms SRPG painted tilemap backdrop.
- * Every single grid tile directly paints its TRUE terrain type (초원/숲/강/물가/늪/산/성채/화계)
- * with smooth shoreline/bank transitions, lush gradients, and crisp cartographic gridlines.
+ * Full-bleed crisp 2D open-world Three Kingdoms battlefield backdrop.
+ * Zero formal tiles, zero bridges, zero dull haze — vivid, clear painterly maps
+ * matching the battle's active terrain biome.
  */
 export const BattleTerrainBackdrop: React.FC<BattleTerrainBackdropProps> = React.memo(({
   tiles,
   cols,
   rows,
+  biome,
 }) => {
-  const isNavalMap = React.useMemo(() => {
-    let riverCount = 0;
-    let total = 0;
-    for (let y = 0; y < tiles.length; y++) {
-      const r = tiles[y];
-      if (!r) continue;
-      for (let x = 0; x < r.length; x++) {
-        total++;
-        if (r[x] === 'RIVER' || r[x] === 'WATERSIDE') riverCount++;
-      }
-    }
-    return total > 0 ? riverCount / total >= 0.45 : false;
-  }, [tiles]);
+  const [imgFailed, setImgFailed] = React.useState(false);
 
-  const gridLinePaths = React.useMemo(() => {
-    if (cols <= 0 || rows <= 0) return '';
-    const lines: string[] = [];
+  const activeBiome: OpenWorldBiome = React.useMemo(() => {
+    if (biome) return biome;
+    return pickRandomOpenWorldBiome(tiles, 0.45);
+  }, [biome, tiles]);
+
+  const mapSrc = React.useMemo(
+    () => resolveOptimizedAssetUrl(BIOME_MAP_ASSETS[activeBiome]),
+    [activeBiome]
+  );
+
+  React.useEffect(() => {
+    setImgFailed(false);
+  }, [mapSrc]);
+
+  // Only render soft radial decals for dynamic fire-scorch marks (lightweight & bridgeless)
+  const scorchedDecals = React.useMemo(() => {
+    if (cols <= 0 || rows <= 0) return [];
     const cw = 100 / cols;
     const ch = 100 / rows;
-    for (let x = 1; x < cols; x++) {
-      const px = (x * cw).toFixed(3);
-      lines.push(`M${px},0 L${px},100`);
-    }
-    for (let y = 1; y < rows; y++) {
-      const py = (y * ch).toFixed(3);
-      lines.push(`M0,${py} L100,${py}`);
-    }
-    return lines.join(' ');
-  }, [cols, rows]);
-
-  const terrainCells = React.useMemo(() => {
-    const rects: {
-      key: string;
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-      fill: string;
-      overlayOpacity?: number;
-      overlayColor?: string;
-    }[] = [];
-    if (cols <= 0 || rows <= 0) return rects;
-    const cw = 100 / cols;
-    const ch = 100 / rows;
+    const list: { key: string; cx: number; cy: number; rx: number; ry: number }[] = [];
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
-        const t = tiles[y]?.[x] ?? 'PLAIN';
-        const h = tileHash(x, y);
-        let fill = h > 0.65 ? 'url(#srpg-plain-a)' : h > 0.3 ? 'url(#srpg-plain-b)' : 'url(#srpg-plain-c)';
-        let overlayColor: string | undefined;
-        let overlayOpacity: number | undefined;
-
-        if (t === 'FOREST') {
-          fill = h > 0.5 ? 'url(#srpg-forest-a)' : 'url(#srpg-forest-b)';
-        } else if (t === 'RIVER') {
-          fill = h > 0.5 ? 'url(#srpg-river-a)' : 'url(#srpg-river-b)';
-        } else if (t === 'WATERSIDE') {
-          fill = h > 0.5 ? 'url(#srpg-waterside-a)' : 'url(#srpg-waterside-b)';
-        } else if (t === 'SWAMP') {
-          fill = h > 0.5 ? 'url(#srpg-swamp-a)' : 'url(#srpg-swamp-b)';
-        } else if (t === 'MOUNTAIN') {
-          fill = h > 0.5 ? 'url(#srpg-mountain-a)' : 'url(#srpg-mountain-b)';
-        } else if (t === 'FORTRESS') {
-          fill = 'url(#srpg-fortress)';
-        } else if (t === 'SCORCHED') {
-          fill = 'url(#srpg-scorched)';
-        } else if (h > 0.78) {
-          overlayColor = '#8BA950';
-          overlayOpacity = 0.14;
-        } else if (h < 0.18) {
-          overlayColor = '#3C5422';
-          overlayOpacity = 0.12;
-        }
-
-        rects.push({
-          key: `t_${x}_${y}`,
-          x: x * cw,
-          y: y * ch,
-          w: cw + 0.04,
-          h: ch + 0.04,
-          fill,
-          overlayColor,
-          overlayOpacity,
-        });
-      }
-    }
-    return rects;
-  }, [tiles, cols, rows]);
-
-  // Smooth shoreline, riverbank, swamp-edge, and forest-edge border strips so terrain zones read seamlessly
-  const transitionEdges = React.useMemo(() => {
-    const edges: {
-      key: string;
-      x1: number;
-      y1: number;
-      x2: number;
-      y2: number;
-      stroke: string;
-      strokeWidth: number;
-    }[] = [];
-    if (cols <= 0 || rows <= 0) return edges;
-    const cw = 100 / cols;
-    const ch = 100 / rows;
-    const dirs: [number, number, number, number, number, number][] = [
-      [0, -1, 0, 0, cw, 0],
-      [0, 1, 0, ch, cw, ch],
-      [-1, 0, 0, 0, 0, ch],
-      [1, 0, cw, 0, cw, ch],
-    ];
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        const t = tiles[y]?.[x] ?? 'PLAIN';
-        if (t !== 'WATERSIDE' && t !== 'SWAMP' && t !== 'RIVER' && t !== 'FORTRESS') continue;
-        for (const [dx, dy, ox1, oy1, ox2, oy2] of dirs) {
-          const nt = tiles[y + dy]?.[x + dx];
-          if (!nt || nt === t) continue;
-          if (t === 'RIVER' && nt !== 'WATERSIDE') {
-            // Earth embankment + crisp shallow foam rim where deep river hits land
-            edges.push({
-              key: `b_${x}_${y}_${dx}_${dy}`,
-              x1: x * cw + ox1,
-              y1: y * ch + oy1,
-              x2: x * cw + ox2,
-              y2: y * ch + oy2,
-              stroke: '#8A7348',
-              strokeWidth: 0.72,
-            });
-            edges.push({
-              key: `f_${x}_${y}_${dx}_${dy}`,
-              x1: x * cw + ox1,
-              y1: y * ch + oy1,
-              x2: x * cw + ox2,
-              y2: y * ch + oy2,
-              stroke: 'rgba(186, 238, 255, 0.55)',
-              strokeWidth: 0.28,
-            });
-          } else if (t === 'WATERSIDE') {
-            edges.push({
-              key: `w_${x}_${y}_${dx}_${dy}`,
-              x1: x * cw + ox1,
-              y1: y * ch + oy1,
-              x2: x * cw + ox2,
-              y2: y * ch + oy2,
-              stroke: nt === 'RIVER' ? 'rgba(204, 248, 255, 0.72)' : 'rgba(214, 190, 134, 0.85)',
-              strokeWidth: nt === 'RIVER' ? 0.36 : 0.62,
-            });
-          } else if (t === 'SWAMP') {
-            edges.push({
-              key: `s_${x}_${y}_${dx}_${dy}`,
-              x1: x * cw + ox1,
-              y1: y * ch + oy1,
-              x2: x * cw + ox2,
-              y2: y * ch + oy2,
-              stroke: 'rgba(92, 98, 52, 0.78)',
-              strokeWidth: 0.58,
-            });
-          } else if (t === 'FORTRESS') {
-            edges.push({
-              key: `c_${x}_${y}_${dx}_${dy}`,
-              x1: x * cw + ox1,
-              y1: y * ch + oy1,
-              x2: x * cw + ox2,
-              y2: y * ch + oy2,
-              stroke: 'rgba(212, 182, 124, 0.72)',
-              strokeWidth: 0.42,
-            });
-          }
+        if (tiles[y]?.[x] === 'SCORCHED') {
+          list.push({
+            key: `sc_${x}_${y}`,
+            cx: (x + 0.5) * cw,
+            cy: (y + 0.5) * ch,
+            rx: cw * 0.72,
+            ry: ch * 0.72,
+          });
         }
       }
     }
-    return edges;
+    return list;
   }, [tiles, cols, rows]);
 
   return (
     <div
       aria-hidden="true"
       data-testid="battle-painted-terrain-backdrop"
-      data-map-mode={isNavalMap ? 'NAVAL' : 'LAND'}
-      className="pointer-events-none absolute inset-0 overflow-hidden z-0 bg-[#3B5224]"
-      style={{ contain: 'strict' }}
+      data-map-mode={activeBiome === 'FULL_WATER' ? 'NAVAL' : 'LAND'}
+      data-openworld-biome={activeBiome}
+      className="pointer-events-none absolute inset-0 overflow-hidden z-0"
+      style={{
+        contain: 'strict',
+        background: BIOME_FALLBACK_BG[activeBiome],
+      }}
     >
-      <svg
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        className="absolute inset-0 w-full h-full block"
-      >
-        <defs>
-          {/* 초원 (PLAIN) — Classic sunlit Three Kingdoms meadow greens */}
-          <linearGradient id="srpg-plain-a" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#7EA34D" />
-            <stop offset="55%" stopColor="#6D913F" />
-            <stop offset="100%" stopColor="#5C7D34" />
-          </linearGradient>
-          <linearGradient id="srpg-plain-b" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0%" stopColor="#65883A" />
-            <stop offset="50%" stopColor="#769A46" />
-            <stop offset="100%" stopColor="#5F8236" />
-          </linearGradient>
-          <linearGradient id="srpg-plain-c" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#799E49" />
-            <stop offset="55%" stopColor="#688A3B" />
-            <stop offset="100%" stopColor="#587631" />
-          </linearGradient>
+      {!imgFailed && (
+        <img
+          src={mapSrc}
+          alt=""
+          draggable={false}
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="absolute inset-0 w-full h-full object-cover object-center select-none"
+          style={{
+            filter: 'brightness(1.03) contrast(1.12) saturate(1.14)',
+          }}
+        />
+      )}
 
-          {/* 숲 (FOREST) — Rich deep moss woodland ground */}
-          <radialGradient id="srpg-forest-a" cx="46%" cy="44%" r="72%">
-            <stop offset="0%" stopColor="#4B6E30" />
-            <stop offset="58%" stopColor="#355222" />
-            <stop offset="100%" stopColor="#243A17" />
-          </radialGradient>
-          <radialGradient id="srpg-forest-b" cx="55%" cy="48%" r="72%">
-            <stop offset="0%" stopColor="#44652B" />
-            <stop offset="60%" stopColor="#2E4A1E" />
-            <stop offset="100%" stopColor="#1F3414" />
-          </radialGradient>
-
-          {/* 물/강 (RIVER) — Deep cerulean-cobalt SRPG river water */}
-          <linearGradient id="srpg-river-a" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#1B688E" />
-            <stop offset="48%" stopColor="#1F7EA3" />
-            <stop offset="100%" stopColor="#124F70" />
-          </linearGradient>
-          <linearGradient id="srpg-river-b" x1="1" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#185E82" />
-            <stop offset="52%" stopColor="#2388AD" />
-            <stop offset="100%" stopColor="#104868" />
-          </linearGradient>
-
-          {/* 물가 (WATERSIDE) — Warm sand bank fading into clear turquoise shallows */}
-          <linearGradient id="srpg-waterside-a" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#D3B982" />
-            <stop offset="30%" stopColor="#B8C89E" />
-            <stop offset="60%" stopColor="#4EB5C4" />
-            <stop offset="100%" stopColor="#1F7D9B" />
-          </linearGradient>
-          <linearGradient id="srpg-waterside-b" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0%" stopColor="#CBB07A" />
-            <stop offset="32%" stopColor="#9ECBB6" />
-            <stop offset="62%" stopColor="#3DA4B8" />
-            <stop offset="100%" stopColor="#1A6E8C" />
-          </linearGradient>
-
-          {/* 늪 (SWAMP) — Murky olive-peat bog with dark stagnant center pool */}
-          <radialGradient id="srpg-swamp-a" cx="50%" cy="52%" r="68%">
-            <stop offset="0%" stopColor="#20311B" />
-            <stop offset="48%" stopColor="#384B27" />
-            <stop offset="82%" stopColor="#5D6735" />
-            <stop offset="100%" stopColor="#494526" />
-          </radialGradient>
-          <radialGradient id="srpg-swamp-b" cx="46%" cy="50%" r="70%">
-            <stop offset="0%" stopColor="#1D2B19" />
-            <stop offset="50%" stopColor="#324424" />
-            <stop offset="84%" stopColor="#586130" />
-            <stop offset="100%" stopColor="#423F24" />
-          </radialGradient>
-
-          {/* 산 (MOUNTAIN) — Stratified ochre-slate alpine slopes */}
-          <linearGradient id="srpg-mountain-a" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#857761" />
-            <stop offset="52%" stopColor="#635847" />
-            <stop offset="100%" stopColor="#433C31" />
-          </linearGradient>
-          <linearGradient id="srpg-mountain-b" x1="1" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#7C705C" />
-            <stop offset="55%" stopColor="#5C5244" />
-            <stop offset="100%" stopColor="#3E372D" />
-          </linearGradient>
-
-          {/* 성채 (FORTRESS) — Dressed stone rampart courtyard */}
-          <linearGradient id="srpg-fortress" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#948772" />
-            <stop offset="50%" stopColor="#786C5B" />
-            <stop offset="100%" stopColor="#594F42" />
-          </linearGradient>
-
-          {/* 화계 (SCORCHED) — Charred ember battlefield */}
-          <radialGradient id="srpg-scorched" cx="50%" cy="50%" r="68%">
-            <stop offset="0%" stopColor="#4F261A" />
-            <stop offset="62%" stopColor="#311912" />
-            <stop offset="100%" stopColor="#1F110C" />
-          </radialGradient>
-        </defs>
-
-        {terrainCells.map((r) => (
-          <React.Fragment key={r.key}>
-            <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={r.fill} />
-            {r.overlayColor && (
-              <rect
-                x={r.x}
-                y={r.y}
-                width={r.w}
-                height={r.h}
-                fill={r.overlayColor}
-                opacity={r.overlayOpacity}
-              />
-            )}
-          </React.Fragment>
-        ))}
-
-        {transitionEdges.map((e) => (
-          <line
-            key={e.key}
-            x1={e.x1}
-            y1={e.y1}
-            x2={e.x2}
-            y2={e.y2}
-            stroke={e.stroke}
-            strokeWidth={e.strokeWidth}
-            strokeLinecap="round"
-          />
-        ))}
-
-        {gridLinePaths && (
-          <>
-            <path
-              d={gridLinePaths}
-              fill="none"
-              stroke="rgba(16, 20, 10, 0.34)"
-              strokeWidth="0.22"
+      {scorchedDecals.length > 0 && (
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="absolute inset-0 w-full h-full block"
+        >
+          <defs>
+            <radialGradient id="srpg-openworld-scorch" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="rgba(42, 18, 10, 0.72)" />
+              <stop offset="50%" stopColor="rgba(88, 34, 16, 0.36)" />
+              <stop offset="100%" stopColor="rgba(20, 10, 6, 0)" />
+            </radialGradient>
+          </defs>
+          {scorchedDecals.map((d) => (
+            <ellipse
+              key={d.key}
+              cx={d.cx}
+              cy={d.cy}
+              rx={d.rx}
+              ry={d.ry}
+              fill="url(#srpg-openworld-scorch)"
             />
-            <path
-              d={gridLinePaths}
-              fill="none"
-              stroke="rgba(248, 232, 184, 0.14)"
-              strokeWidth="0.1"
-            />
-          </>
-        )}
-      </svg>
+          ))}
+        </svg>
+      )}
 
-      {/* Soft warm battlefield perimeter vignette for depth */}
+      {/* Minimal clarity-preserving rim vignette */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse at 50% 50%, transparent 62%, rgba(16, 14, 9, 0.36) 100%)',
+            'radial-gradient(ellipse at 50% 50%, transparent 72%, rgba(12, 10, 6, 0.12) 100%)',
         }}
       />
     </div>

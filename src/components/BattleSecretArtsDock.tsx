@@ -61,14 +61,16 @@ export const BattleSecretArtsDock: React.FC<BattleSecretArtsDockProps> = ({
   return (
     <div
       data-testid="battle-secret-arts-dock"
-      className="pointer-events-auto absolute bottom-2 left-2 z-[46] flex flex-col items-start gap-1.5 select-none"
+      className={`pointer-events-auto absolute z-[46] flex flex-col items-start select-none ${
+        compact ? 'bottom-1 left-1 gap-1' : 'bottom-2 left-2 gap-1.5'
+      }`}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Weather Picker Popover for Yuji (우길) */}
       {weatherMenuOpen && !collapsed && (
         <div
           data-testid="secret-art-weather-picker"
-          className="rounded-xl border border-[#38BDF8]/85 bg-[#081523]/95 backdrop-blur-md p-2 shadow-[0_8px_28px_rgba(0,0,0,0.8)] space-y-1.5"
+          className="rounded-xl border border-[#38BDF8]/85 bg-[#081523]/97 p-2 shadow-[0_8px_28px_rgba(0,0,0,0.8)] space-y-1.5"
         >
           <div className="flex items-center justify-between gap-3 text-[10.5px] font-black text-[#BAE6FD]">
             <span className="inline-flex items-center gap-1">
@@ -118,7 +120,7 @@ export const BattleSecretArtsDock: React.FC<BattleSecretArtsDockProps> = ({
       {/* Lightweight Hover Tooltip */}
       {hoveredDef && hoveredSpec && !weatherMenuOpen && !collapsed && (
         <div
-          className="max-w-[235px] rounded-lg border bg-[#0E1117]/95 backdrop-blur-sm px-2.5 py-1.5 shadow-xl pointer-events-none"
+          className="max-w-[235px] rounded-lg border bg-[#0E1117]/97 px-2.5 py-1.5 shadow-xl pointer-events-none"
           style={{ borderColor: `${hoveredDef.accentBorder}CC` }}
         >
           <div className="flex items-center justify-between gap-2 text-[10.5px] font-black">
@@ -138,7 +140,9 @@ export const BattleSecretArtsDock: React.FC<BattleSecretArtsDockProps> = ({
       )}
 
       {/* Compact Horizontal Portrait Strip */}
-      <div className="flex items-center gap-1.5 rounded-full border border-[#C69C4E]/65 bg-[#0D0A08]/82 backdrop-blur-md px-1.5 py-1 shadow-[0_6px_18px_rgba(0,0,0,0.72)]">
+      <div className={`flex items-center rounded-full border border-[#C69C4E]/65 bg-[#0D0A08]/92 shadow-[0_6px_18px_rgba(0,0,0,0.72)] ${
+        compact ? 'gap-1 px-1 py-0.5' : 'gap-1.5 px-1.5 py-1'
+      }`}>
         <button
           type="button"
           onClick={() => {
@@ -170,7 +174,7 @@ export const BattleSecretArtsDock: React.FC<BattleSecretArtsDockProps> = ({
                 onMouseLeave={() => setHoveredId((prev) => (prev === def.id ? null : prev))}
                 disabled={!ready}
                 className={`relative rounded-full overflow-visible transition-transform ${
-                  compact ? 'w-10 h-10' : 'w-11 h-11'
+                  compact ? 'w-9 h-9' : 'w-11 h-11'
                 } ${
                   ready
                     ? 'cursor-pointer hover:scale-110 active:scale-95'

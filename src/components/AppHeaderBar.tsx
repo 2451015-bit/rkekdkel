@@ -177,6 +177,165 @@ function AppHeaderBarInner<T extends string>({
   onOpenRecruit,
   onOpenDestinySoul,
 }: AppHeaderBarProps<T>) {
+  const utilityCluster = (
+    <div className={`shrink-0 flex items-center ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
+      <SquadReadinessTooltip
+        deployedCount={readinessDeployedCount}
+        targetSlots={readinessTargetSlots}
+        readinessStatus={readinessStatus}
+        day={day}
+        getSave={getSave}
+        compact={isCompactLandscape}
+        disabled={activeBattle}
+        onNavigateTab={onNavigateReadinessTab}
+      />
+      <button
+        type="button"
+        data-testid="open-seasonal-events-modal"
+        onClick={onOpenSeasonalEvents}
+        title="이벤트: 크리스마스·신년·특수병종 축전"
+        className={`rpg-btn-press relative inline-flex items-center gap-1 rounded-lg border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+          unclaimedSeasonalEventCount > 0
+            ? 'bg-[#35181C] border-[#E06C75] text-[#FFE0E3] hover:border-[#FCA5A5]'
+            : 'bg-[#201811] border-[#6B5030] text-[#F2E0B6] hover:border-[#E5BC66]'
+        } ${isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1.5 text-xs'}`}
+      >
+        <Gift className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5 text-[#FCA5A5]'} />
+        <span>이벤트</span>
+        {unclaimedSeasonalEventCount > 0 && (
+          <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white font-mono-num text-[10px] leading-4 text-center font-black">
+            {unclaimedSeasonalEventCount}
+          </span>
+        )}
+      </button>
+      <button
+        type="button"
+        data-testid="open-war-council-modal"
+        onClick={onOpenWarCouncil}
+        title="군주 참모실: 일일 브리핑·부대 공명·장수 컨디션·세이브 진단 (단축키 B)"
+        className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors bg-[#201811] border-[#6B5030] text-[#F2E0B6] hover:border-[#E5BC66] ${
+          isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1.5 text-xs'
+        }`}
+      >
+        <span>참모</span>
+        {!isPhoneViewport && <span className="hidden xl:inline">실</span>}
+      </button>
+      <button
+        type="button"
+        data-testid="open-patch-notes-timeline"
+        onClick={onOpenPatchNotes}
+        title="날짜·시간별 패치노트 연대기 (단축키 N)"
+        className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+          unreadPatchCount > 0
+            ? 'bg-[#2B2012] border-[#C99B42] text-[#FDE68A] hover:border-[#FDE047]'
+            : 'bg-[#201811] border-[#5E472B] text-[#DAC8A4] hover:border-[#C99B42]'
+        } ${isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1.5 text-xs'}`}
+      >
+        <span>패치</span>
+        {unreadPatchCount > 0 && (
+          <span className="font-mono-num text-[#FDE047]">+{unreadPatchCount}</span>
+        )}
+      </button>
+      <button
+        type="button"
+        data-testid="open-warlord-command-hub"
+        onClick={onOpenCommandHub}
+        title="군주 위명·계절·오늘의 군점·오디오·단축키 (단축키 P)"
+        className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors bg-[#221912] border-[#6E5331] text-[#F5D689] hover:border-[#E5BC66] ${
+          isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1.5 text-xs'
+        }`}
+      >
+        <span style={{ color: seasonAccentColor }}>{seasonLabel}</span>
+        {!isPhoneViewport && (
+          <>
+            <span aria-hidden="true" className="text-[#6E5D46]">·</span>
+            <span>{warlordRankTitle}</span>
+          </>
+        )}
+      </button>
+      <button
+        type="button"
+        data-testid="toggle-forced-landscape"
+        onClick={onToggleForcedLandscape}
+        title="화면 비율이 세로일 때도 강제 가로모드로 전환합니다"
+        className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+          isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1.5 text-xs'
+        } ${
+          forcedLandscape
+            ? 'bg-[#1D352B] border-[#4CA97E]/80 text-[#9CF0C4]'
+            : 'bg-[#221912] border-[#5D472E] text-[#CBB89C] hover:text-[#FAF0DC]'
+        }`}
+      >
+        <RotateCw className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+        <span>{forcedLandscape ? '가로고정' : '자동화면'}</span>
+      </button>
+      <button
+        type="button"
+        disabled={activeBattle}
+        onClick={onOpenRecruit}
+        className={`inline-flex items-center rounded-lg font-extrabold transition-colors whitespace-nowrap shrink-0 ${
+          isCompactLandscape
+            ? 'gap-0.5 px-1.5 py-0.5 text-[10px]'
+            : isPhoneViewport
+            ? 'gap-1 px-3 py-1.5 text-xs'
+            : 'gap-1.5 px-3.5 py-1.5 text-xs'
+        } ${
+          activeBattle
+            ? 'bg-[#28211A] text-[#6E604F] cursor-not-allowed'
+            : 'bg-gradient-to-b from-[#E5B85C] to-[#AD7E2B] hover:brightness-110 text-[#17110A] border border-[#FFE199]/75 cursor-pointer'
+        }`}
+      >
+        <UserPlus className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+        {isCompactLandscape ? '등용' : '명장 등용'}
+      </button>
+    </div>
+  );
+
+  if (isCompactLandscape) {
+    return (
+      <header
+        style={{ contain: 'layout style' }}
+        className="border-b border-[#6B4F2E] bg-gradient-to-r from-[#16100B] via-[#241A12] to-[#16100B] shrink-0 z-30"
+      >
+        <div className="w-full px-1.5 py-[2px] flex flex-col gap-[2px]">
+          {/* Row 1: Brand + ALL utility buttons clearly visible & scroll-safe */}
+          <div className="w-full flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <HeaderBrandButton
+                isCompactLandscape={isCompactLandscape}
+                isPhoneViewport={isPhoneViewport}
+                hideCompactBrandDetails={hideCompactBrandDetails}
+                onBrandClick={onBrandClick}
+              />
+              <span className="text-[10px] font-mono-num text-[#DFCAA2] whitespace-nowrap">
+                제{day}일 · <span className="text-[#D4A853] font-sans font-semibold">{formationSummaryLabel}</span>
+              </span>
+            </div>
+            {utilityCluster}
+          </div>
+          {/* Row 2: FULL-WIDTH 10-tab navigation strip so zero tabs hide behind cramped sidebar */}
+          <nav
+            className="w-full flex items-center justify-start @3xl:justify-center font-semibold overflow-x-auto no-scrollbar gap-1 text-[10.5px] border-t border-[#4B3926]/65 pt-[2px]"
+          >
+            {navItems.map((item) => (
+              <HeaderNavButton
+                key={item.id}
+                item={item}
+                active={!activeBattle && activeTab === item.id}
+                activeBattle={activeBattle}
+                isCompactLandscape={isCompactLandscape}
+                isPhoneViewport={isPhoneViewport}
+                hideCompactBrandDetails={false}
+                badgeCount={item.id === 'CITADEL' ? accumulatedSupplyDays : 0}
+                onSelectTab={onSelectTab}
+              />
+            ))}
+          </nav>
+        </div>
+      </header>
+    );
+  }
+
   return (
     <header
       style={{ contain: 'layout style' }}
@@ -184,11 +343,7 @@ function AppHeaderBarInner<T extends string>({
     >
       <div
         className={`max-w-[1360px] mx-auto flex items-center justify-between ${
-          isCompactLandscape
-            ? 'px-1.5 py-0.5 gap-1'
-            : isPhoneViewport
-            ? 'px-3 py-1.5 gap-2'
-            : 'px-5 py-2 gap-4'
+          isPhoneViewport ? 'px-3 py-1.5 gap-2' : 'px-5 py-2 gap-4'
         }`}
       >
         {/* Zone 1: Isolated Memoized Brand Wordmark (.imperial-seal-emblem on GPU layer) */}
@@ -203,11 +358,7 @@ function AppHeaderBarInner<T extends string>({
         {!isPortraitPhone ? (
           <nav
             className={`flex-1 min-w-0 flex items-center justify-start @2xl:justify-center font-semibold overflow-x-auto no-scrollbar py-0.5 ${
-              isCompactLandscape
-                ? 'gap-0.5 text-[10px]'
-                : isPhoneViewport
-                ? 'gap-1 text-[11px]'
-                : 'gap-1.5 text-xs'
+              isPhoneViewport ? 'gap-1 text-[11px]' : 'gap-1.5 text-xs'
             }`}
           >
             {navItems.map((item) => (
@@ -233,117 +384,7 @@ function AppHeaderBarInner<T extends string>({
         )}
 
         {/* Zone 3: Readiness Overview + Events + War Council + Patch Notes + Warlord Hub + Orientation + Recruit */}
-        <div className={`shrink-0 flex items-center ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
-          <SquadReadinessTooltip
-            deployedCount={readinessDeployedCount}
-            targetSlots={readinessTargetSlots}
-            readinessStatus={readinessStatus}
-            day={day}
-            getSave={getSave}
-            compact={isCompactLandscape}
-            disabled={activeBattle}
-            onNavigateTab={onNavigateReadinessTab}
-          />
-          <button
-            type="button"
-            data-testid="open-seasonal-events-modal"
-            onClick={onOpenSeasonalEvents}
-            title="이벤트: 크리스마스·신년·특수병종 축전"
-            className={`rpg-btn-press relative inline-flex items-center gap-1 rounded-lg border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              unclaimedSeasonalEventCount > 0
-                ? 'bg-[#35181C] border-[#E06C75] text-[#FFE0E3] hover:border-[#FCA5A5]'
-                : 'bg-[#201811] border-[#6B5030] text-[#F2E0B6] hover:border-[#E5BC66]'
-            } ${isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1.5 text-xs'}`}
-          >
-            <Gift className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5 text-[#FCA5A5]'} />
-            <span>이벤트</span>
-            {unclaimedSeasonalEventCount > 0 && (
-              <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white font-mono-num text-[10px] leading-4 text-center font-black">
-                {unclaimedSeasonalEventCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            data-testid="open-war-council-modal"
-            onClick={onOpenWarCouncil}
-            title="군주 참모실: 일일 브리핑·부대 공명·장수 컨디션·세이브 진단 (단축키 B)"
-            className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors bg-[#201811] border-[#6B5030] text-[#F2E0B6] hover:border-[#E5BC66] ${
-              isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1.5 text-xs'
-            }`}
-          >
-            <span>참모</span>
-            {!isPhoneViewport && <span className="hidden xl:inline">실</span>}
-          </button>
-          <button
-            type="button"
-            data-testid="open-patch-notes-timeline"
-            onClick={onOpenPatchNotes}
-            title="날짜·시간별 패치노트 연대기 (단축키 N)"
-            className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              unreadPatchCount > 0
-                ? 'bg-[#2B2012] border-[#C99B42] text-[#FDE68A] hover:border-[#FDE047]'
-                : 'bg-[#201811] border-[#5E472B] text-[#DAC8A4] hover:border-[#C99B42]'
-            } ${isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1.5 text-xs'}`}
-          >
-            <span>패치</span>
-            {unreadPatchCount > 0 && (
-              <span className="font-mono-num text-[#FDE047]">+{unreadPatchCount}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            data-testid="open-warlord-command-hub"
-            onClick={onOpenCommandHub}
-            title="군주 위명·계절·오늘의 군점·오디오·단축키 (단축키 P)"
-            className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors bg-[#221912] border-[#6E5331] text-[#F5D689] hover:border-[#E5BC66] ${
-              isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1.5 text-xs'
-            }`}
-          >
-            <span style={{ color: seasonAccentColor }}>{seasonLabel}</span>
-            {!isPhoneViewport && (
-              <>
-                <span aria-hidden="true" className="text-[#6E5D46]">·</span>
-                <span>{warlordRankTitle}</span>
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            data-testid="toggle-forced-landscape"
-            onClick={onToggleForcedLandscape}
-            title="화면 비율이 세로일 때도 강제 가로모드로 전환합니다"
-            className={`rpg-btn-press inline-flex items-center gap-1 rounded-lg border font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2.5 py-1.5 text-xs'
-            } ${
-              forcedLandscape
-                ? 'bg-[#1D352B] border-[#4CA97E]/80 text-[#9CF0C4]'
-                : 'bg-[#221912] border-[#5D472E] text-[#CBB89C] hover:text-[#FAF0DC]'
-            }`}
-          >
-            <RotateCw className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-            <span>{forcedLandscape ? '가로고정' : '자동화면'}</span>
-          </button>
-          <button
-            type="button"
-            disabled={activeBattle}
-            onClick={onOpenRecruit}
-            className={`inline-flex items-center rounded-lg font-extrabold transition-colors whitespace-nowrap shrink-0 ${
-              isCompactLandscape
-                ? 'gap-0.5 px-1.5 py-0.5 text-[10px]'
-                : isPhoneViewport
-                ? 'gap-1 px-3 py-1.5 text-xs'
-                : 'gap-1.5 px-3.5 py-1.5 text-xs'
-            } ${
-              activeBattle
-                ? 'bg-[#28211A] text-[#6E604F] cursor-not-allowed'
-                : 'bg-gradient-to-b from-[#E5B85C] to-[#AD7E2B] hover:brightness-110 text-[#17110A] border border-[#FFE199]/75 cursor-pointer'
-            }`}
-          >
-            <UserPlus className={isCompactLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-            {isCompactLandscape ? '등용' : '명장 등용'}
-          </button>
-        </div>
+        {utilityCluster}
       </div>
     </header>
   );

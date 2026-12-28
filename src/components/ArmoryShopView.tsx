@@ -542,8 +542,8 @@ export const ArmoryShopView: React.FC<ArmoryShopViewProps> = ({
 
   return (
     <div className={`flex-1 min-h-0 h-full flex flex-col overflow-hidden ${compact ? 'gap-1.5' : 'gap-2.5'}`}>
-      <div className={`shrink-0 flex flex-wrap @xl:flex-nowrap items-center justify-between ${compact ? 'gap-1.5 px-2.5 py-1.5' : 'gap-2.5 px-3 py-2'} rounded-xl bg-gradient-to-r from-[#2A1310] via-[#1C191F] to-[#1A1311] border border-[#6E492D]`}>
-        <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+      <div className={`shrink-0 flex flex-wrap @2xl:flex-nowrap items-center justify-between ${compact ? 'gap-1.5 px-2.5 py-1.5' : 'gap-2.5 px-3 py-2'} rounded-xl bg-gradient-to-r from-[#2A1310] via-[#1C191F] to-[#1A1311] border border-[#6E492D] overflow-x-auto no-scrollbar`}>
+        <div className="flex items-center gap-2 min-w-0">
           <div className={`inline-flex items-center gap-1.5 ${compact ? 'px-2.5 py-0.5 text-[11px]' : 'px-3.5 py-1 text-xs'} rounded-md font-bold bg-gradient-to-b from-[#E5B85C] to-[#BC882E] text-[#1C1108] shadow whitespace-nowrap`}>
             <ShoppingBag className="w-3.5 h-3.5" />
             군웅 상점 · 보물 · 랜덤 룰렛

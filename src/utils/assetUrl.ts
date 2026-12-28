@@ -68,6 +68,11 @@ const ASSETS_WITHOUT_WEBP = new Set<string>([
   'arm_mythic_baihu_plate_1798422014939.jpg',
   'wpn_mythic_yulong_spear_1798422015573.jpg',
   'wpn_mythic_qilin_crossbow_1798422016319.jpg',
+  'openworld_map_mountain_1798443843977.jpg',
+  'openworld_map_desert_1798444646695.jpg',
+  'openworld_map_forest_1798444646262.jpg',
+  'openworld_map_forest_stream_1798444646387.jpg',
+  'openworld_map_full_water_1798444646439.jpg',
 ]);
 
 export function resolveOptimizedAssetUrl(src?: string): string {

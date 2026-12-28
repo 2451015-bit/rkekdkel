@@ -884,14 +884,14 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             >
               무장 육성
             </h1>
-            {!compact && hero && (() => {
+            {(!compact || compactLandscape) && hero && (() => {
               const arch = resolveHeroArchetype(hero);
               const morale = computeHeroMoraleStatus(hero, day);
               const readiness = evaluateEquipmentReadiness(hero);
               const milestone = computeHeroNextMilestone(hero);
               return (
                 <span
-                  className="hidden @md:inline-flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap truncate"
+                  className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold whitespace-nowrap truncate"
                   title={`${arch.description} | 사기: ${morale.label}(${morale.flavor}) | 무장 ${readiness.filledSlots}/${readiness.totalSlots} | 다음 목표: ${milestone.title} — ${milestone.reason}`}
                 >
                   <span style={{ color: arch.accentColor }}>· {arch.label}</span>
@@ -916,7 +916,7 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
             <button
               type="button"
               onClick={() => setShowRosterDrawer((p) => !p)}
-              className="hidden @sm:inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#6E5333] bg-[#241A12]/90 hover:border-[#D4A853] text-[10.5px] font-bold text-[#E6CE9E] cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#6E5333] bg-[#241A12]/90 hover:border-[#D4A853] text-[10.5px] font-bold text-[#E6CE9E] cursor-pointer whitespace-nowrap shrink-0"
             >
               <Users className="w-3 h-3 text-[#D4A853]" />
               <span>휘하 {heroes.length}</span>

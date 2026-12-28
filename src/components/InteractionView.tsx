@@ -681,8 +681,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
     <div className={`flex-1 min-h-0 h-full flex flex-col overflow-hidden ${compact ? 'gap-2' : 'gap-2.5'}`}>
       {/* War-Camp Brass & Mahogany Header */}
       <div
-        className={`shrink-0 relative overflow-hidden flex flex-wrap @xl:flex-nowrap items-center justify-between gap-2 rounded-xl bg-[#1A120B] border-2 border-[#7E613B] ${
-          compact ? 'p-2' : 'p-2.5 @2xl:p-3'
+        className={`shrink-0 relative overflow-hidden flex flex-wrap @3xl:flex-nowrap items-center justify-between gap-2 rounded-xl bg-[#1A120B] border-2 border-[#7E613B] ${
+          compact ? 'p-1.5' : 'p-2.5 @2xl:p-3'
         } shadow-lg`}
       >
         <SmartImg
@@ -692,7 +692,7 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-30"
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A120B]/92 via-[#1F160F]/80 to-[#1A120B]/92" />
-        <div className="relative z-10 flex items-center gap-1.5 p-1 bg-[#140F0B]/90 border border-[#5B4532] rounded-lg w-fit max-w-full overflow-x-auto no-scrollbar">
+        <div className="relative z-10 flex items-center gap-1.5 p-1 bg-[#140F0B]/90 border border-[#5B4532] rounded-lg min-w-0 max-w-full overflow-x-auto no-scrollbar">
           <button
             data-testid="interaction-tab-hub"
             onClick={() => setSubTab('HUB')}
@@ -763,12 +763,12 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           </button>
         </div>
 
-        <div className={`relative z-10 flex flex-wrap items-center ${compact ? 'gap-2 text-[11px]' : 'gap-3 text-xs'} font-mono-num text-[#DFD1BC]`}>
-          <span className="px-2.5 py-1 rounded bg-[#140E0A]/90 border border-[#6E5333] shadow-inner">
-            보유 두강주 <strong className="text-[#F5D689]">{giftWine}병</strong>
+        <div className={`relative z-10 flex flex-nowrap items-center shrink-0 ${compact ? 'gap-1.5 text-[10.5px]' : 'gap-3 text-xs'} font-mono-num text-[#DFD1BC]`}>
+          <span className="px-2 py-0.5 rounded bg-[#140E0A]/90 border border-[#6E5333] shadow-inner whitespace-nowrap">
+            두강주 <strong className="text-[#F5D689]">{giftWine}병</strong>
           </span>
-          <span className="px-2.5 py-1 rounded bg-[#140E0A]/90 border border-[#6E5333] shadow-inner">
-            모집 영웅{' '}
+          <span className="px-2 py-0.5 rounded bg-[#140E0A]/90 border border-[#6E5333] shadow-inner whitespace-nowrap">
+            영웅{' '}
             <strong className="text-[#65D16E]">
               {recruitedIds.length}/{TOTAL_HERO_TEMPLATE_COUNT}명
             </strong>

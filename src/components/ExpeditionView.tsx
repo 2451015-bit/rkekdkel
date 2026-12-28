@@ -629,9 +629,13 @@ export const ExpeditionView: React.FC<ExpeditionViewProps> = ({
       </div>
 
       {/* Wave 2 Squad Doctrine Resonance & Threat Forecast Strip */}
-      {saveState && viewMode === 'THEATER' && threatForecast && !compactLandscape && (
+      {saveState && viewMode === 'THEATER' && threatForecast && (
         <div
-          className="shrink-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 @xl:px-4 py-1.5 border-b border-[#3F3122] bg-[#140F0B] text-[11px]"
+          className={`shrink-0 flex items-center justify-between border-b border-[#3F3122] bg-[#140F0B] ${
+            compactLandscape
+              ? 'flex-nowrap overflow-x-auto no-scrollbar gap-3 px-2 py-0.5 text-[10px]'
+              : 'flex-wrap gap-x-4 gap-y-1 px-3 @xl:px-4 py-1.5 text-[11px]'
+          }`}
           data-testid="expedition-wave2-strip"
         >
           <div className="flex items-center gap-2 min-w-0">

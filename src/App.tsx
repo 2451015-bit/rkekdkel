@@ -14455,10 +14455,16 @@ export default function App() {
         left: '50%',
         transform: 'translate(-50%, -50%) rotate(90deg)',
         transformOrigin: 'center center',
+        paddingLeft: 'env(safe-area-inset-top, 0px)',
+        paddingRight: 'env(safe-area-inset-bottom, 0px)',
+        boxSizing: 'border-box',
       }
     : {
         width: '100%',
         height: viewportSize.h ? `${viewportSize.h}px` : '100dvh',
+        paddingLeft: 'env(safe-area-inset-left, 0px)',
+        paddingRight: 'env(safe-area-inset-right, 0px)',
+        boxSizing: 'border-box',
       };
 
   const handleClaimGauntletReward = useCallback((campaign: WarlordGauntletCampaignDef) => {
@@ -14872,17 +14878,17 @@ export default function App() {
               isPortraitPhone
                 ? 'flex-col items-stretch px-2.5 py-1 gap-1 text-[11px]'
                 : isCompactLandscape
-                ? 'flex-wrap items-center justify-between px-2 py-0.5 gap-x-2 gap-y-0.5 text-[10px]'
+                ? 'flex-nowrap items-center justify-between px-2 py-0.5 gap-2 text-[10px] overflow-x-auto no-scrollbar'
                 : 'flex-wrap items-center justify-between px-5 py-1.5 gap-2 text-xs'
             }`}
           >
             <div
-              className={`flex flex-wrap items-center font-mono-num text-[#CBB99F] ${
+              className={`flex items-center font-mono-num text-[#CBB99F] ${
                 isPortraitPhone
-                  ? 'gap-1.5'
+                  ? 'flex-wrap gap-1.5'
                   : isCompactLandscape
-                  ? 'gap-1'
-                  : 'gap-1.5'
+                  ? 'flex-nowrap shrink-0 gap-1'
+                  : 'flex-wrap gap-1.5'
               }`}
             >
               {!isPortraitPhone && (
@@ -14934,12 +14940,12 @@ export default function App() {
             </div>
 
             <div
-              className={`flex flex-wrap items-center ${
+              className={`flex items-center ${
                 isPortraitPhone
-                  ? 'gap-1.5 py-0.5'
+                  ? 'flex-wrap gap-1.5 py-0.5'
                   : isCompactLandscape
-                  ? 'gap-1'
-                  : 'gap-1.5'
+                  ? 'flex-nowrap shrink-0 gap-1'
+                  : 'flex-wrap gap-1.5'
               }`}
             >
               {save.canAdvanceDay && (
