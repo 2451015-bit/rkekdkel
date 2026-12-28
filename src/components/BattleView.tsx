@@ -3293,6 +3293,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               dmgReductionPct: 0,
               stunResistPct: 0,
               startSp: 0,
+              lifestealPct: 0,
             };
         const adjustedDerived = destinySoulBonus.active
           ? {
@@ -3307,6 +3308,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               defPiercePct: (derived.defPiercePct ?? 0) + destinySoulBonus.defPiercePct,
               dmgReductionPct: Math.min(75, (derived.dmgReductionPct ?? 0) + destinySoulBonus.dmgReductionPct),
               stunResistPct: Math.min(90, (derived.stunResistPct ?? 0) + destinySoulBonus.stunResistPct),
+              lifestealPct: Math.min(45, destinySoulBonus.lifestealPct ?? 0),
             }
           : derived;
         const paladinBonuses = getPaladinSanctuaryBonuses(paladinSanctuary, slot.heroId);
@@ -3360,6 +3362,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const weaponStartSp =
           equippedWeaponTemplateId === 'wpn_mythic_kunlun_fan'
             ? 20
+            : equippedWeaponTemplateId === 'wpn_mythic_qilin_crossbow'
+            ? 16
             : equippedWeaponTemplateId === 'wpn_taigong_tome'
             ? 15
             : 0;
@@ -3376,13 +3380,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
             ? 12
             : 0;
         const horseTreasureStartSp =
-          equippedHorseTemplateId === 'hrs_mythic_celestial_dragon'
+          equippedHorseTemplateId === 'hrs_mythic_chitu_sovereign'
+            ? 18
+            : equippedHorseTemplateId === 'hrs_mythic_celestial_dragon'
             ? 16
             : equippedHorseTemplateId === 'hrs_feidian_yellow'
             ? 12
             : equippedHorseTemplateId === 'hrs_chitu_redhare'
             ? 10
             : 0;
+        const armorStartSp = equippedArmorTemplateId === 'arm_mythic_zhuque_robe' ? 18 : 0;
         const ringStartSp =
           equippedRingTemplateId === 'rng_mythic_taiji'
             ? 18
@@ -3417,6 +3424,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             bookStartSp +
             helmetStartSp +
             horseTreasureStartSp +
+            armorStartSp +
             ringStartSp +
             flagStartSp +
             equipSetEval.bonuses.startSp +
@@ -3457,6 +3465,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         if (equippedArmorTemplateId === 'arm_mythic_xuanwu_mail') {
           pushInitStatus('SHIELD', 2);
           pushInitStatus('DEF_UP', 2);
+        } else if (equippedArmorTemplateId === 'arm_mythic_baihu_plate') {
+          pushInitStatus('ATK_UP', 2);
+          pushInitStatus('DEF_UP', 2);
+        } else if (equippedArmorTemplateId === 'arm_mythic_zhuque_robe') {
+          pushInitStatus('SHIELD', 2);
         } else if (
           equippedArmorTemplateId === 'arm_myeonggwang_plate' ||
           equippedArmorTemplateId === 'arm_xuanhuang_sacred_plate'
@@ -4857,7 +4870,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       skill.id === 'tac_hwanggeon_taepyeong' ||
       skill.id === 'tac_cheongi_yedan' ||
       skill.id === 'tac_cheongyeon_pajin' ||
-      skill.id === 'tac_lyujun_hwageuk'
+      skill.id === 'tac_lyujun_hwageuk' ||
+      skill.id === 'tac_caoxing_blind_volley'
     );
   };
 
@@ -6446,6 +6460,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
           attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 15);
           spawnPopup(attRef.x, attRef.y, `헌원 ↑${xuanyuanHeal} SP+15`, 'HEAL');
           addLog(`[헌원파천극] ${attRef.name} 적 격파로 병력 ${xuanyuanHeal} · SP+15 회복!`, 'SYNERGY');
+        } else if (unitHasWeapon(attRef, 'wpn_mythic_pancheon_blade')) {
+          attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + 15);
+          spawnPopup(attRef.x, attRef.y, '반천도 SP+15', 'HEAL');
+          addLog(`[반천도] ${attRef.name} 적 격파로 SP+15 회복!`, 'SYNERGY');
         } else if (unitHasWeapon(attRef, 'wpn_gongsun_baekma_spear')) {
           const baekmaHeal = Math.max(12, Math.round(attRef.stats.maxHp * 0.1));
           attRef.hp = Math.min(attRef.stats.maxHp, attRef.hp + baekmaHeal);
@@ -8352,6 +8370,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
         casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 15);
         spawnPopup(casterRef.x, casterRef.y, `헌원 ↑${xuanyuanHeal} SP+15`, 'HEAL');
         addLog(`[헌원파천극] ${casterRef.name} 적 격파로 병력 ${xuanyuanHeal} · SP+15 회복!`, 'SYNERGY');
+      } else if (unitHasWeapon(casterRef, 'wpn_mythic_pancheon_blade')) {
+        casterRef.sp = Math.min(casterRef.stats.maxSp, casterRef.sp + 15);
+        spawnPopup(casterRef.x, casterRef.y, '반천도 SP+15', 'HEAL');
+        addLog(`[반천도] ${casterRef.name} 적 격파로 SP+15 회복!`, 'SYNERGY');
       } else if (unitHasWeapon(casterRef, 'wpn_gongsun_baekma_spear')) {
         const baekmaHeal = Math.max(12, Math.round(casterRef.stats.maxHp * 0.1));
         casterRef.hp = Math.min(casterRef.stats.maxHp, casterRef.hp + baekmaHeal);
@@ -9048,6 +9070,24 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           if (
             u.team === 'ALLY' &&
+            unitHasArmor(u, 'arm_mythic_zhuque_robe') &&
+            hp > 0 &&
+            hp < u.stats.maxHp
+          ) {
+            hp = Math.min(u.stats.maxHp, hp + Math.max(8, Math.round(u.stats.maxHp * 0.04)));
+          }
+
+          if (
+            u.team === 'ALLY' &&
+            unitHasTreasure(u, 'hrs_mythic_xuanwu_steed') &&
+            hp > 0 &&
+            hp < u.stats.maxHp
+          ) {
+            hp = Math.min(u.stats.maxHp, hp + Math.max(8, Math.round(u.stats.maxHp * 0.04)));
+          }
+
+          if (
+            u.team === 'ALLY' &&
             unitHasArmor(u, 'arm_bagua_robe') &&
             hp > 0 &&
             hp < u.stats.maxHp
@@ -9358,7 +9398,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           }
         });
 
-        // Start-of-turn 동심연혼(同心緣魂) & 쌍환 가락지 공명 (3쌍 전체 지원)
+        // Start-of-turn 동심연혼(同心緣魂) & 쌍환 가락지 공명 (4쌍 차별화 지원)
         let armyTurnHealPctMax = 0;
         destinySoulStatuses.forEach((pStatus) => {
           const pDef = getDestinySoulPairById(pStatus.pairId);
@@ -9376,12 +9416,18 @@ export const BattleView: React.FC<BattleViewProps> = ({
             (pStatus.pairRingsActive ? pDef.pairRingTurnHealPct : 0);
           const spAdd = pStatus.isResonanceActive ? Math.round(soulTier.turnSpGain * m) : 0;
           const doCleanse = pStatus.isResonanceActive && soulTier.autoCleansePerTurn;
-          if (pairUnits.length > 0 && (turnHealPct > 0 || spAdd > 0 || doCleanse)) {
+          const doAutoShield =
+            (pStatus.isResonanceActive && Boolean(soulTier.autoShieldPerTurn)) ||
+            (pStatus.pairRingsActive && Boolean(pDef.pairRingAutoShield));
+          if (pairUnits.length > 0 && (turnHealPct > 0 || spAdd > 0 || doCleanse || doAutoShield)) {
             const healRatio = Math.min(0.2, turnHealPct / 100);
             pairUnits.forEach((pu) => {
               const healAmt = healRatio > 0 ? Math.max(1, Math.round(pu.stats.maxHp * healRatio)) : 0;
               if (healAmt > 0) pu.hp = Math.min(pu.stats.maxHp, pu.hp + healAmt);
               if (spAdd > 0) pu.sp = Math.min(pu.stats.maxSp, pu.sp + spAdd);
+              if (doAutoShield && !pu.statuses.some((s) => s.type === 'SHIELD')) {
+                pu.statuses.push({ type: 'SHIELD', turns: 1 });
+              }
               if (doCleanse) {
                 const debuffIdx = pu.statuses.findIndex((s) =>
                   ['BURN', 'POISON', 'STUN', 'CONFUSION', 'MORALE_DOWN', 'ROUT', 'SILENCE'].includes(s.type)
@@ -9391,12 +9437,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
               spawnPopup(
                 pu.x,
                 pu.y,
-                `${pStatus.pairRingsActive ? '쌍환' : '연혼'} ↑${healAmt}${spAdd > 0 ? ` SP+${spAdd}` : ''}`,
+                `${pStatus.pairRingsActive ? '쌍환' : '연혼'}${healAmt > 0 ? ` ↑${healAmt}` : ''}${spAdd > 0 ? ` SP+${spAdd}` : ''}${doAutoShield ? ' 보호막' : ''}`,
                 'HEAL'
               );
             });
             addLog(
-              `[${pDef.name} ${pStatus.isResonanceActive ? `연혼 Lv.${soulTier.level}` : '쌍환 공명'}] 공명 회복${doCleanse ? ' · 약화 정화' : ''}!`,
+              `[${pDef.name} ${pStatus.isResonanceActive ? `연혼 Lv.${soulTier.level}` : '쌍환 공명'}] ${doAutoShield ? '철벽 보호막 전개' : '공명 회복'}${doCleanse ? ' · 약화 정화' : ''}!`,
               'SYNERGY'
             );
           }

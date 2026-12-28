@@ -158,7 +158,14 @@ export const MILITARY_BOOK_DROPS: Record<MilitaryBookGrade, MilitaryBookDropDef>
   },
 };
 
-export const MASTER_ELIGIBLE_HERO_IDS = ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa', 'lyujun'] as const;
+export const MASTER_ELIGIBLE_HERO_IDS = [
+  'gongsunzan',
+  'zhangliang',
+  'guojia',
+  'suyeonhwa',
+  'lyujun',
+  'caoxing',
+] as const;
 
 export function isMasterEligibleHero(heroId: string): boolean {
   return (
@@ -166,7 +173,8 @@ export function isMasterEligibleHero(heroId: string): boolean {
     heroId === 'zhangliang' ||
     heroId === 'guojia' ||
     heroId === 'suyeonhwa' ||
-    heroId === 'lyujun'
+    heroId === 'lyujun' ||
+    heroId === 'caoxing'
   );
 }
 
@@ -1190,11 +1198,204 @@ export const LYUJUN_BIOGRAPHY = {
   ],
 };
 
+// === 조성(曹性) 단독 전용 명장(名將) 시스템 — 여포 팔건장의 낙안 신궁 ===
+export const CAOXING_BASE_MASTER_TRAIT = {
+  title: '낙안 신궁 명장 특성',
+  description:
+    '임의의 병종을 장착해도 주장 효과를 획득하며, 원거리 저격 시 적 방어를 관통하고 [둔화]·[사기 저하] 적에게 추가 피해를 입힙니다.',
+} as const;
+
+export const CAOXING_MASTER_SKILL_META = {
+  id: 'tac_caoxing_blind_volley',
+  name: '팔건만시 · 절안파군',
+  spCost: 100,
+  cooldown: 3,
+  range: 4,
+  aoeRadius: 1,
+  maxLevel: 90,
+  baseNonAdaptivePct: 24.0,
+  baseAdaptivePct: 16.0,
+} as const;
+
+export const CAOXING_MASTER_RANKS: GongsunMasterRankDef[] = [
+  {
+    rank: 1,
+    badgeLabel: '조성',
+    starCount: 1,
+    tierTone: 'COPPER',
+    displayName: '조성 ★ (동 1성)',
+    costType: 'SHARD',
+    costCount: 1,
+    prevSkillCap: 10,
+    nextSkillCap: 20,
+    traitTitle: '독안 저격술',
+    traitDescription: '[팔건만시 · 절안파군]의 방어 관통력이 +12% 증가하고 적중 적에게 2턴 [둔화]를 부여합니다.',
+  },
+  {
+    rank: 2,
+    badgeLabel: '조성',
+    starCount: 2,
+    tierTone: 'COPPER',
+    displayName: '조성 ★★ (동 2성)',
+    costType: 'FACTION',
+    costCount: 1,
+    prevSkillCap: 20,
+    nextSkillCap: 30,
+    traitTitle: '팔건장의 속사',
+    traitDescription: '전투 개시 시 개전 기력 SP +16과 치명타 확률 +6%를 획득합니다.',
+  },
+  {
+    rank: 3,
+    badgeLabel: '조성',
+    starCount: 0,
+    tierTone: 'GOLD',
+    displayName: '조성 (금 무별)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 30,
+    nextSkillCap: 40,
+    traitTitle: '질풍 재장전',
+    traitDescription: '[팔건만시 · 절안파군] 시전 후 자신의 SP +15를 회복하고 2턴 [공격 상승]을 얻습니다.',
+  },
+  {
+    rank: 4,
+    badgeLabel: '조성',
+    starCount: 1,
+    tierTone: 'GOLD',
+    displayName: '조성 ★ (금 1성)',
+    costType: 'FACTION',
+    costCount: 1,
+    prevSkillCap: 40,
+    nextSkillCap: 50,
+    traitTitle: '실명 파공 특공',
+    traitDescription: '[둔화] 또는 [사기 저하] 상태의 적에게 가하는 원거리·치명 피해가 +16% 증가합니다.',
+  },
+  {
+    rank: 5,
+    badgeLabel: '조성',
+    starCount: 2,
+    tierTone: 'GOLD',
+    displayName: '조성 ★★ (금 2성)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 50,
+    nextSkillCap: 60,
+    traitTitle: '소패 매복궁진',
+    traitDescription: '궁병·연노병 편성 시 공격 +26 · 민첩 +8을 얻고 원거리 방어 무시율이 +10% 증가합니다.',
+  },
+  {
+    rank: 6,
+    badgeLabel: '조성',
+    starCount: 0,
+    tierTone: 'RED',
+    displayName: '조성 (적 무별)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 60,
+    nextSkillCap: 70,
+    traitTitle: '백안 심안 승화',
+    traitDescription: '추가 민첩 1당 공격 +1 · 치명 피해 +0.4%가 추가로 상승합니다.',
+  },
+  {
+    rank: 7,
+    badgeLabel: '조성',
+    starCount: 1,
+    tierTone: 'RED',
+    displayName: '조성 ★ (적 1성)',
+    costType: 'FACTION',
+    costCount: 3,
+    prevSkillCap: 70,
+    nextSkillCap: 80,
+    traitTitle: '낙안 철시 결계',
+    traitDescription: '추가 속성 2포인트당 최대 병력 +95(최대 +1500) 증가하고 회피율 +8%를 얻습니다.',
+  },
+  {
+    rank: 8,
+    badgeLabel: '조성',
+    starCount: 2,
+    tierTone: 'RED',
+    displayName: '조성 ★★ (적 2성)',
+    costType: 'SHARD',
+    costCount: 2,
+    prevSkillCap: 80,
+    nextSkillCap: 90,
+    traitTitle: '팔건만시 · 천안유성시',
+    traitDescription: '[팔건만시 · 절안파군] 적중 후 주위 1칸 적에게 48% 위력의 2차 [유성시] 연쇄 사격을 발동하고 1턴 [혼란]을 겁니다.',
+  },
+];
+
+export const CAOXING_MASTER_SKILL_LEVELS: GongsunMasterSkillLevelDef[] = (() => {
+  const list: GongsunMasterSkillLevelDef[] = [];
+  let nonAdapt = 24.0;
+  let adapt = 16.0;
+  let nonMileStep = 0;
+
+  for (let lv = 1; lv <= 90; lv++) {
+    if (lv === 1) {
+      list.push({
+        level: 1,
+        bookCost: 0,
+        nonAdaptivePct: 24.0,
+        adaptivePct: 16.0,
+        deltaNonAdaptivePct: 0,
+        deltaAdaptivePct: 0,
+        isMilestonePassive: false,
+        effectText:
+          '사거리 4칸 내 적진 반경 1칸을 꿰뚫는 관통 화살을 쏘아 높은 치명 보정과 2턴 [둔화]·[사기 저하]를 부여합니다.',
+      });
+      continue;
+    }
+    const isMile = lv % 10 === 0;
+    const bookCost = computeGongsunBookCost(lv);
+    if (isMile) {
+      const milestoneText = '분노치 상한이 10 증가하고 절안파군의 방어 관통과 치명 피해 배율이 크게 강화됩니다.';
+      list.push({
+        level: lv,
+        bookCost,
+        nonAdaptivePct: Number(nonAdapt.toFixed(1)),
+        adaptivePct: Number(adapt.toFixed(1)),
+        deltaNonAdaptivePct: 0,
+        deltaAdaptivePct: 0,
+        isMilestonePassive: true,
+        milestoneText,
+        effectText: milestoneText,
+      });
+    } else {
+      nonMileStep += 1;
+      const dNon = 0.7;
+      const dAdapt = nonMileStep % 3 === 0 ? 0.5 : 0.4;
+      nonAdapt = Number((nonAdapt + dNon).toFixed(1));
+      adapt = Number((adapt + dAdapt).toFixed(1));
+      list.push({
+        level: lv,
+        bookCost,
+        nonAdaptivePct: nonAdapt,
+        adaptivePct: adapt,
+        deltaNonAdaptivePct: dNon,
+        deltaAdaptivePct: dAdapt,
+        isMilestonePassive: false,
+        effectText: `팔건만시 · 절안파군 피해율(비적응 +${dNon.toFixed(1)}% / 적응 +${dAdapt.toFixed(1)}%) 및 관통력이 강화됩니다.`,
+      });
+    }
+  }
+  return list;
+})();
+
+export const CAOXING_BIOGRAPHY = {
+  title: '낙안 명장 조성(曹性 · 백안) 열전',
+  era: '여포 팔건장 · 소패 매복전의 전설적 신궁',
+  paragraphs: [
+    '조성은 여포 휘하 팔건장 가운데 최고의 궁술을 자랑하던 맹장이다. 소패 성 밖 매복전에서 적장 하후돈의 왼눈을 단 한 발로 꿰뚫어 삼국 전역에 이름을 떨친 전설의 명궁으로 전해진다.',
+    '전장에서는 [연노·궁병]을 이끌고 전매특허인 [팔건만시 · 절안파군]으로 적장의 급소를 꿰뚫어 방진의 지휘력을 단숨에 무너뜨린다.',
+  ],
+};
+
 export function getMasterBaseTrait(heroId: string) {
   if (heroId === 'zhangliang') return ZHANGLIANG_BASE_MASTER_TRAIT;
   if (heroId === 'guojia') return GUOJIA_BASE_MASTER_TRAIT;
   if (heroId === 'suyeonhwa') return SUYEONHWA_BASE_MASTER_TRAIT;
   if (heroId === 'lyujun') return LYUJUN_BASE_MASTER_TRAIT;
+  if (heroId === 'caoxing') return CAOXING_BASE_MASTER_TRAIT;
   return GONGSUNZAN_BASE_MASTER_TRAIT;
 }
 
@@ -1203,6 +1404,7 @@ export function getMasterSkillMeta(heroId: string) {
   if (heroId === 'guojia') return GUOJIA_MASTER_SKILL_META;
   if (heroId === 'suyeonhwa') return SUYEONHWA_MASTER_SKILL_META;
   if (heroId === 'lyujun') return LYUJUN_MASTER_SKILL_META;
+  if (heroId === 'caoxing') return CAOXING_MASTER_SKILL_META;
   return GONGSUNZAN_MASTER_SKILL_META;
 }
 
@@ -1211,6 +1413,7 @@ export function getMasterRanksForHero(heroId: string): GongsunMasterRankDef[] {
   if (heroId === 'guojia') return GUOJIA_MASTER_RANKS;
   if (heroId === 'suyeonhwa') return SUYEONHWA_MASTER_RANKS;
   if (heroId === 'lyujun') return LYUJUN_MASTER_RANKS;
+  if (heroId === 'caoxing') return CAOXING_MASTER_RANKS;
   return GONGSUNZAN_MASTER_RANKS;
 }
 
@@ -1220,6 +1423,7 @@ export function getMasterSkillLevelDef(heroId: string, level: number): GongsunMa
   if (heroId === 'guojia') return GUOJIA_MASTER_SKILL_LEVELS[safe - 1];
   if (heroId === 'suyeonhwa') return SUYEONHWA_MASTER_SKILL_LEVELS[safe - 1];
   if (heroId === 'lyujun') return LYUJUN_MASTER_SKILL_LEVELS[safe - 1];
+  if (heroId === 'caoxing') return CAOXING_MASTER_SKILL_LEVELS[safe - 1];
   return GONGSUNZAN_MASTER_SKILL_LEVELS[safe - 1];
 }
 
@@ -1228,6 +1432,7 @@ export function getMasterBiography(heroId: string) {
   if (heroId === 'guojia') return GUOJIA_BIOGRAPHY;
   if (heroId === 'suyeonhwa') return SUYEONHWA_BIOGRAPHY;
   if (heroId === 'lyujun') return LYUJUN_BIOGRAPHY;
+  if (heroId === 'caoxing') return CAOXING_BIOGRAPHY;
   return GONGSUNZAN_BIOGRAPHY;
 }
 
@@ -7706,6 +7911,209 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     scalingDetail: 'ATK × 2.14 (사거리 4 · 반경 1) + 치명 +22% + [사기 저하] 2턴',
     learnableFamilies: 'ALL',
   },
+  // === 신규 명장 조성(曹性) 스킬 ===
+  tac_caoxing_blind_volley: {
+    id: 'tac_caoxing_blind_volley',
+    name: '팔건만시 · 절안파군',
+    baseGrade: 'SS',
+    gradeLabel: '조성 명장 스킬',
+    exclusiveHeroId: 'caoxing',
+    levelSystem: 'NONE',
+    type: 'PHYSICAL',
+    element: 'WOOD',
+    spCost: 100,
+    cooldown: 3,
+    range: 4,
+    aoeRadius: 1,
+    powerRatio: 1.48,
+    statusEffect: 'SLOW',
+    statusDuration: 2,
+    critRateBonus: 24,
+    isNewSkill: true,
+    description:
+      '조성 전용 명장 전술. 사거리 4칸 내 적진 반경 1칸을 꿰뚫는 관통 화살로 막대한 물리 피해와 2턴 [둔화]·[사기 저하]를 가하고 명장 등급에 따라 2차 유성시 연쇄와 혼란을 발동합니다.',
+    scalingDetail: '명장비결 레벨에 따라 비적응(24.0%~) · 적응(16.0%~) 피해율 강화 · 사거리 4 반경 1',
+    learnableFamilies: 'ALL',
+  },
+  sig_caoxing_eye_pierce: {
+    id: 'sig_caoxing_eye_pierce',
+    name: '낙안필살',
+    baseGrade: 'S',
+    isNewSkill: true,
+    exclusiveHeroId: 'caoxing',
+    type: 'PHYSICAL',
+    element: 'WOOD',
+    spCost: 22,
+    cooldown: 2,
+    range: 4,
+    aoeRadius: 0,
+    powerRatio: 2.08,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    critRateBonus: 28,
+    description:
+      '조성 고유기. 소패에서 하후돈의 왼눈을 꿰뚫었던 전설의 정밀 저격으로 방어를 관통하고 2턴 [사기 저하]를 부여합니다.',
+    scalingDetail: 'ATK × 2.08 (사거리 4 단일) + 치명 +28% + [사기 저하] 2턴',
+    learnableFamilies: 'ALL',
+  },
+  // === 신규 신화 장비 8종 전용 액티브 스킬 ===
+  hrs_mythic_chitu_inferno_charge: {
+    id: 'hrs_mythic_chitu_inferno_charge',
+    name: '패왕적토 · 염화돌진',
+    baseGrade: 'SS',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'FIRE',
+    spCost: 24,
+    cooldown: 3,
+    range: 3,
+    aoeRadius: 1,
+    powerRatio: 1.92,
+    statusEffect: 'BURN',
+    statusDuration: 2,
+    critRateBonus: 20,
+    description:
+      '신화 탈것 [적토패왕신마] 전용기. 불타는 적토의 기세로 적진을 돌파해 반경 1칸 적에게 2턴 [화상]·[궤주]를 가합니다.',
+    scalingDetail: 'ATK × 1.92 (사거리 3 · 반경 1) + 치명 +20% + [화상] 2턴',
+    learnableFamilies: 'ALL',
+  },
+  hrs_mythic_xuanwu_frost_veil: {
+    id: 'hrs_mythic_xuanwu_frost_veil',
+    name: '현무설영 · 한빙수호',
+    baseGrade: 'SS',
+    isNewSkill: true,
+    type: 'SUPPORT',
+    element: 'WATER',
+    spCost: 22,
+    cooldown: 3,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 1.35,
+    statusEffect: 'SHIELD',
+    statusDuration: 2,
+    description:
+      '신화 탈것 [현무설영신마] 전용기. 반경 1칸 아군에게 2턴 [보호막]·[방어 상승]을 펼치고 HP 14%를 회복·정화합니다.',
+    scalingDetail: '반경 1칸 [보호막]·[방어 상승] 2턴 + HP 14% 회복 및 정화',
+    learnableFamilies: 'ALL',
+  },
+  wpn_mythic_pancheon_cleave: {
+    id: 'wpn_mythic_pancheon_cleave',
+    name: '반천멸신 · 용린일섬',
+    baseGrade: 'SS',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'METAL',
+    spCost: 26,
+    cooldown: 3,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 2.15,
+    statusEffect: 'MORALE_DOWN',
+    statusDuration: 2,
+    critRateBonus: 22,
+    description:
+      '신화 근거리 [반천멸신대도] 전용기. 방어 26%를 관통하는 거대 월도 일섬으로 반경 1칸 적진을 가르고 2턴 [사기 저하]를 가합니다.',
+    scalingDetail: 'ATK × 2.15 (반경 1 · 방관 26%) + 치명 +22% + [사기 저하] 2턴',
+    learnableFamilies: 'ALL',
+  },
+  wpn_mythic_yulong_thunder_thrust: {
+    id: 'wpn_mythic_yulong_thunder_thrust',
+    name: '어룡천뢰 · 뇌격연창',
+    baseGrade: 'SS',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'WATER',
+    spCost: 24,
+    cooldown: 2,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 1.98,
+    statusEffect: 'STUN',
+    statusDuration: 1,
+    critRateBonus: 18,
+    description:
+      '신화 근거리 [어룡천뢰창] 전용기. 번개를 두른 창끝으로 연속 찌르기를 펼쳐 1턴 [기절]과 자신 [회피/공격 상승]을 얻습니다.',
+    scalingDetail: 'ATK × 1.98 (사거리 2 · 반경 1) + 1턴 [기절]',
+    learnableFamilies: 'ALL',
+  },
+  wpn_mythic_houyi_sundrop: {
+    id: 'wpn_mythic_houyi_sundrop',
+    name: '후예낙일 · 천화저격',
+    baseGrade: 'SS',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'FIRE',
+    spCost: 26,
+    cooldown: 3,
+    range: 5,
+    aoeRadius: 1,
+    powerRatio: 2.22,
+    statusEffect: 'BURN',
+    statusDuration: 2,
+    critRateBonus: 26,
+    description:
+      '신화 원거리 [후예낙일신궁] 전용기. 초장거리 5칸 밖의 적에게 태양의 화살을 꽂아 2턴 [화상]과 치명 관통 피해를 입힙니다.',
+    scalingDetail: 'ATK × 2.22 (초장거리 5 · 반경 1) + 치명 +26% + [화상] 2턴',
+    learnableFamilies: 'ALL',
+  },
+  wpn_mythic_qilin_gale_bolts: {
+    id: 'wpn_mythic_qilin_gale_bolts',
+    name: '기린천기 · 질풍연노',
+    baseGrade: 'SS',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'WOOD',
+    spCost: 24,
+    cooldown: 2,
+    range: 4,
+    aoeRadius: 1,
+    powerRatio: 1.96,
+    statusEffect: 'SLOW',
+    statusDuration: 2,
+    critRateBonus: 20,
+    description:
+      '신화 원거리 [기린천기연노] 전용기. 방어 24%를 무시하는 폭풍 연노 세례로 2턴 [둔화]·[사기 저하]를 가하고 자신 SP +10을 회복합니다.',
+    scalingDetail: 'ATK × 1.96 (사거리 4 · 반경 1 · 방관 24%) + [둔화] 2턴',
+    learnableFamilies: 'ALL',
+  },
+  arm_mythic_zhuque_rebirth_aura: {
+    id: 'arm_mythic_zhuque_rebirth_aura',
+    name: '주작불사 · 성화결계',
+    baseGrade: 'SS',
+    isNewSkill: true,
+    type: 'SUPPORT',
+    element: 'FIRE',
+    spCost: 24,
+    cooldown: 3,
+    range: 2,
+    aoeRadius: 2,
+    powerRatio: 1.45,
+    statusEffect: 'ATK_UP',
+    statusDuration: 2,
+    description:
+      '신화 방어구 [주작불사천의] 전용기. 반경 2칸 아군을 HP 16% 회복·정화하고 2턴 [공격 상승]·[보호막]을 부여합니다.',
+    scalingDetail: '반경 2칸 HP 16% 회복·정화 + [공격 상승]·[보호막] 2턴',
+    learnableFamilies: 'ALL',
+  },
+  arm_mythic_baihu_iron_roar: {
+    id: 'arm_mythic_baihu_iron_roar',
+    name: '백호금강 · 패기포효',
+    baseGrade: 'SS',
+    isNewSkill: true,
+    type: 'SUPPORT',
+    element: 'METAL',
+    spCost: 22,
+    cooldown: 3,
+    range: 2,
+    aoeRadius: 1,
+    powerRatio: 1.4,
+    statusEffect: 'DEF_UP',
+    statusDuration: 2,
+    description:
+      '신화 방어구 [백호금강전갑] 전용기. 자신과 반경 1칸 아군에 2턴 [방어 상승]·[공격 상승]·[보호막]을 걸고 주변 적 사기를 꺾습니다.',
+    scalingDetail: '반경 1칸 [공격·방어 상승]·[보호막] 2턴 + 적 사기 저하',
+    learnableFamilies: 'ALL',
+  },
   ...TRAINING_GROUND_SKILLS,
   ...ROULETTE_ITEM_SKILLS,
 });
@@ -10138,7 +10546,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     equipmentCategory: 'MELEE',
     rarity: 'MYTHIC',
     craftOnly: true,
-    imageUrl: '',
+    imageUrl: '/src/assets/images/wpn_mythic_xuanyuan_1798422013046.jpg',
     elementAffinity: 'FIRE',
     grantedSkillIds: ['wpn_mythic_xuanyuan_slash'],
     treasureSkills: [
@@ -10181,7 +10589,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     equipmentCategory: 'INTELLECT',
     rarity: 'MYTHIC',
     craftOnly: true,
-    imageUrl: '',
+    imageUrl: '/src/assets/images/wpn_mythic_kunlun_fan_1798422013229.jpg',
     elementAffinity: 'WOOD',
     grantedSkillIds: ['wpn_mythic_kunlun_tempest'],
     treasureSkills: [
@@ -10224,7 +10632,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     equipmentCategory: 'ARMOR',
     rarity: 'MYTHIC',
     craftOnly: true,
-    imageUrl: '',
+    imageUrl: '/src/assets/images/arm_mythic_xuanwu_mail_1798422013805.jpg',
     elementAffinity: 'EARTH',
     grantedSkillIds: ['arm_mythic_xuanwu_aegis'],
     treasureSkills: [
@@ -10700,6 +11108,343 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     specialEffect: '연혼 반지 · 금환 · 쌍환(춘향+몽룡) 동시 착용 시 치명 피해 +22% · 방어 관통 +10% · 개전 SP +10',
     description:
       '암행어사 이몽룡이 춘향과의 약속을 지키기 위해 간직한 금가락지입니다. 일편단심 옥지환과 나란히 착용할 때만 어사출두의 쌍환 공명이 발동합니다.',
+  },
+  rng_destiny_lubu_dragon: {
+    id: 'rng_destiny_lubu_dragon',
+    name: '방천용환 (가락지)',
+    slot: 'RING',
+    weaponType: 'RING',
+    equipmentCategory: 'RING',
+    rarity: 'LEGENDARY',
+    craftOnly: true,
+    imageUrl: '',
+    elementAffinity: 'FIRE',
+    exclusiveHeroId: 'lubu',
+    baseStats: { str: 12, agi: 8, ldr: 6, atk: 34, def: 12, hp: 145, crit: 9 },
+    price: 2350,
+    weaponFeatureTitle: '동심연혼 가락지 · 여포 전용',
+    weaponFeatureDesc:
+      '[기본] 누구나 착용 가능 · 보유만 해도 여포 공격 +4%·치명 +2% · [쌍환 공명] 초선이 연환봉환을 동시 착용해야 발동!',
+    specialEffect: '연혼 반지 · 방천용환 · 쌍환(여포+초선) 동시 착용 시 공 +15% · 방관 +16% · 흡혈 +6%',
+    description:
+      '천하무쌍 여포의 화극과 적룡을 새긴 쌍환 가락지입니다. 초선의 연환봉환과 함께 착용하면 패왕 폭주 공명이 폭발합니다.',
+  },
+  rng_destiny_diaochan_phoenix: {
+    id: 'rng_destiny_diaochan_phoenix',
+    name: '연환봉환 (가락지)',
+    slot: 'RING',
+    weaponType: 'RING',
+    equipmentCategory: 'RING',
+    rarity: 'LEGENDARY',
+    craftOnly: true,
+    imageUrl: '',
+    elementAffinity: 'WATER',
+    exclusiveHeroId: 'diaochan',
+    baseStats: { int: 11, agi: 9, ldr: 6, mag: 30, def: 12, hp: 140, crit: 8 },
+    price: 2350,
+    weaponFeatureTitle: '동심연혼 가락지 · 초선 전용',
+    weaponFeatureDesc:
+      '[기본] 누구나 착용 가능 · 보유만 해도 초선 책략 +3%·치명 +2% · [쌍환 공명] 여포가 방천용환을 동시 착용해야 발동!',
+    specialEffect: '연혼 반지 · 연환봉환 · 쌍환(여포+초선) 동시 착용 시 치명 +10% · 치피 +24% · 흡혈 +6%',
+    description:
+      '절세미인 초선이 달빛 아래 맹세한 봉황 쌍환입니다. 여포의 방천용환과 함께 착용하면 적진을 무너뜨리는 방천연환이 완성됩니다.',
+  },
+  // === 신규 신화 등급 장비 8종 (탈것 2 · 근거리 2 · 원거리 2 · 방어구 2) ===
+  hrs_mythic_chitu_sovereign: {
+    id: 'hrs_mythic_chitu_sovereign',
+    name: '적토패왕신마',
+    slot: 'HORSE',
+    weaponType: 'HORSE',
+    equipmentCategory: 'HORSE',
+    rarity: 'MYTHIC',
+    craftOnly: true,
+    imageUrl: '/src/assets/images/hrs_mythic_chitu_sovereign_1798418804548.jpg',
+    elementAffinity: 'FIRE',
+    grantedSkillIds: ['hrs_mythic_chitu_inferno_charge'],
+    treasureSkills: [
+      {
+        id: 'ts_mythic_chitu_charge',
+        name: '패왕적토 염화돌진',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'hrs_mythic_chitu_inferno_charge',
+        description: '사거리 3칸 반경 1칸 적에게 2턴 [화상]·[궤주]를 가하는 패왕 화염 돌격을 개방합니다.',
+        maxPreviewDescription: '화염 갈기를 휘날리며 적진을 단번에 돌파하는 최상위 공격 신마입니다.',
+      },
+      {
+        id: 'ts_mythic_chitu_passive',
+        name: '불멸 질주 & 치명 폭주',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description: '이동력 +3 · 모든 험지 비용 1 · 치명 피해 배율 +0.22 · 회피 +9% · 개전 SP +18 · 화염 공격력 +15%.',
+        maxPreviewDescription: '압도적 돌파력과 치명 피해로 선봉 맹장의 파괴력을 극대화합니다.',
+      },
+    ],
+    baseStats: { str: 13, agi: 14, ldr: 10, atk: 38, def: 20, hp: 200, crit: 14, move: 3 },
+    price: 4400,
+    weaponFeatureTitle: '염화돌진 & 패왕 치명 폭주',
+    weaponFeatureDesc: '[제작 전용 신화 탈것] 이동 +3 · 험지 무시 · 치명 배율 +0.22 · 개전 SP +18 · 회피 +9%',
+    specialEffect: '신화 · 제작 전용 · 이동+3 · 험지 무시 · 치명 배율 +0.22 · 개전 SP+18',
+    description: '적토마의 정수가 불타는 용갑과 융합해 각성한 패왕의 신마입니다. 달리는 궤적마다 불길이 타오르며 적진을 분쇄합니다.',
+  },
+  hrs_mythic_xuanwu_steed: {
+    id: 'hrs_mythic_xuanwu_steed',
+    name: '현무설영신마',
+    slot: 'HORSE',
+    weaponType: 'HORSE',
+    equipmentCategory: 'HORSE',
+    rarity: 'MYTHIC',
+    craftOnly: true,
+    imageUrl: '/src/assets/images/hrs_mythic_xuanwu_steed_1798418804666.jpg',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['hrs_mythic_xuanwu_frost_veil'],
+    treasureSkills: [
+      {
+        id: 'ts_mythic_xuanwu_steed_veil',
+        name: '한빙수호 결계',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'hrs_mythic_xuanwu_frost_veil',
+        description: '반경 1칸 아군에 2턴 [보호막]·[방어 상승]을 펼치고 HP 14%를 회복·정화합니다.',
+        maxPreviewDescription: '험지와 수변을 가리지 않고 아군 본대를 지켜내는 신화 수호 전마입니다.',
+      },
+      {
+        id: 'ts_mythic_xuanwu_steed_passive',
+        name: '빙결 안개 & 철벽 재생',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description: '이동력 +3 · 여울·험지 비용 1 · 피격 피해 -12% · 회피 +14% · 상태이상 저항 +25% · 매 턴 HP 4% 재생.',
+        maxPreviewDescription: '생존력과 기동력을 동시에 완성하는 방어·책사형 최강 신마입니다.',
+      },
+    ],
+    baseStats: { ldr: 13, int: 10, agi: 12, mag: 24, def: 34, hp: 280, crit: 8, move: 3 },
+    price: 4400,
+    weaponFeatureTitle: '한빙수호 & 철벽 재생',
+    weaponFeatureDesc: '[제작 전용 신화 탈것] 이동 +3 · 피격 -12% · 회피 +14% · 저항 +25% · 매 턴 HP 4% 재생',
+    specialEffect: '신화 · 제작 전용 · 이동+3 · 피격 -12% · 회피 +14% · 매 턴 HP 4% 재생',
+    description: '북방 현무의 서릿발 기운을 품은 백청빛 신마입니다. 짙은 안개 속에 모습을 감추어 치명적인 공격을 흘려냅니다.',
+  },
+  wpn_mythic_pancheon_blade: {
+    id: 'wpn_mythic_pancheon_blade',
+    name: '반천멸신대도',
+    slot: 'WEAPON',
+    weaponType: 'GUANDAO',
+    equipmentCategory: 'MELEE',
+    rarity: 'MYTHIC',
+    craftOnly: true,
+    imageUrl: '/src/assets/images/wpn_mythic_pancheon_blade_1798418804471.jpg',
+    elementAffinity: 'METAL',
+    grantedSkillIds: ['wpn_mythic_pancheon_cleave'],
+    treasureSkills: [
+      {
+        id: 'ts_mythic_pancheon_cleave',
+        name: '용린일섬',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_mythic_pancheon_cleave',
+        description: '방어 26% 관통 광역 참격으로 반경 1칸 적에게 2턴 [사기 저하]를 가합니다.',
+        maxPreviewDescription: '중갑 적진마저 일격에 양단하는 최강의 근접 대도입니다.',
+      },
+      {
+        id: 'ts_mythic_pancheon_passive',
+        name: '파갑 & 반격 극대화',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description: '물리 방어 관통 +20% · 치명 배율 +0.24 · 반격 피해 +22% · 격파 시 SP +15 회복.',
+        maxPreviewDescription: '관통·치명·반격 3박자를 모두 극한으로 끌어올립니다.',
+      },
+    ],
+    baseStats: { str: 15, agi: 10, ldr: 9, atk: 51, crit: 15 },
+    price: 4300,
+    weaponFeatureTitle: '용린일섬 & 방관 20%',
+    weaponFeatureDesc: '[제작 전용 신화 근거리] 물리 방관 +20% · 치명 배율 +0.24 · 반격 +22% · 격파 시 SP +15',
+    specialEffect: '신화 · 제작 전용 · 방관 20% · 치명 배율 +0.24 · 반격 +22%',
+    description: '하늘을 뒤집는 용의 비늘을 벼려 만든 신화 대도입니다. 한 번 휘두르면 갑주와 방패가 종잇장처럼 갈라집니다.',
+  },
+  wpn_mythic_yulong_spear: {
+    id: 'wpn_mythic_yulong_spear',
+    name: '어룡천뢰창',
+    slot: 'WEAPON',
+    weaponType: 'SPEAR',
+    equipmentCategory: 'MELEE',
+    rarity: 'MYTHIC',
+    craftOnly: true,
+    imageUrl: '/src/assets/images/wpn_mythic_yulong_spear_1798422015573.jpg',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['wpn_mythic_yulong_thunder_thrust'],
+    treasureSkills: [
+      {
+        id: 'ts_mythic_yulong_thrust',
+        name: '뇌격연창',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_mythic_yulong_thunder_thrust',
+        description: '사거리 2칸 반경 1칸 적에게 번개 창격과 1턴 [기절]을 부여합니다.',
+        maxPreviewDescription: '전장을 번개처럼 누비며 적진을 마비시키는 신화 명창입니다.',
+      },
+      {
+        id: 'ts_mythic_yulong_passive',
+        name: '신룡 회피 & 기력 순환',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description: '이동력 +1 · 물리 방관 +16% · 회피율 +10% · 치명타 시 HP 8% 및 SP +10 회복.',
+        maxPreviewDescription: '회피와 자가 회복이 맞물려 장기전에서 압도적입니다.',
+      },
+    ],
+    baseStats: { str: 14, agi: 14, ldr: 8, atk: 49, crit: 14, move: 1 },
+    price: 4300,
+    weaponFeatureTitle: '뇌격연창 & 회피 반격',
+    weaponFeatureDesc: '[제작 전용 신화 근거리] 이동 +1 · 방관 +16% · 회피 +10% · 치명 시 HP 8%/SP +10',
+    specialEffect: '신화 · 제작 전용 · 이동+1 · 방관 16% · 회피 +10% · 치명 회복',
+    description: '천둥과 구름을 거느린 신룡의 정기를 창끝에 담은 신화 명창입니다. 닿는 즉시 뇌격이 터져 적진을 흔듭니다.',
+  },
+  wpn_mythic_houyi_bow: {
+    id: 'wpn_mythic_houyi_bow',
+    name: '후예낙일신궁',
+    slot: 'WEAPON',
+    weaponType: 'BOW',
+    equipmentCategory: 'RANGED',
+    rarity: 'MYTHIC',
+    craftOnly: true,
+    imageUrl: '/src/assets/images/wpn_mythic_houyi_bow_1798418806027.jpg',
+    elementAffinity: 'FIRE',
+    grantedSkillIds: ['wpn_mythic_houyi_sundrop'],
+    treasureSkills: [
+      {
+        id: 'ts_mythic_houyi_sundrop',
+        name: '천화저격',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_mythic_houyi_sundrop',
+        description: '초장거리 5칸 밖 반경 1칸 적에게 태양 화살과 2턴 [화상]을 꽂아 넣습니다.',
+        maxPreviewDescription: '아홉 태양을 떨어뜨렸다는 후예의 신궁을 재현한 궁극 저격 무기입니다.',
+      },
+      {
+        id: 'ts_mythic_houyi_passive',
+        name: '낙일 관통 & 화상 특공',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description: '원거리 사거리 +1 · 물리 방관 +18% · 치명 배율 +0.26 · [화상] 적 대상 피해 +18%.',
+        maxPreviewDescription: '초장거리에서 닿는 모든 적을 불태우는 궁극 화염 신궁입니다.',
+      },
+    ],
+    baseStats: { str: 14, agi: 15, ldr: 6, atk: 50, crit: 16 },
+    price: 4350,
+    weaponFeatureTitle: '천화저격 & 사거리 +1',
+    weaponFeatureDesc: '[제작 전용 신화 원거리] 사거리 +1 · 방관 +18% · 치명 배율 +0.26 · 화상 특공 +18%',
+    specialEffect: '신화 · 제작 전용 · 사거리+1 · 방관 18% · 치명 배율 +0.26',
+    description: '태양의 불꽃이 깃든 봉황목으로 깎아 만든 신화 대궁입니다. 시위를 당기는 순간 하늘의 해조차 긴장합니다.',
+  },
+  wpn_mythic_qilin_crossbow: {
+    id: 'wpn_mythic_qilin_crossbow',
+    name: '기린천기연노',
+    slot: 'WEAPON',
+    weaponType: 'CROSSBOW',
+    equipmentCategory: 'RANGED',
+    rarity: 'MYTHIC',
+    craftOnly: true,
+    imageUrl: '/src/assets/images/wpn_mythic_qilin_crossbow_1798422016319.jpg',
+    elementAffinity: 'WOOD',
+    grantedSkillIds: ['wpn_mythic_qilin_gale_bolts'],
+    treasureSkills: [
+      {
+        id: 'ts_mythic_qilin_bolts',
+        name: '질풍연노',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'wpn_mythic_qilin_gale_bolts',
+        description: '방어 24%를 무시하는 폭풍 연노로 2턴 [둔화]·[사기 저하]를 가하고 SP +10을 회복합니다.',
+        maxPreviewDescription: '신속 연사와 방어 무시로 중갑 보병과 보스를 동시에 압도합니다.',
+      },
+      {
+        id: 'ts_mythic_qilin_passive',
+        name: '천기 장전 & 철갑 파쇄',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description: '원거리 물리 방관 +22% · 개전 SP +16 · 매 턴 SP +5 · 공격 시 [둔화] 부여 확률 상승.',
+        maxPreviewDescription: '조성과 명궁 계열에 최적화된 최고위 신화 연노입니다.',
+      },
+    ],
+    baseStats: { str: 12, agi: 14, int: 8, atk: 48, mag: 16, crit: 14 },
+    price: 4350,
+    weaponFeatureTitle: '질풍연노 & 방관 22%',
+    weaponFeatureDesc: '[제작 전용 신화 원거리] 방관 +22% · 개전 SP +16 · 매 턴 SP +5 · 둔화 제어',
+    specialEffect: '신화 · 제작 전용 · 방관 22% · 개전 SP+16 · 매 턴 SP+5',
+    description: '기린각과 고대 기관술을 결합한 신화 연노입니다. 번개 같은 연발 화살이 적의 방패 사이를 파고듭니다.',
+  },
+  arm_mythic_zhuque_robe: {
+    id: 'arm_mythic_zhuque_robe',
+    name: '주작불사천의',
+    slot: 'ARMOR',
+    weaponType: 'ROBE',
+    equipmentCategory: 'ARMOR',
+    rarity: 'MYTHIC',
+    craftOnly: true,
+    imageUrl: '/src/assets/images/arm_mythic_zhuque_robe_1798418806391.jpg',
+    elementAffinity: 'FIRE',
+    grantedSkillIds: ['arm_mythic_zhuque_rebirth_aura'],
+    treasureSkills: [
+      {
+        id: 'ts_mythic_zhuque_rebirth',
+        name: '성화결계',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_mythic_zhuque_rebirth_aura',
+        description: '반경 2칸 아군 HP 16% 회복·정화 및 2턴 [공격 상승]·[보호막]을 부여합니다.',
+        maxPreviewDescription: '전장을 재건하고 불멸의 화염으로 아군을 감싸는 신화 법의입니다.',
+      },
+      {
+        id: 'ts_mythic_zhuque_passive',
+        name: '불사조의 가호',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description: '받는 피해 -14% · 회피 +10% · 회복 효율 +20% · 개전 SP +18 · 매 턴 HP 4% 재생 · 화상 저항.',
+        maxPreviewDescription: '책사와 지원가의 생존·기력·치유력을 최고치로 끌어올립니다.',
+      },
+    ],
+    baseStats: { int: 13, ldr: 11, agi: 9, mag: 30, def: 38, hp: 260 },
+    price: 4300,
+    weaponFeatureTitle: '성화결계 & 불사조 가호',
+    weaponFeatureDesc: '[제작 전용 신화 방어구] 피격 -14% · 회피 +10% · 회복 +20% · 개전 SP +18 · 매 턴 HP 4%',
+    specialEffect: '신화 · 제작 전용 · 피격 -14% · 회피 +10% · 개전 SP+18 · 매 턴 HP 4%',
+    description: '남방 주작의 깃털을 금실로 엮어 직조한 신화 천의입니다. 타오르는 성화가 착용자의 상처를 끊임없이 되살립니다.',
+  },
+  arm_mythic_baihu_plate: {
+    id: 'arm_mythic_baihu_plate',
+    name: '백호금강전갑',
+    slot: 'ARMOR',
+    weaponType: 'HEAVY_ARMOR',
+    equipmentCategory: 'ARMOR',
+    rarity: 'MYTHIC',
+    craftOnly: true,
+    imageUrl: '/src/assets/images/arm_mythic_baihu_plate_1798422014939.jpg',
+    elementAffinity: 'METAL',
+    grantedSkillIds: ['arm_mythic_baihu_iron_roar'],
+    treasureSkills: [
+      {
+        id: 'ts_mythic_baihu_roar',
+        name: '패기포효',
+        typeLabel: '보물',
+        kind: 'ACTIVE',
+        linkedSkillId: 'arm_mythic_baihu_iron_roar',
+        description: '자신과 반경 1칸 아군에 2턴 [공격·방어 상승]·[보호막]을 부여하고 주변 적 사기를 꺾습니다.',
+        maxPreviewDescription: '선봉 돌격과 철벽 수비를 겸비한 백호의 신화 전갑입니다.',
+      },
+      {
+        id: 'ts_mythic_baihu_passive',
+        name: '금강불괴 & 맹호 반격',
+        typeLabel: '보물',
+        kind: 'PASSIVE',
+        description: '받는 피해 -18% · 치명 피격 -28% · 반격 피해 +30% · 개전 2턴 [공격 상승]·[방어 상승].',
+        maxPreviewDescription: '두들길수록 더 강하게 되받아치는 전열 맹장 궁극 갑옷입니다.',
+      },
+    ],
+    baseStats: { str: 12, ldr: 13, atk: 20, def: 50, hp: 300 },
+    price: 4300,
+    weaponFeatureTitle: '패기포효 & 반격 +30%',
+    weaponFeatureDesc: '[제작 전용 신화 방어구] 피격 -18% · 치명 피격 -28% · 반격 +30% · 개전 공·방↑',
+    specialEffect: '신화 · 제작 전용 · 피격 -18% · 치명 피격 -28% · 반격 +30%',
+    description: '서방 백호의 금강 정기를 주조해 빚어낸 중갑입니다. 어떤 일격도 뚫지 못하며 반격의 이빨이 적을 물어뜯습니다.',
   },
   flg_mythic_sky_banner: {
     id: 'flg_mythic_sky_banner',
@@ -12973,6 +13718,31 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     quote: '암행어사 출두야! 오직 진심으로 기다려 준 춘향의 곁으로, 오늘 반드시 승리하여 돌아가노라!',
     bio: '장원급제 후 암행어사가 되어 부패를 심판하고 춘향과 극적으로 재회한 해피엔딩의 주인공. 성춘향과 동시 출진·쌍환(일편단심 옥지환+암행마패 금환) 착용 시 원거리 치명 심판 공명이 발동합니다.',
   },
+  // === 신규 명장(Master) 1인: 조성(曹性) — 여포 팔건장의 낙안 신궁 ===
+  caoxing: {
+    id: 'caoxing',
+    name: '조성',
+    courtesyName: '백안',
+    title: '여포 팔건장 · 낙안의 신궁명장',
+    faction: 'WARLORD',
+    baseGrade: 'S',
+    portraitUrl: '/src/assets/images/hero_caoxing_master_1798418803719.jpg',
+    element: 'WOOD',
+    defaultClass: 'crossbowman',
+    aptitude: { ARCHER: 'S', CAVALRY: 'S', SPEAR: 'A', GUARDIAN: 'B', STRATEGIST: 'A' },
+    baseStats: { str: 24, int: 15, ldr: 18, agi: 26 },
+    growthPerLevel: { str: 4, int: 2, ldr: 3, agi: 5 },
+    affectionCap: 95,
+    statCapBonus: { agi: 20, str: 16, ldr: 8 },
+    innateTraits: ['sharp_eye', 'phantom_step'],
+    awakenableTraits: ['swift_raid', 'cold_calculation'],
+    signatureSkillId: 'sig_caoxing_eye_pierce',
+    startingSkills: ['tac_crit_focus', 'tac_rain_arrows'],
+    recruitCostGold: 620,
+    recruitRequiredFame: 95,
+    quote: '팔건장 조성의 시위는 한 번도 빗나간 적이 없다! 눈을 크게 뜨고 내 화살을 지켜보아라!',
+    bio: '여포 휘하 팔건장 가운데 최고의 궁술을 뽐내던 신궁 명장. 소패 전투에서 하후돈의 왼눈을 단 한 발로 명중시켜 전장에 전설을 남겼으며, 어떤 병종을 이끌어도 주장 효과와 [팔건만시 · 절안파군] 명장 비결을 발휘합니다.',
+  },
 };
 
 /**
@@ -14701,6 +15471,9 @@ export const HERO_PRIMARY_RIVAL: Record<
   ondal_general: { rivalId: 'hodong_prince', title: '고구려의 쌍벽 · 철극과 월검', offFieldFlavor: '고구려 최강의 두 장수가 무예를 겨루며 돌파력과 방어를 한계까지 단련합니다.' },
   chunhyang: { rivalId: 'diaochan', title: '절개와 지략 · 조선과 삼국의 여걸', offFieldFlavor: '흔들리지 않는 일편단심으로 아군의 치유와 정화 기운을 굳건히 지킵니다.' },
   leemongryong: { rivalId: 'zhugeliang', title: '어사출두와 왕좌의 지략', offFieldFlavor: '청렴한 암행어사 이몽룡이 정의의 일격과 정밀한 판단력을 연마합니다.' },
+  nakrang_princess: { rivalId: 'pyeonggang_princess', title: '낙랑의 자명고와 고구려 공주', offFieldFlavor: '운명을 건 낙랑공주가 평강공주의 지혜를 의식하며 신기 공명과 치유력을 벼립니다.' },
+  hodong_prince: { rivalId: 'ondal_general', title: '호동왕자와 온달 · 고구려 무의 쌍벽', offFieldFlavor: '자명고를 향한 결단으로 온달과 자웅을 겨루며 선봉 돌파력을 극한으로 단련합니다.' },
+  caoxing: { rivalId: 'taishici', title: '하비의 신사 · 독안을 쏜 명궁', offFieldFlavor: '여포군 제일의 명궁 조성이 신정 명궁 태사자를 상정해 정밀한 저격과 팔건영의 규율을 끊임없이 벼립니다.' },
 };
 
 export const COLLECTIONS: CollectionDef[] = [
@@ -15067,6 +15840,15 @@ export const COLLECTIONS: CollectionDef[] = [
     rewardLabel: '전 아군 물리·책략 +8% · 치명 +6% · 개전 기력 +8',
     requiredHeroIds: ['chunhyang', 'leemongryong'],
     bonuses: { atkPct: 8, magPct: 8, critBonus: 6, startSp: 8 },
+  },
+  {
+    id: 'col_lubu_xiapi_generals',
+    title: '비장 팔건영 · 여포와 하비의 명장들',
+    category: 'HERO_SET',
+    description: '여포·진궁·고순·조성 4인을 모두 등용해 함진영과 팔건영이 빚어낸 하비의 철벽과 신사를 완성합니다.',
+    rewardLabel: '전 아군 물리공격 +8% · 방어 +6% · 치명 +6% · 개전 기력 +7',
+    requiredHeroIds: ['lubu', 'chengong', 'gaoshun', 'caoxing'],
+    bonuses: { atkPct: 8, defPct: 6, critBonus: 6, startSp: 7 },
   },
 ];
 
@@ -16287,6 +17069,11 @@ export const DECISIVE_SKILL_DIALOGUES: Record<string, string> = {
   sig_diaochan_shingi_blade: '달빛처럼 빠르게, 화극처럼 날카롭게! 월화 비연 · 쌍극섬!',
   wpn_diaochan_shingi_strike: '월화쌍절도의 섬광을 피할 수 있을까요? 유성참!',
   arm_diaochan_shingi_veil: '비연금쇄로 모두를 감싸겠어요! 기세를 끌어올리세요!',
+  tac_caoxing_blind_volley: '팔건장의 이름으로! 한 발도 놓치지 않는다 — 팔건만시 · 절안파군!',
+  sig_caoxing_eye_pierce: '네 미간이 내 과녁이다! 낙안필살!',
+  hrs_mythic_chitu_inferno_charge: '불타는 적토의 발굽을 보아라! 패왕 염화돌진!',
+  wpn_mythic_houyi_sundrop: '하늘의 태양도 떨어뜨릴 화살이다! 후예낙일 천화저격!',
+  wpn_mythic_pancheon_cleave: '반천의 용린이 갑옷째 가른다! 용린일섬!',
 };
 
 export function getDecisiveSkillDialogue(params: {
@@ -16970,6 +17757,135 @@ export const CITADEL_WORKSHOP_RECIPES: CitadelWorkshopCraftRecipeDef[] = [
       heavenly_iron_ingot: 4,
       dragon_sinew: 3,
       imperial_jade_core: 3,
+    },
+  },
+  // === 신규 신화 장비 8종 치소 공방 제작식 ===
+  {
+    id: 'craft_hrs_mythic_chitu_sovereign',
+    kind: 'EQUIPMENT',
+    title: '신화 탈것 [적토패왕신마] 소환 각성',
+    subtitle: '치소 공방 제작 전용 · 총 치소 Lv.20 & 전용 재료 4종 필요',
+    requiredCitadelLevel: 20,
+    outputItemTemplateId: 'hrs_mythic_chitu_sovereign',
+    goldCost: 1080,
+    refinementStonesCost: 7,
+    requiredWorkshopMaterials: {
+      mythic_bow_wood: 2,
+      heavenly_iron_ingot: 3,
+      dragon_sinew: 4,
+      imperial_jade_core: 2,
+    },
+  },
+  {
+    id: 'craft_hrs_mythic_xuanwu_steed',
+    kind: 'EQUIPMENT',
+    title: '신화 탈것 [현무설영신마] 소환 각성',
+    subtitle: '치소 공방 제작 전용 · 총 치소 Lv.20 & 전용 재료 4종 필요',
+    requiredCitadelLevel: 20,
+    outputItemTemplateId: 'hrs_mythic_xuanwu_steed',
+    goldCost: 1080,
+    refinementStonesCost: 7,
+    requiredWorkshopMaterials: {
+      mythic_bow_wood: 2,
+      heavenly_iron_ingot: 2,
+      dragon_sinew: 4,
+      imperial_jade_core: 3,
+    },
+  },
+  {
+    id: 'craft_wpn_mythic_pancheon_blade',
+    kind: 'EQUIPMENT',
+    title: '신화 근거리 [반천멸신대도] 단조',
+    subtitle: '치소 공방 제작 전용 · 총 치소 Lv.20 & 전용 재료 4종 필요',
+    requiredCitadelLevel: 20,
+    outputItemTemplateId: 'wpn_mythic_pancheon_blade',
+    goldCost: 1020,
+    refinementStonesCost: 7,
+    requiredWorkshopMaterials: {
+      mythic_bow_wood: 2,
+      heavenly_iron_ingot: 5,
+      dragon_sinew: 2,
+      imperial_jade_core: 2,
+    },
+  },
+  {
+    id: 'craft_wpn_mythic_yulong_spear',
+    kind: 'EQUIPMENT',
+    title: '신화 근거리 [어룡천뢰창] 단조',
+    subtitle: '치소 공방 제작 전용 · 총 치소 Lv.20 & 전용 재료 4종 필요',
+    requiredCitadelLevel: 20,
+    outputItemTemplateId: 'wpn_mythic_yulong_spear',
+    goldCost: 1020,
+    refinementStonesCost: 7,
+    requiredWorkshopMaterials: {
+      mythic_bow_wood: 3,
+      heavenly_iron_ingot: 4,
+      dragon_sinew: 2,
+      imperial_jade_core: 2,
+    },
+  },
+  {
+    id: 'craft_wpn_mythic_houyi_bow',
+    kind: 'EQUIPMENT',
+    title: '신화 원거리 [후예낙일신궁] 단조',
+    subtitle: '치소 공방 제작 전용 · 총 치소 Lv.20 & 전용 재료 4종 필요',
+    requiredCitadelLevel: 20,
+    outputItemTemplateId: 'wpn_mythic_houyi_bow',
+    goldCost: 1040,
+    refinementStonesCost: 7,
+    requiredWorkshopMaterials: {
+      mythic_bow_wood: 4,
+      heavenly_iron_ingot: 2,
+      dragon_sinew: 3,
+      imperial_jade_core: 2,
+    },
+  },
+  {
+    id: 'craft_wpn_mythic_qilin_crossbow',
+    kind: 'EQUIPMENT',
+    title: '신화 원거리 [기린천기연노] 제작',
+    subtitle: '치소 공방 제작 전용 · 총 치소 Lv.20 & 전용 재료 4종 필요',
+    requiredCitadelLevel: 20,
+    outputItemTemplateId: 'wpn_mythic_qilin_crossbow',
+    goldCost: 1040,
+    refinementStonesCost: 7,
+    requiredWorkshopMaterials: {
+      mythic_bow_wood: 4,
+      heavenly_iron_ingot: 3,
+      dragon_sinew: 2,
+      imperial_jade_core: 2,
+    },
+  },
+  {
+    id: 'craft_arm_mythic_zhuque_robe',
+    kind: 'EQUIPMENT',
+    title: '신화 방어구 [주작불사천의] 직조',
+    subtitle: '치소 공방 제작 전용 · 총 치소 Lv.20 & 전용 재료 4종 필요',
+    requiredCitadelLevel: 20,
+    outputItemTemplateId: 'arm_mythic_zhuque_robe',
+    goldCost: 1020,
+    refinementStonesCost: 7,
+    requiredWorkshopMaterials: {
+      mythic_bow_wood: 2,
+      heavenly_iron_ingot: 2,
+      dragon_sinew: 3,
+      imperial_jade_core: 4,
+    },
+  },
+  {
+    id: 'craft_arm_mythic_baihu_plate',
+    kind: 'EQUIPMENT',
+    title: '신화 방어구 [백호금강전갑] 단조',
+    subtitle: '치소 공방 제작 전용 · 총 치소 Lv.20 & 전용 재료 4종 필요',
+    requiredCitadelLevel: 20,
+    outputItemTemplateId: 'arm_mythic_baihu_plate',
+    goldCost: 1020,
+    refinementStonesCost: 7,
+    requiredWorkshopMaterials: {
+      mythic_bow_wood: 1,
+      heavenly_iron_ingot: 5,
+      dragon_sinew: 3,
+      imperial_jade_core: 2,
     },
   },
 ];

@@ -42,12 +42,13 @@ export function getHeroDomesticStats(hero: HeroInstance): HeroDomesticStats {
       : tpl.defaultClass === 'siege' || tpl.defaultClass === 'archer' || tpl.defaultClass === 'crossbowman'
       ? 4
       : 0;
-  const traitPolBonus = hero.activeTraits.some((t) =>
+  const activeTraits = Array.isArray(hero.activeTraits) ? hero.activeTraits : [];
+  const traitPolBonus = activeTraits.some((t) =>
     ['mastermind', 'benevolent_aura', 'royal_lineage', 'supply_master', 'calm_defense'].includes(t)
   )
     ? 8
     : 0;
-  const traitChrBonus = hero.activeTraits.some((t) =>
+  const traitChrBonus = activeTraits.some((t) =>
     ['benevolent_aura', 'royal_lineage', 'unstoppable_might', 'dragon_valor', 'sworn_brother'].includes(t)
   )
     ? 9
@@ -87,7 +88,7 @@ export function getHeroLoyalty(hero: HeroInstance): number {
 }
 
 export function getHeroBestDomesticTraitLabels(hero: HeroInstance): string[] {
-  const fromInnate = hero.activeTraits
+  const fromInnate = (Array.isArray(hero.activeTraits) ? hero.activeTraits : [])
     .map((tid) => TRAITS[tid]?.name)
     .filter((v): v is string => Boolean(v));
   const fromDomestic = hero.domesticProfile?.unlockedDomesticTraits ?? [];

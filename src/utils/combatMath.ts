@@ -64,6 +64,8 @@ import {
   SUYEONHWA_MASTER_SKILL_META,
   LYUJUN_MASTER_SKILL_LEVELS,
   LYUJUN_MASTER_SKILL_META,
+  CAOXING_MASTER_SKILL_LEVELS,
+  CAOXING_MASTER_SKILL_META,
   GUOJIA_REJUVENATED_PORTRAIT_URL,
   GUOJIA_REJUVENATION_ITEM_ID,
   GUOJIA_REJUVENATION_SKILL_ID,
@@ -457,6 +459,8 @@ export function getGongsunMasterSpentTotals(
       ? SUYEONHWA_MASTER_SKILL_LEVELS
       : hero.id === 'lyujun'
       ? LYUJUN_MASTER_SKILL_LEVELS
+      : hero.id === 'caoxing'
+      ? CAOXING_MASTER_SKILL_LEVELS
       : GONGSUNZAN_MASTER_SKILL_LEVELS;
   const rankDefs = getMasterRanksForHero(hero.id);
 
@@ -511,6 +515,11 @@ export function getGongsunMasterDerivedBonuses(
   lyujunCritDmgBonus: number;
   lyujunEvadeBonus: number;
   lyujunDmgRedBonus: number;
+  caoxingAtkBonus: number;
+  caoxingCritBonus: number;
+  caoxingEvadeBonus: number;
+  caoxingDefPierceBonus: number;
+  caoxingDmgRedBonus: number;
 } {
   if (!isMasterEligibleHero(hero.id)) {
     return {
@@ -543,6 +552,11 @@ export function getGongsunMasterDerivedBonuses(
       lyujunCritDmgBonus: 0,
       lyujunEvadeBonus: 0,
       lyujunDmgRedBonus: 0,
+      caoxingAtkBonus: 0,
+      caoxingCritBonus: 0,
+      caoxingEvadeBonus: 0,
+      caoxingDefPierceBonus: 0,
+      caoxingDmgRedBonus: 0,
     };
   }
   const tpl = HERO_TEMPLATES[hero.id];
@@ -593,6 +607,11 @@ export function getGongsunMasterDerivedBonuses(
       lyujunCritDmgBonus: 0,
       lyujunEvadeBonus: 0,
       lyujunDmgRedBonus: 0,
+      caoxingAtkBonus: 0,
+      caoxingCritBonus: 0,
+      caoxingEvadeBonus: 0,
+      caoxingDefPierceBonus: 0,
+      caoxingDmgRedBonus: 0,
     };
   }
 
@@ -633,6 +652,11 @@ export function getGongsunMasterDerivedBonuses(
       lyujunCritDmgBonus: 0,
       lyujunEvadeBonus: 0,
       lyujunDmgRedBonus: 0,
+      caoxingAtkBonus: 0,
+      caoxingCritBonus: 0,
+      caoxingEvadeBonus: 0,
+      caoxingDefPierceBonus: 0,
+      caoxingDmgRedBonus: 0,
     };
   }
 
@@ -676,6 +700,11 @@ export function getGongsunMasterDerivedBonuses(
       lyujunCritDmgBonus: 0,
       lyujunEvadeBonus: 0,
       lyujunDmgRedBonus: 0,
+      caoxingAtkBonus: 0,
+      caoxingCritBonus: 0,
+      caoxingEvadeBonus: 0,
+      caoxingDefPierceBonus: 0,
+      caoxingDmgRedBonus: 0,
     };
   }
 
@@ -719,6 +748,58 @@ export function getGongsunMasterDerivedBonuses(
       lyujunCritDmgBonus,
       lyujunEvadeBonus,
       lyujunDmgRedBonus,
+      caoxingAtkBonus: 0,
+      caoxingCritBonus: 0,
+      caoxingEvadeBonus: 0,
+      caoxingDefPierceBonus: 0,
+      caoxingDmgRedBonus: 0,
+    };
+  }
+
+  if (hero.id === 'caoxing') {
+    const troopFamily = TROOP_CLASSES[activeTroopClass]?.family;
+    const isArcher = troopFamily === 'ARCHER';
+    const caoxingAtkBonus = (rank >= 5 && isArcher ? 24 : 0) + (rank >= 6 && isArcher ? bonusAgi : 0);
+    const caoxingCritBonus = (rank >= 2 ? 6 : 0) + (rank >= 6 ? Number((bonusAgi * 0.25).toFixed(1)) : 0);
+    const caoxingEvadeBonus = rank >= 2 ? 5 : 0;
+    const caoxingDefPierceBonus = rank >= 6 ? 12 : rank >= 4 ? 6 : 0;
+    const hpCapBonus = rank >= 7 ? Math.min(1600, Math.floor(totalBonusCore / 2) * 100) : 0;
+    const caoxingDmgRedBonus = rank >= 7 ? 5 : 0;
+    return {
+      rank,
+      skillLevel,
+      maxSpBonus,
+      archerAtkBonus: 0,
+      archerDefBonus: 0,
+      nansaArcherAtkBonus: 0,
+      nansaArcherDefBonus: 0,
+      hpCapBonus,
+      staminaCapBonus: 0,
+      strategistMagBonus: 0,
+      zhangliangHpBonus: 0,
+      zhangliangDmgRedBonus: 0,
+      woundedReturnPctBonus: Math.max(0, emblemWoundedBonusPct),
+      guojiaSpdBonus: 0,
+      guojiaCritBonus: 0,
+      guojiaMagDefBonus: 0,
+      guojiaDmgRedBonus: 0,
+      suyeonhwaAtkBonus: 0,
+      suyeonhwaDefBonus: 0,
+      suyeonhwaSpdBonus: 0,
+      suyeonhwaCritBonus: 0,
+      suyeonhwaEvadeBonus: 0,
+      suyeonhwaDmgRedBonus: 0,
+      lyujunAtkBonus: 0,
+      lyujunIntBonus: 0,
+      lyujunMagBonus: 0,
+      lyujunCritDmgBonus: 0,
+      lyujunEvadeBonus: 0,
+      lyujunDmgRedBonus: 0,
+      caoxingAtkBonus,
+      caoxingCritBonus,
+      caoxingEvadeBonus,
+      caoxingDefPierceBonus,
+      caoxingDmgRedBonus,
     };
   }
 
@@ -760,6 +841,11 @@ export function getGongsunMasterDerivedBonuses(
     lyujunCritDmgBonus: 0,
     lyujunEvadeBonus: 0,
     lyujunDmgRedBonus: 0,
+    caoxingAtkBonus: 0,
+    caoxingCritBonus: 0,
+    caoxingEvadeBonus: 0,
+    caoxingDefPierceBonus: 0,
+    caoxingDmgRedBonus: 0,
   };
 }
 
@@ -910,6 +996,7 @@ export function getTacticalGradeSkillPool(): SkillDef[] {
       s.id !== GUOJIA_MASTER_SKILL_META.id &&
       s.id !== SUYEONHWA_MASTER_SKILL_META.id &&
       s.id !== LYUJUN_MASTER_SKILL_META.id &&
+      s.id !== CAOXING_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
 }
@@ -1918,6 +2005,7 @@ export function rollSkillGachaPulls(params: {
       s.id !== GUOJIA_MASTER_SKILL_META.id &&
       s.id !== SUYEONHWA_MASTER_SKILL_META.id &&
       s.id !== LYUJUN_MASTER_SKILL_META.id &&
+      s.id !== CAOXING_MASTER_SKILL_META.id &&
       resolveSkillAcquisitionSource(s) === 'GACHA'
   );
   const eligiblePool = fullTacticalPool.filter((s) => !externalBlocked.has(s.id));
@@ -2067,34 +2155,62 @@ export function getPromotionLabel(tier: HeroPromotionTier): string {
   }
 }
 
-export function getPromotionStatMult(tier: HeroPromotionTier): number {
+export const RECRUIT_GRADE_PROFILES: Record<
+  'C' | 'B' | 'A' | 'S' | 'EX' | 'UR',
+  { startStatBonus: number; baseCapOffset: number; label: string }
+> = {
+  C: { startStatBonus: 0, baseCapOffset: 46, label: 'C등급' },
+  B: { startStatBonus: 3, baseCapOffset: 52, label: 'B등급' },
+  A: { startStatBonus: 6, baseCapOffset: 58, label: 'A등급' },
+  S: { startStatBonus: 10, baseCapOffset: 64, label: 'S등급' },
+  EX: { startStatBonus: 14, baseCapOffset: 68, label: 'EX등급' },
+  UR: { startStatBonus: 18, baseCapOffset: 72, label: 'UR등급' },
+};
+
+export function getPromotionCapBonus(tier: HeroPromotionTier): number {
   switch (tier) {
     case 0:
-      return 1.0;
+      return 0;
     case 1:
-      return 1.07;
+      return 10;
     case 2:
-      return 1.15;
+      return 20;
     case 3:
-      return 1.24;
+      return 32;
     case 4:
-      return 1.34;
+      return 46;
     case 5:
-      return 1.45;
+      return 60;
     case 6:
-      return 1.58;
+      return 75;
+    default:
+      return 0;
+  }
+}
+
+export function getPromotionBonusModeLabel(tier: HeroPromotionTier): string {
+  return tier >= 4 ? '상한 확장 + 고등급 보너스' : '최대 능력치 상한 확장 전용';
+}
+
+export function getPromotionStatMult(tier: HeroPromotionTier): number {
+  // D~A등급 승급은 최대 능력치 상한만 확장(1.00 고정), S·EX·UR 고등급부터 전용 보너스 부여
+  switch (tier) {
+    case 4:
+      return 1.04;
+    case 5:
+      return 1.08;
+    case 6:
+      return 1.12;
     default:
       return 1.0;
   }
 }
 
 export function getPromotionCritBonus(tier: HeroPromotionTier): number {
-  if (tier >= 6) return 12;
-  if (tier >= 5) return 9;
-  if (tier === 4) return 6;
-  if (tier === 3) return 4;
-  if (tier === 2) return 2;
-  if (tier === 1) return 1;
+  // 고등급(S/EX/UR) 승급 시에만 추가 치명타 보너스 부여
+  if (tier >= 6) return 10;
+  if (tier >= 5) return 7;
+  if (tier >= 4) return 4;
   return 0;
 }
 
@@ -2258,7 +2374,8 @@ export function getSkillLevelSystem(skill?: SkillDef): SkillLevelSystemMode {
     skill.id === ZHANGLIANG_MASTER_SKILL_META.id ||
     skill.id === GUOJIA_MASTER_SKILL_META.id ||
     skill.id === SUYEONHWA_MASTER_SKILL_META.id ||
-    skill.id === LYUJUN_MASTER_SKILL_META.id
+    skill.id === LYUJUN_MASTER_SKILL_META.id ||
+    skill.id === CAOXING_MASTER_SKILL_META.id
   ) {
     return 'NONE';
   }
@@ -2320,7 +2437,9 @@ export function getSkillLevelBadgeText(
     (skill.id === GONGSUNZAN_MASTER_SKILL_META.id ||
       skill.id === ZHANGLIANG_MASTER_SKILL_META.id ||
       skill.id === GUOJIA_MASTER_SKILL_META.id ||
-      skill.id === SUYEONHWA_MASTER_SKILL_META.id) &&
+      skill.id === SUYEONHWA_MASTER_SKILL_META.id ||
+      skill.id === LYUJUN_MASTER_SKILL_META.id ||
+      skill.id === CAOXING_MASTER_SKILL_META.id) &&
     extra?.gongsunSkillLv
   ) {
     return `명장 LV.${extra.gongsunSkillLv}`;
@@ -2418,7 +2537,7 @@ export const MAX_ACTIVE_BASE_SKILL_SLOTS =
 export const BASE_SKILL_SLOT_EXP_THRESHOLDS = [120, 260, 420] as const;
 
 export const NATURAL_ELITE_STAT_CAP = 98;
-export const BREAKTHROUGH_STAT_CAP_MAX = 105;
+export const BREAKTHROUGH_STAT_CAP_MAX = 150;
 export const BREAKTHROUGH_STEP_GAIN = 4;
 export const STAT_BREAKTHROUGH_ITEM_ID = 'mat_celestial_breakthrough_pill';
 
@@ -2449,8 +2568,74 @@ export function getHeroActiveBaseSkills(hero: HeroInstance): string[] {
   return normalizeHeroBaseSkills(hero).slice(0, getHeroUnlockedBaseSkillSlotCount(hero));
 }
 
+export interface CoreStatThresholdBonuses {
+  strSteps: number;
+  intSteps: number;
+  ldrSteps: number;
+  agiSteps: number;
+  totalSteps: number;
+  atkPct: number;
+  defPiercePct: number;
+  critDmgPct: number;
+  magPct: number;
+  spBonus: number;
+  defPct: number;
+  hpPct: number;
+  dmgReductionPct: number;
+  critRate: number;
+  evadePct: number;
+  spdBonus: number;
+}
+
+/**
+ * 핵심 능력치(무력·지력·통솔·민첩)가 70 이상일 때 5단위(70/75/80/85/...)마다 보너스 능력을 계산합니다.
+ */
+export function computeCoreStatThresholdBonuses(core: CoreStats): CoreStatThresholdBonuses {
+  const stepOf = (v: number) => (v >= 70 ? Math.floor((Math.floor(v) - 65) / 5) : 0);
+  const strSteps = stepOf(core.str);
+  const intSteps = stepOf(core.int);
+  const ldrSteps = stepOf(core.ldr);
+  const agiSteps = stepOf(core.agi);
+  return {
+    strSteps,
+    intSteps,
+    ldrSteps,
+    agiSteps,
+    totalSteps: strSteps + intSteps + ldrSteps + agiSteps,
+    atkPct: Number((strSteps * 2.5).toFixed(1)),
+    defPiercePct: Number((strSteps * 1.2).toFixed(1)),
+    critDmgPct: strSteps * 3,
+    magPct: Number((intSteps * 2.5).toFixed(1)),
+    spBonus: intSteps * 2,
+    defPct: Number((ldrSteps * 2.5).toFixed(1)),
+    hpPct: Number((ldrSteps * 2.5).toFixed(1)),
+    dmgReductionPct: Number((ldrSteps * 1.0).toFixed(1)),
+    critRate: Number((agiSteps * 1.2).toFixed(1)),
+    evadePct: Number((agiSteps * 1.2).toFixed(1)),
+    spdBonus: core.agi >= 80 ? Math.floor((Math.floor(core.agi) - 65) / 15) : 0,
+  };
+}
+
+function getHeroTier0NaturalCap(heroId: string, statKey: keyof CoreStats): number {
+  const tpl = HERO_TEMPLATES[heroId];
+  const rawGrade = (tpl?.baseGrade ?? 'A') as keyof typeof RECRUIT_GRADE_PROFILES;
+  const profile = RECRUIT_GRADE_PROFILES[rawGrade] ?? RECRUIT_GRADE_PROFILES.A;
+  const base = tpl?.baseStats[statKey] ?? 12;
+  const capBonus = Math.max(0, tpl?.statCapBonus?.[statKey] ?? 0);
+  return Math.round(profile.baseCapOffset + Math.max(0, base - 18) * 1.5 + capBonus * 0.5);
+}
+
+export function getHeroNaturalStatCapAtTier(
+  heroId: string,
+  statKey: keyof CoreStats,
+  promotionTier: HeroPromotionTier
+): number {
+  const tier0 = getHeroTier0NaturalCap(heroId, statKey);
+  return tier0 + getPromotionCapBonus(promotionTier);
+}
+
 export function getHeroNaturalStatCapForBase(baseStat: number): number {
-  if (baseStat >= 25) return NATURAL_ELITE_STAT_CAP; // 98 — ONLY top-tier elite starting stats (~top 10%) can break past 100
+  if (baseStat >= 25) return NATURAL_ELITE_STAT_CAP;
   if (baseStat >= 23) return 94;
   if (baseStat >= 21) return 90;
   if (baseStat >= 18) return 85;
@@ -2463,7 +2648,10 @@ export function getHeroNaturalStatCapForBase(baseStat: number): number {
 export function canHeroBreakthroughStat(heroId: string, statKey: keyof CoreStats): boolean {
   const tpl = HERO_TEMPLATES[heroId];
   if (!tpl) return false;
-  return getHeroNaturalStatCapForBase(tpl.baseStats[statKey] ?? 0) >= NATURAL_ELITE_STAT_CAP;
+  return (
+    getHeroNaturalStatCapAtTier(heroId, statKey, 4) >= 120 ||
+    getHeroNaturalStatCapForBase(tpl.baseStats[statKey] ?? 0) >= NATURAL_ELITE_STAT_CAP
+  );
 }
 
 export function applyStatBreakthroughItem(
@@ -2474,17 +2662,19 @@ export function applyStatBreakthroughItem(
   if (!tpl) {
     return { ok: false, nextHero: hero, newCap: 0, message: '장수 정보를 찾을 수 없습니다.' };
   }
+  const promoTier = (hero.promotionTier ?? 0) as HeroPromotionTier;
+  const natCap = getHeroNaturalStatCapAtTier(hero.id, statKey, promoTier);
   if (!canHeroBreakthroughStat(hero.id, statKey)) {
-    const natCap = getHeroNaturalStatCapForBase(tpl.baseStats[statKey] ?? 0);
     return {
       ok: false,
       nextHero: hero,
       newCap: natCap,
-      message: `${tpl.name}의 해당 능력치는 상한 ${natCap} 고정이므로 100 돌파 대상이 아닙니다.`,
+      message: `${tpl.name}의 해당 능력치는 상한 ${natCap} 고정이므로 한계 돌파 대상이 아닙니다.`,
     };
   }
+  const maxTierCap = getHeroNaturalStatCapAtTier(hero.id, statKey, 4);
   const curBonus = Math.max(0, hero.statBreakthroughBonus?.[statKey] ?? 0);
-  if (NATURAL_ELITE_STAT_CAP + curBonus >= BREAKTHROUGH_STAT_CAP_MAX) {
+  if (maxTierCap + curBonus >= BREAKTHROUGH_STAT_CAP_MAX) {
     return {
       ok: false,
       nextHero: hero,
@@ -2493,10 +2683,10 @@ export function applyStatBreakthroughItem(
     };
   }
   const nextBonus = Math.min(
-    BREAKTHROUGH_STAT_CAP_MAX - NATURAL_ELITE_STAT_CAP,
+    Math.max(0, BREAKTHROUGH_STAT_CAP_MAX - maxTierCap),
     curBonus + BREAKTHROUGH_STEP_GAIN
   );
-  const newCap = NATURAL_ELITE_STAT_CAP + nextBonus;
+  const newCap = Math.min(BREAKTHROUGH_STAT_CAP_MAX, natCap + nextBonus);
   return {
     ok: true,
     nextHero: {
@@ -2518,14 +2708,16 @@ export function getHeroAttributeCaps(
   statBreakthroughBonus?: Partial<CoreStats>
 ): CoreStats {
   const tpl = HERO_TEMPLATES[heroId];
-  const tierPenalty = Math.max(0, (4 - Math.min(4, Math.max(0, promotionTier))) * 4);
+  const safeTier = Math.max(0, Math.min(6, Math.floor(promotionTier ?? 0))) as HeroPromotionTier;
   const computeOne = (k: keyof CoreStats): number => {
     const base = tpl?.baseStats[k] ?? 12;
-    const naturalCap = getHeroNaturalStatCapForBase(base);
-    const btEligible = naturalCap >= NATURAL_ELITE_STAT_CAP;
-    const btBonus = btEligible ? Math.max(0, Math.min(BREAKTHROUGH_STAT_CAP_MAX - NATURAL_ELITE_STAT_CAP, statBreakthroughBonus?.[k] ?? 0)) : 0;
-    const progressedCap = Math.max(base, naturalCap - tierPenalty);
-    return Math.min(BREAKTHROUGH_STAT_CAP_MAX, progressedCap + (promotionTier >= 4 ? btBonus : 0));
+    const natCapAtTier = getHeroNaturalStatCapAtTier(heroId, k, safeTier);
+    const btEligible = canHeroBreakthroughStat(heroId, k);
+    const btBonus =
+      btEligible && safeTier >= 4
+        ? Math.max(0, Math.min(BREAKTHROUGH_STAT_CAP_MAX - natCapAtTier, statBreakthroughBonus?.[k] ?? 0))
+        : 0;
+    return Math.min(BREAKTHROUGH_STAT_CAP_MAX, Math.max(base, natCapAtTier + btBonus));
   };
 
   return {
@@ -2549,27 +2741,29 @@ export function getHeroBaseTrainedStats(
   const clsId = activeTroopClass ?? hero.troopClass ?? tpl.defaultClass;
   const promoTier = (hero.promotionTier ?? 0) as HeroPromotionTier;
   const promoMult = getPromotionStatMult(promoTier);
+  const gradeKey = (tpl?.baseGrade ?? 'A') as keyof typeof RECRUIT_GRADE_PROFILES;
+  const startBonus = (RECRUIT_GRADE_PROFILES[gradeKey] ?? RECRUIT_GRADE_PROFILES.A).startStatBonus;
   const caps = getHeroAttributeCaps(hero.id, clsId, promoTier, hero.statBreakthroughBonus);
   const bookStats: CoreStats = hero.bookBonusStats ?? { str: 0, int: 0, ldr: 0, agi: 0 };
 
   const raw: CoreStats = {
     str: Math.round(
-      (tpl.baseStats.str + (hero.level - 1) * tpl.growthPerLevel.str) * promoMult +
+      (tpl.baseStats.str + startBonus + (hero.level - 1) * tpl.growthPerLevel.str) * promoMult +
         (hero.allocatedStats?.str ?? 0) +
         (bookStats.str ?? 0)
     ),
     int: Math.round(
-      (tpl.baseStats.int + (hero.level - 1) * tpl.growthPerLevel.int) * promoMult +
+      (tpl.baseStats.int + startBonus + (hero.level - 1) * tpl.growthPerLevel.int) * promoMult +
         (hero.allocatedStats?.int ?? 0) +
         (bookStats.int ?? 0)
     ),
     ldr: Math.round(
-      (tpl.baseStats.ldr + (hero.level - 1) * tpl.growthPerLevel.ldr) * promoMult +
+      (tpl.baseStats.ldr + startBonus + (hero.level - 1) * tpl.growthPerLevel.ldr) * promoMult +
         (hero.allocatedStats?.ldr ?? 0) +
         (bookStats.ldr ?? 0)
     ),
     agi: Math.round(
-      (tpl.baseStats.agi + (hero.level - 1) * tpl.growthPerLevel.agi) * promoMult +
+      (tpl.baseStats.agi + startBonus + (hero.level - 1) * tpl.growthPerLevel.agi) * promoMult +
         (hero.allocatedStats?.agi ?? 0) +
         (bookStats.agi ?? 0)
     ),
@@ -5466,6 +5660,12 @@ export function getBingzhouCritMultiplier(
   if (unitHasWeapon(unit, 'wpn_mythic_xuanyuan')) {
     mult += 0.22;
   }
+  if (unitHasWeapon(unit, 'wpn_mythic_pancheon_blade')) {
+    mult += 0.24;
+  }
+  if (unitHasWeapon(unit, 'wpn_mythic_houyi_bow')) {
+    mult += 0.26;
+  }
   if (unitHasWeapon(unit, 'wpn_gongsun_baekma_spear')) {
     mult += 0.24;
   }
@@ -5485,6 +5685,8 @@ export function getBingzhouCritMultiplier(
   }
   if (unitHasTreasure(unit, 'hrs_mythic_celestial_dragon')) {
     mult += 0.18;
+  } else if (unitHasTreasure(unit, 'hrs_mythic_chitu_sovereign')) {
+    mult += 0.22;
   } else if (unitHasTreasure(unit, 'hrs_feidian_yellow')) {
     mult += 0.18;
   }
@@ -5499,6 +5701,9 @@ export function getBingzhouCritMultiplier(
       mult = 1 + (mult - 1) * 0.75;
     } else if (unitHasTreasure(defender, 'hlm_tigerskull_helm')) {
       mult = 1 + (mult - 1) * 0.8;
+    }
+    if (unitHasArmor(defender, 'arm_mythic_baihu_plate')) {
+      mult = 1 + (mult - 1) * 0.72;
     }
   }
   return Number(mult.toFixed(2));
@@ -9056,10 +9261,13 @@ export function calculateHeroCoreAndDerived(
   const lifeDefPct = lifestyleBuffActive?.defPct ?? 0;
   const lifeHpPct = lifestyleBuffActive?.hpPct ?? 0;
 
+  const coreThresholds = computeCoreStatThresholdBonuses(core);
+
   let bonusAtk =
     gongsunBonuses.archerAtkBonus +
     gongsunBonuses.suyeonhwaAtkBonus +
     gongsunBonuses.lyujunAtkBonus +
+    gongsunBonuses.caoxingAtkBonus +
     (cls.family === 'ARCHER' ? rankOnlyBonuses.bowAtkBonus : rankOnlyBonuses.meleeAtkBonus) +
     (docBonus ? (cls.family === 'ARCHER' ? docBonus.bowAtkBonus : docBonus.atkBonus) : 0) +
     (mtStats?.atk ?? 0) +
@@ -9165,6 +9373,7 @@ export function calculateHeroCoreAndDerived(
     bonusMove += 1;
   }
   let equippedWeaponId: string | undefined;
+  let equippedArmorId: string | undefined;
 
   if (hero.id === 'juyi' || hero.activeTraits.includes('growth_sharpshooter')) {
     bonusAtk += hero.level * 4 + promotionTier * 14;
@@ -9187,6 +9396,7 @@ export function calculateHeroCoreAndDerived(
     const item = inventoryById.get(eqInstId);
     if (!item) continue;
     if (eqSlot === 'WEAPON') equippedWeaponId = item.templateId;
+    if (eqSlot === 'ARMOR') equippedArmorId = item.templateId;
     const st = getItemStatsWithUpgrade(item.templateId, item.upgradeLevel ?? 0);
     const insc = getItemInscriptionBonuses(item.inscription);
     const mb = getMythicSpecialEnhanceBonuses(item.templateId, item.mythicEnhanceLevel ?? 0);
@@ -9231,6 +9441,19 @@ export function calculateHeroCoreAndDerived(
       bonusEvade += 6;
     } else if (item.templateId === 'hrs_mythic_celestial_dragon') {
       bonusEvade += 10;
+    } else if (item.templateId === 'hrs_mythic_chitu_sovereign') {
+      bonusEvade += 9;
+    } else if (item.templateId === 'hrs_mythic_xuanwu_steed') {
+      bonusEvade += 14;
+      mythicDmgReductionPct += 12;
+      mythicStunResistPct += 25;
+    } else if (item.templateId === 'wpn_mythic_yulong_spear') {
+      bonusEvade += 10;
+    } else if (item.templateId === 'arm_mythic_zhuque_robe') {
+      bonusEvade += 10;
+      mythicDmgReductionPct += 14;
+    } else if (item.templateId === 'arm_mythic_baihu_plate') {
+      mythicDmgReductionPct += 18;
     } else if (item.templateId === 'rng_jade_seal_ring') {
       bonusEvade += 5;
     } else if (item.templateId === 'rng_qilin_signet') {
@@ -9294,6 +9517,7 @@ export function calculateHeroCoreAndDerived(
         destinyRingPassive.atkPct +
         (options?.petBonuses?.atkPct ?? 0) +
         (nationalMilMods?.atkPct ?? 0) +
+        coreThresholds.atkPct +
         (unifiedCol?.atkPct ?? 0)) /
         100) *
     (fBonus?.atkMult ?? 1);
@@ -9337,6 +9561,7 @@ export function calculateHeroCoreAndDerived(
         destinyRingPassive.magPct +
         (options?.petBonuses?.magPct ?? 0) +
         (nationalMilMods?.magPct ?? 0) +
+        coreThresholds.magPct +
         (unifiedCol?.magPct ?? 0)) /
         100) *
     (fBonus?.magMult ?? 1);
@@ -9378,6 +9603,7 @@ export function calculateHeroCoreAndDerived(
         destinyRingPassive.defPct +
         (options?.petBonuses?.defPct ?? 0) +
         (nationalMilMods?.defPct ?? 0) +
+        coreThresholds.defPct +
         (unifiedCol?.defPct ?? 0)) /
         100) *
     (fBonus?.defMult ?? 1);
@@ -9414,6 +9640,7 @@ export function calculateHeroCoreAndDerived(
         destinyRingPassive.hpPct +
         (options?.petBonuses?.hpPct ?? 0) +
         (nationalMilMods?.hpPct ?? 0) +
+        coreThresholds.hpPct +
         (unifiedCol?.hpPct ?? 0)) /
         100);
 
@@ -9461,8 +9688,11 @@ export function calculateHeroCoreAndDerived(
   if (equippedWeaponId === 'wpn_seondeung_sinno' && hasHeroYeonju) {
     baseAttackRange = Math.min(4, Math.max(3, baseAttackRange + 1));
   }
+  if (equippedWeaponId === 'wpn_mythic_houyi_bow') {
+    baseAttackRange = Math.min(5, baseAttackRange + 1);
+  }
 
-  const baseMaxSp = 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat;
+  const baseMaxSp = 80 + Math.round(core.int * 1.4) + castleBuffs.spFlat + coreThresholds.spBonus;
   // 명장(공손찬·장량)은 명장 스킬(분노치 100 소모)을 기본 구사할 수 있도록 최소 분노치 100 보장 + Lv.10 배수마다 +10 증가
   const maxSp = isMasterEligibleHero(hero.id)
     ? Math.max(100, baseMaxSp) + gongsunBonuses.maxSpBonus
@@ -9508,6 +9738,7 @@ export function calculateHeroCoreAndDerived(
         gongsunBonuses.guojiaDmgRedBonus +
         gongsunBonuses.suyeonhwaDmgRedBonus +
         gongsunBonuses.lyujunDmgRedBonus +
+        gongsunBonuses.caoxingDmgRedBonus +
         (unionBonuses?.dmgReductionPct ?? 0) +
         (fBonus?.dmgRedBonus ?? 0) +
         (tbBuff?.dmgRedBonus ?? 0) +
@@ -9520,6 +9751,7 @@ export function calculateHeroCoreAndDerived(
         transBonuses.dmgReductionPct +
         paladinBonuses.dmgReductionPct +
         mythicDmgReductionPct +
+        coreThresholds.dmgReductionPct +
         (options?.petBonuses?.dmgReductionPct ?? 0) +
         (unifiedCol?.dmgReductionPct ?? 0)) *
         10
@@ -9539,6 +9771,7 @@ export function calculateHeroCoreAndDerived(
       equipSetEval.bonuses.critDmgPct +
       mythicCritDmgPct +
       gongsunBonuses.lyujunCritDmgBonus +
+      coreThresholds.critDmgPct +
       (options?.petBonuses?.critDmgPct ?? 0) +
       (unifiedCol?.critDmgPct ?? 0)
   );
@@ -9595,12 +9828,19 @@ export function calculateHeroCoreAndDerived(
         fwBonuses.speedBonus +
         gongsunBonuses.guojiaSpdBonus +
         gongsunBonuses.suyeonhwaSpdBonus +
-        equipSetEval.bonuses.spdBonus
+        equipSetEval.bonuses.spdBonus +
+        coreThresholds.spdBonus
     ),
     critRate: Math.min(
       critProfile.critCap,
       Number(
-        (critProfile.critRate + gongsunBonuses.guojiaCritBonus + gongsunBonuses.suyeonhwaCritBonus).toFixed(1)
+        (
+          critProfile.critRate +
+          gongsunBonuses.guojiaCritBonus +
+          gongsunBonuses.suyeonhwaCritBonus +
+          gongsunBonuses.caoxingCritBonus +
+          coreThresholds.critRate
+        ).toFixed(1)
       )
     ),
     rawCritRate: critProfile.rawCritRate,
@@ -9614,6 +9854,10 @@ export function calculateHeroCoreAndDerived(
           (regTotals.evadeBonus ?? 0) +
           horseBonuses.evadeBonus +
           bonusEvade +
+          gongsunBonuses.suyeonhwaEvadeBonus +
+          gongsunBonuses.lyujunEvadeBonus +
+          gongsunBonuses.caoxingEvadeBonus +
+          coreThresholds.evadePct +
           (fBonus?.evadeBonus ?? 0) +
           (options?.petBonuses?.evadeBonus ?? 0) +
           (unifiedCol?.evadeBonus ?? 0)
@@ -9636,6 +9880,8 @@ export function calculateHeroCoreAndDerived(
         transBonuses.defPiercePct +
         paladinBonuses.defPiercePct +
         mythicDefPiercePct +
+        gongsunBonuses.caoxingDefPierceBonus +
+        coreThresholds.defPiercePct +
         (unionBonuses?.defPiercePct ?? 0) +
         (unifiedCol?.armorPiercePct ?? 0)
     ),
@@ -9645,7 +9891,8 @@ export function calculateHeroCoreAndDerived(
         (talismanTotals?.counterDmgPct ?? 0) +
         (relicTotals?.counterDmgPct ?? 0) +
         equipSetEval.bonuses.counterDmgPct +
-        paladinBonuses.counterDmgPct
+        paladinBonuses.counterDmgPct +
+        (equippedArmorId === 'arm_mythic_baihu_plate' ? 30 : 0)
     ),
   };
 
@@ -10454,7 +10701,9 @@ export function previewAttackDamage(params: {
     skill?.id === GONGSUNZAN_MASTER_SKILL_META.id ||
     skill?.id === ZHANGLIANG_MASTER_SKILL_META.id ||
     skill?.id === GUOJIA_MASTER_SKILL_META.id ||
-    skill?.id === SUYEONHWA_MASTER_SKILL_META.id
+    skill?.id === SUYEONHWA_MASTER_SKILL_META.id ||
+    skill?.id === LYUJUN_MASTER_SKILL_META.id ||
+    skill?.id === CAOXING_MASTER_SKILL_META.id
   ) {
     const gLv = getGongsunMasterSkillLevel(attacker);
     const gDef = getMasterSkillLevelDef(attacker.heroId, gLv);
@@ -10727,11 +10976,13 @@ export function previewAttackDamage(params: {
   }
   if (attackerTerrain === 'PLAIN') {
     if (unitHasTreasure(attacker, 'hrs_mythic_celestial_dragon')) atkBonusMult += 0.15;
+    else if (unitHasTreasure(attacker, 'hrs_mythic_chitu_sovereign')) atkBonusMult += 0.16;
     else if (unitHasTreasure(attacker, 'hrs_chitu_redhare')) atkBonusMult += 0.14;
     if (unitHasTreasure(attacker, 'hrs_feidian_yellow')) atkBonusMult += 0.12;
     if (unitHasTreasure(attacker, 'hrs_fergana_steed')) atkBonusMult += 0.08;
   } else if (attackerTerrain === 'FORTRESS') {
     if (unitHasTreasure(attacker, 'hrs_mythic_celestial_dragon')) atkBonusMult += 0.15;
+    else if (unitHasTreasure(attacker, 'hrs_mythic_chitu_sovereign')) atkBonusMult += 0.16;
     else if (unitHasTreasure(attacker, 'hrs_feidian_yellow')) atkBonusMult += 0.12;
   }
   if (attackerTerrain === 'RIVER' || targetTerrain === 'RIVER') {
@@ -11065,6 +11316,14 @@ export function previewAttackDamage(params: {
         (unitHasWeapon(attacker, 'wpn_qinglong_guandao') ? 12 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_mythic_xuanyuan') ? 16 : 0) +
         (skill?.id === 'wpn_mythic_xuanyuan_slash' ? 25 : 0) +
+        (!isMagic && unitHasWeapon(attacker, 'wpn_mythic_pancheon_blade') ? 20 : 0) +
+        (skill?.id === 'wpn_mythic_pancheon_cleave' ? 26 : 0) +
+        (!isMagic && unitHasWeapon(attacker, 'wpn_mythic_yulong_spear') ? 16 : 0) +
+        (skill?.id === 'wpn_mythic_yulong_thunder_thrust' ? 22 : 0) +
+        (!isMagic && unitHasWeapon(attacker, 'wpn_mythic_houyi_bow') ? 18 : 0) +
+        (skill?.id === 'wpn_mythic_houyi_sundrop' ? 24 : 0) +
+        (!isMagic && unitHasWeapon(attacker, 'wpn_mythic_qilin_crossbow') ? 22 : 0) +
+        (skill?.id === 'wpn_mythic_qilin_gale_bolts' ? 26 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_gongsun_baekma_spear') ? 18 : 0) +
         (skill?.id === 'wpn_baekma_silver_thrust' ? 25 : 0) +
         (!isMagic && unitHasWeapon(attacker, 'wpn_suyeonhwa_biryeon_spear') ? 18 : 0) +
@@ -11156,6 +11415,12 @@ export function previewAttackDamage(params: {
   }
   if (unitHasArmor(defender, 'arm_mythic_xuanwu_mail')) {
     mitigationMult *= 0.84;
+  }
+  if (unitHasArmor(defender, 'arm_mythic_zhuque_robe')) {
+    mitigationMult *= 0.86;
+  }
+  if (unitHasArmor(defender, 'arm_mythic_baihu_plate')) {
+    mitigationMult *= 0.82;
   }
   if (unitHasArmor(defender, 'arm_xuanhuang_sacred_plate')) {
     mitigationMult *= 0.85;
@@ -11383,6 +11648,8 @@ export function getReachableTiles(params: {
   );
   const hasRoughTreasureMove =
     unitHasTreasure(unit, 'hrs_mythic_celestial_dragon') ||
+    unitHasTreasure(unit, 'hrs_mythic_chitu_sovereign') ||
+    unitHasTreasure(unit, 'hrs_mythic_xuanwu_steed') ||
     unitHasTreasure(unit, 'hrs_chitu_redhare') ||
     unitHasTreasure(unit, 'hrs_feidian_yellow') ||
     unitHasTreasure(unit, 'hrs_dilu_white');
@@ -17795,8 +18062,11 @@ export const EQUIPMENT_SET_DEFS: EquipmentSetDef[] = [
       'hrs_chitu_redhare',
       'trp_flag_crimson_halberd',
       'wpn_mythic_xuanyuan',
+      'wpn_mythic_pancheon_blade',
+      'wpn_mythic_yulong_spear',
       'gnt_mythic_qilin_gauntlet',
       'hrs_mythic_celestial_dragon',
+      'hrs_mythic_chitu_sovereign',
     ],
     tiers: [
       { piecesRequired: 2, label: '2세트 · 패왕의 위압', bonuses: { atkPct: 10, critBonus: 6, spdBonus: 4 } },
@@ -17818,6 +18088,8 @@ export const EQUIPMENT_SET_DEFS: EquipmentSetDef[] = [
       'flg_iron_command',
       'trp_flag_xuanwu_iron',
       'arm_mythic_xuanwu_mail',
+      'arm_mythic_baihu_plate',
+      'hrs_mythic_xuanwu_steed',
       'hlm_mythic_dragon_crown',
     ],
     tiers: [
@@ -17835,6 +18107,9 @@ export const EQUIPMENT_SET_DEFS: EquipmentSetDef[] = [
     itemIds: [
       'wpn_yeonju_wonsa_bow',
       'wpn_seondeung_sinno',
+      'wpn_mythic_houyi_bow',
+      'wpn_mythic_qilin_crossbow',
+      'arm_mythic_zhuque_robe',
       'gnt_archer_bracer',
       'shp_louchuan_flagship',
       'shp_mengchong_ram',

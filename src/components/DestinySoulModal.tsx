@@ -25,6 +25,7 @@ import {
   DestinySoulRingSpec,
   computeDestinySoulBattleBonuses,
   evaluateAllDestinySoulPairs,
+  getDestinySoulLadderForPair,
   getDestinySoulPairById,
   getDestinySoulUpgradeCost,
 } from '../data/destinySoulData';
@@ -270,7 +271,7 @@ export const DestinySoulPanel: React.FC<DestinySoulPanelProps> = ({
                 {DESTINY_SOUL_SYSTEM_NAME}
               </h2>
               <span className="px-1.5 py-0.5 rounded bg-[#BE185D]/80 border border-[#F9A8D4]/60 text-[10px] font-mono-num font-black text-[#FCE7F3] shrink-0">
-                설화 UR 6인 · Lv.{status.soulLevel}/{DESTINY_SOUL_MAX_LEVEL}
+                4쌍 차별화 연혼 · Lv.{status.soulLevel}/{DESTINY_SOUL_MAX_LEVEL}
               </span>
             </div>
             <p className="text-[11px] text-[#E9D5FF]/85 truncate">
@@ -350,8 +351,18 @@ export const DestinySoulPanel: React.FC<DestinySoulPanelProps> = ({
                     : '미완'}
                 </span>
               </div>
-              <div className="mt-0.5 text-[10px] text-[#FBCFE8]/75 truncate">
-                {p.storyTag}
+              <div className="mt-0.5 flex items-center justify-between gap-1.5 text-[10px]">
+                <span className="text-[#FBCFE8]/75 truncate">{p.storyTag}</span>
+                <span
+                  className="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 border"
+                  style={{
+                    borderColor: `${p.accentColor}80`,
+                    color: p.accentColor,
+                    backgroundColor: `${p.accentColor}1A`,
+                  }}
+                >
+                  {p.roleBadge}
+                </span>
               </div>
             </button>
           );
@@ -673,14 +684,14 @@ export const DestinySoulPanel: React.FC<DestinySoulPanelProps> = ({
         <section className="space-y-2">
           <div className="flex items-center justify-between flex-wrap gap-1">
             <h3 className="text-xs @sm:text-sm font-black text-[#FCE7F3]">
-              레벨별 차별화 해금 능력 (Lv.1 ~ Lv.10)
+              {pairDef.name} 전용 차별화 해금 능력 (Lv.1 ~ Lv.10)
             </h3>
-            <span className="text-[10.5px] text-[#C4B5FD]">
-              모든 연혼 커플이 공유하며 양장 레벨과 함께 위력이 배가됩니다
+            <span className="text-[10.5px] font-semibold" style={{ color: pairDef.accentColor }}>
+              {pairDef.roleBadge} · {pairDef.themeSummary}
             </span>
           </div>
           <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
-            {DESTINY_SOUL_LEVELS.map((def) => {
+            {getDestinySoulLadderForPair(pairDef.id).map((def) => {
               const unlocked = status.soulLevel >= def.level;
               const isCurrent = status.soulLevel === def.level;
               return (

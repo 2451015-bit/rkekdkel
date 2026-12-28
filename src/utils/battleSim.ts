@@ -886,6 +886,8 @@ export function simulateBattle(
     const weaponStartSp =
       equippedWeaponTemplateId === 'wpn_mythic_kunlun_fan'
         ? 20
+        : equippedWeaponTemplateId === 'wpn_mythic_qilin_crossbow'
+        ? 16
         : equippedWeaponTemplateId === 'wpn_taigong_tome'
         ? 15
         : 0;
@@ -902,13 +904,16 @@ export function simulateBattle(
         ? 12
         : 0;
     const horseTreasureStartSp =
-      equippedHorseTemplateId === 'hrs_mythic_celestial_dragon'
+      equippedHorseTemplateId === 'hrs_mythic_chitu_sovereign'
+        ? 18
+        : equippedHorseTemplateId === 'hrs_mythic_celestial_dragon'
         ? 16
         : equippedHorseTemplateId === 'hrs_feidian_yellow'
         ? 12
         : equippedHorseTemplateId === 'hrs_chitu_redhare'
         ? 10
         : 0;
+    const armorStartSp = equippedArmorTemplateId === 'arm_mythic_zhuque_robe' ? 18 : 0;
     const ringStartSp =
       equippedRingTemplateId === 'rng_mythic_taiji'
         ? 18
@@ -942,6 +947,7 @@ export function simulateBattle(
         bookStartSp +
         helmetStartSp +
         horseTreasureStartSp +
+        armorStartSp +
         ringStartSp +
         flagStartSp +
         readinessStanceDef.startSp +
@@ -972,6 +978,11 @@ export function simulateBattle(
     if (equippedArmorTemplateId === 'arm_mythic_xuanwu_mail') {
       pushSimStatus('SHIELD', 2);
       pushSimStatus('DEF_UP', 2);
+    } else if (equippedArmorTemplateId === 'arm_mythic_baihu_plate') {
+      pushSimStatus('ATK_UP', 2);
+      pushSimStatus('DEF_UP', 2);
+    } else if (equippedArmorTemplateId === 'arm_mythic_zhuque_robe') {
+      pushSimStatus('SHIELD', 2);
     } else if (
       equippedArmorTemplateId === 'arm_myeonggwang_plate' ||
       equippedArmorTemplateId === 'arm_xuanhuang_sacred_plate'
@@ -2015,6 +2026,8 @@ export function simulateBattle(
       if (unitHasWeapon(caster, 'wpn_mythic_xuanyuan')) {
         caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(15, Math.round(caster.stats.maxHp * 0.12)));
         caster.sp = Math.min(caster.stats.maxSp, caster.sp + 15);
+      } else if (unitHasWeapon(caster, 'wpn_mythic_pancheon_blade')) {
+        caster.sp = Math.min(caster.stats.maxSp, caster.sp + 15);
       } else if (unitHasWeapon(caster, 'wpn_gongsun_baekma_spear')) {
         caster.hp = Math.min(caster.stats.maxHp, caster.hp + Math.max(12, Math.round(caster.stats.maxHp * 0.1)));
         caster.sp = Math.min(caster.stats.maxSp, caster.sp + 12);
@@ -2268,6 +2281,8 @@ export function simulateBattle(
     if (defender.hp === 0 && attacker.team === 'ALLY' && attacker.hp > 0) {
       if (unitHasWeapon(attacker, 'wpn_mythic_xuanyuan')) {
         attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(15, Math.round(attacker.stats.maxHp * 0.12)));
+        attacker.sp = Math.min(attacker.stats.maxSp, attacker.sp + 15);
+      } else if (unitHasWeapon(attacker, 'wpn_mythic_pancheon_blade')) {
         attacker.sp = Math.min(attacker.stats.maxSp, attacker.sp + 15);
       } else if (unitHasWeapon(attacker, 'wpn_gongsun_baekma_spear')) {
         attacker.hp = Math.min(attacker.stats.maxHp, attacker.hp + Math.max(12, Math.round(attacker.stats.maxHp * 0.1)));
@@ -3037,6 +3052,12 @@ export function simulateBattle(
       }
       if (u.team === 'ALLY' && unitHasArmor(u, 'arm_mythic_xuanwu_mail') && hp > 0 && hp < u.stats.maxHp) {
         hp = Math.min(u.stats.maxHp, hp + Math.max(8, Math.round(u.stats.maxHp * 0.05)));
+      }
+      if (u.team === 'ALLY' && unitHasArmor(u, 'arm_mythic_zhuque_robe') && hp > 0 && hp < u.stats.maxHp) {
+        hp = Math.min(u.stats.maxHp, hp + Math.max(8, Math.round(u.stats.maxHp * 0.04)));
+      }
+      if (u.team === 'ALLY' && unitHasTreasure(u, 'hrs_mythic_xuanwu_steed') && hp > 0 && hp < u.stats.maxHp) {
+        hp = Math.min(u.stats.maxHp, hp + Math.max(8, Math.round(u.stats.maxHp * 0.04)));
       }
       if (u.team === 'ALLY' && unitHasArmor(u, 'arm_bagua_robe') && hp > 0 && hp < u.stats.maxHp) {
         hp = Math.min(u.stats.maxHp, hp + Math.max(6, Math.round(u.stats.maxHp * 0.06)));

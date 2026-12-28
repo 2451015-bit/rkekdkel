@@ -45,15 +45,21 @@ function makeRingInv(instanceId: string, templateId: string): InventoryItem {
   };
 }
 
-test('All 6 Destiny Soul heroes are registered as UR with portraits and all 6 rings use RING slot', () => {
-  assert.equal(DESTINY_SOUL_PAIRS.length, 3);
-  assert.equal(DESTINY_SOUL_HERO_IDS.length, 6);
-  assert.equal(DESTINY_SOUL_RINGS.length, 6);
+test('All 8 Destiny Soul heroes are registered with portraits and all 8 rings use RING slot', () => {
+  assert.equal(DESTINY_SOUL_PAIRS.length, 4);
+  assert.equal(DESTINY_SOUL_HERO_IDS.length, 8);
+  assert.equal(DESTINY_SOUL_RINGS.length, 8);
 
   for (const hid of DESTINY_SOUL_HERO_IDS) {
     const tpl = HERO_TEMPLATES[hid];
     assert.ok(tpl, `${hid} template missing`);
-    assert.equal(tpl.baseGrade, 'UR', `${hid} should be UR`);
+    if (hid === 'lubu') {
+      assert.equal(tpl.baseGrade, 'S', `${hid} should be S`);
+    } else if (hid === 'diaochan') {
+      assert.equal(tpl.baseGrade, 'A', `${hid} should be A`);
+    } else {
+      assert.equal(tpl.baseGrade, 'UR', `${hid} should be UR`);
+    }
     assert.ok(tpl.portraitUrl.length > 0, `${hid} missing portraitUrl`);
   }
 
@@ -203,8 +209,8 @@ test('pairRingsActive strictly requires BOTH paired heroes wearing their OWN res
   assert.ok(ringOnlyBonus.atkPct > 0);
   assert.ok(ringOnlyBonus.turnHealPct > 0);
 
-  // All 3 pairs evaluated cleanly
-  const all3 = evaluateAllDestinySoulPairs({
+  // All 4 pairs evaluated cleanly
+  const all4 = evaluateAllDestinySoulPairs({
     roster: {
       [CHUNHYANG_HERO_ID]: makeHero(CHUNHYANG_HERO_ID, 10, 0, 'inst_c'),
       [MONGRYONG_HERO_ID]: makeHero(MONGRYONG_HERO_ID, 10, 0, 'inst_m'),
@@ -212,8 +218,8 @@ test('pairRingsActive strictly requires BOTH paired heroes wearing their OWN res
     deployedIds: [],
     inventory: [rA, rB],
   });
-  assert.equal(all3.length, 3);
-  assert.equal(all3.filter((s) => s.pairRingsActive).length, 1);
+  assert.equal(all4.length, 4);
+  assert.equal(all4.filter((s) => s.pairRingsActive).length, 1);
 });
 
 test('destinySoul Lv.1..10 scales strictly upward and stacks with pair rings', () => {
@@ -252,8 +258,9 @@ test('destinySoul Lv.1..10 scales strictly upward and stacks with pair rings', (
   assert.equal(bWithRing.pairRingsActive, true);
   assert.ok(bWithRing.atkPct > bNoRing.atkPct);
   assert.ok(bWithRing.defPct > bNoRing.defPct);
-  assert.equal(bWithRing.lethalSavePct, 40);
-  assert.equal(bWithRing.autoCleansePerTurn, true);
-  assert.equal(bWithRing.enemyOpeningDebuff, true);
-  assert.equal(bWithRing.armyTurnHealPct, 3);
+  assert.equal(bWithRing.lethalSavePct, 47);
+  assert.equal(bWithRing.autoCleansePerTurn, false);
+  assert.equal(bWithRing.enemyOpeningDebuff, false);
+  assert.equal(bWithRing.armyTurnHealPct, 2);
+  assert.equal(bWithRing.autoShieldPerTurn, true);
 });

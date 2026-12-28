@@ -50,6 +50,7 @@ import {
   getNextGongsunMasterRankDef,
   getNextPromotionCost,
   getPromotionLabel,
+  getPromotionCapBonus,
   getPromotionStatMult,
   resolveHeroPortraitUrl,
 } from '../utils/combatMath';
@@ -2136,8 +2137,16 @@ export const RecruitModal: React.FC<RecruitModalProps> = ({
                                   </span>
                                 </div>
                                 <div className="text-[11px] font-mono-num text-[#B7A68E]">
-                                  조각 <strong className="text-[#F5D689]">{mats}</strong> · 배율{' '}
-                                  {Math.round(getPromotionStatMult(tier) * 100)}%
+                                  조각 <strong className="text-[#F5D689]">{mats}</strong> · 상한{' '}
+                                  <strong className="text-[#E8CF9C]">+{getPromotionCapBonus(tier)}</strong>
+                                  {getPromotionStatMult(tier) > 1 ? (
+                                    <span className="text-[#7DE0B8]">
+                                      {' '}
+                                      · 보너스 +{Math.round((getPromotionStatMult(tier) - 1) * 100)}%
+                                    </span>
+                                  ) : (
+                                    <span className="text-[#8E96A4]"> (상한 전용)</span>
+                                  )}
                                 </div>
                               </div>
                             </div>

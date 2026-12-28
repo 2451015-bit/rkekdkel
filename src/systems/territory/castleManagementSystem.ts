@@ -443,25 +443,32 @@ export function generateCastleThreat(
   seedOffset = 0
 ): CastleThreatWave {
   const meta = getCastleMeta(castle.provinceId);
-  const diffScale = 1 + Math.min(2.2, (day - 1) * 0.04);
-  const rankFactor = 1 + ((province?.tier ?? 1) - 1) * 0.24;
+  const f = castle.facilities;
+  const avgFacLv =
+    ((f.wall ?? 1) + (f.tower ?? 1) + (f.barracks ?? 1) + (f.moat ?? 0) + (f.armory ?? 0)) / 5;
+  const castleDevScale = 0.78 + Math.min(1.15, (avgFacLv - 0.6) * 0.17);
+  const diffScale = 1 + Math.min(0.95, Math.max(0, day - 1) * 0.022);
+  const rankFactor = 1 + ((province?.tier ?? 1) - 1) * 0.12;
   const hash = Math.abs(
     castle.provinceId.split('').reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7) + day * 17 + seedOffset * 13
   );
-  const variance = 0.85 + (hash % 36) / 100; // 0.85 ~ 1.20
-  const isBossWave = hash % 6 === 0 && day >= 4;
-  const bossMult = isBossWave ? 1.38 : 1;
+  const variance = 0.78 + (hash % 36) / 100; // 0.78 ~ 1.13
+  const isBossWave = hash % 7 === 0 && day >= 6;
+  const bossMult = isBossWave ? 1.24 : 1;
 
-  const troops = Math.round(meta.baseThreatTroops * diffScale * rankFactor * variance * bossMult);
-  const attack = Math.round((140 + troops * 0.62) * (isBossWave ? 1.18 : 1));
-  const siege = Math.round((90 + troops * 0.34) * (isBossWave ? 1.25 : 1));
-  const defense = Math.round((110 + troops * 0.44) * (isBossWave ? 1.12 : 1));
+  const troops = Math.max(
+    180,
+    Math.round(meta.baseThreatTroops * castleDevScale * diffScale * rankFactor * variance * bossMult * 0.82)
+  );
+  const attack = Math.round((105 + troops * 0.54) * (isBossWave ? 1.14 : 1));
+  const siege = Math.round((68 + troops * 0.28) * (isBossWave ? 1.2 : 1));
+  const defense = Math.round((85 + troops * 0.39) * (isBossWave ? 1.1 : 1));
   const commanderName = meta.enemyCommanderPool[hash % meta.enemyCommanderPool.length];
   const threatLevel: CastleThreatWave['threatLevel'] = isBossWave
     ? 'BOSS'
-    : troops >= meta.baseThreatTroops * 1.45
+    : troops >= meta.baseThreatTroops * 0.9
     ? 'HIGH'
-    : troops >= meta.baseThreatTroops * 1.05
+    : troops >= meta.baseThreatTroops * 0.62
     ? 'MID'
     : 'LOW';
 
@@ -1600,12 +1607,24 @@ export function applyCastlesDailyTurn(
       castle.wallIntegrity = Math.min(100, castle.wallIntegrity + repairAmt);
     }
 
-    // 일일 사기 · 훈련도 (칙령 · 향교 · 명소 · 혜민서 반영)
+    // 자동 주둔군 보충 (병영·혜민서·도독 통솔 기반, 식량 여유 시)
+    if (castle.garrisonTroops < fin.maxGarrison && fin.hasFoodSupply) {
+      const barracksBonus = (castle.facilities.barracks ?? 1) * 28;
+      const clinicBonus = (castle.facilities.clinic ?? 0) * 18;
+      const commanderBonus = Math.round(fin.roleEfficiencies.COMMANDER.pct * 0.55);
+      const baseLevy = 55 + barracksBonus + clinicBonus + commanderBonus;
+      const deficit = fin.maxGarrison - castle.garrisonTroops;
+      const reinforce = Math.min(deficit, baseLevy);
+      castle.garrisonTroops = Math.min(fin.maxGarrison, castle.garrisonTroops + reinforce);
+    }
+
+    // 일일 사기 · 훈련도 (칙령 · 향교 · 명소 · 혜민서 · 충분한 군량 반영)
     const dailyMoraleDelta =
       decree.moraleDailyDelta +
       (castle.facilities.academy ?? 0) +
       Math.floor((castle.facilities.clinic ?? 0) / 2) +
-      (landmarkDef.bonusesPerLv.moraleBonus ?? 0) * landmarkLv;
+      (landmarkDef.bonusesPerLv.moraleBonus ?? 0) * landmarkLv +
+      (fin.hasFoodSupply && fin.netGold >= 0 ? 2 : 0);
     if (dailyMoraleDelta !== 0) {
       castle.morale = Math.max(20, Math.min(100, castle.morale + dailyMoraleDelta));
     }

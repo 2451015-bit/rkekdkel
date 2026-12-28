@@ -897,13 +897,14 @@ test('generateSandboxMissions outputs 24 missions across 4 battlefield categorie
   }
 });
 
-test('Legacy multi-hero Master / Zhao Yun awakening flags no longer alter stats; only gongsunzan, zhangliang, guojia, suyeonhwa, and lyujun are Master-eligible', () => {
-  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa', 'lyujun']);
+test('Legacy multi-hero Master / Zhao Yun awakening flags no longer alter stats; only gongsunzan, zhangliang, guojia, suyeonhwa, lyujun, and caoxing are Master-eligible', () => {
+  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa', 'lyujun', 'caoxing']);
   assert.equal(isMasterEligibleHero('gongsunzan'), true);
   assert.equal(isMasterEligibleHero('zhangliang'), true);
   assert.equal(isMasterEligibleHero('guojia'), true);
   assert.equal(isMasterEligibleHero('suyeonhwa'), true);
   assert.equal(isMasterEligibleHero('lyujun'), true);
+  assert.equal(isMasterEligibleHero('caoxing'), true);
   assert.equal(isMasterEligibleHero('huangzhong'), false);
   assert.equal(isMasterEligibleHero('xuchu'), false);
   assert.equal(isMasterEligibleHero('zhaoyun'), false);
@@ -7052,8 +7053,8 @@ test('Suyeonhwa lotus regiment, craft-only master UI exclusive weapons, 7 regula
 
   const exIds = ['baekli', 'seolcheonga', 'wimugeuk', 'hwaryeonhui'] as const;
   assert.equal(getPromotionLabel(5), '천명(EX)');
-  assert.equal(getPromotionStatMult(5), 1.45);
-  assert.equal(getPromotionCritBonus(5), 9);
+  assert.equal(getPromotionStatMult(5), 1.08);
+  assert.equal(getPromotionCritBonus(5), 7);
   for (const id of exIds) {
     const tpl = HERO_TEMPLATES[id];
     assert.ok(tpl, `Missing EX hero ${id}`);

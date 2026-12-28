@@ -6,7 +6,7 @@ import {
   getPromotionTierVisualMeta,
 } from './tacticalGuideHelpers';
 
-test('promotion tier visual metadata scales monotonically across D to S', () => {
+test('promotion tier visual metadata scales across D to S (cap expansion + S bonus)', () => {
   let prevMult = 0;
   let prevCap = -1;
 
@@ -15,7 +15,7 @@ test('promotion tier visual metadata scales monotonically across D to S', () => 
     assert.equal(meta.tier, tier);
     assert.equal(meta.litStars, tier);
     assert.equal(meta.maxStars, 4);
-    assert.ok(meta.statMult > prevMult, `tier ${tier} statMult should increase`);
+    assert.ok(meta.statMult >= prevMult, `tier ${tier} statMult should not decrease`);
     assert.ok(meta.attrCapBonus > prevCap, `tier ${tier} attrCapBonus should increase`);
     prevMult = meta.statMult;
     prevCap = meta.attrCapBonus;
@@ -33,7 +33,7 @@ test('promotion tier visual metadata scales monotonically across D to S', () => 
   const sMeta = getPromotionTierVisualMeta(4);
   assert.equal(sMeta.code, 'S');
   assert.equal(sMeta.litStars, 4);
-  assert.equal(sMeta.critBonus, 6);
+  assert.equal(sMeta.critBonus, 4);
   assert.equal(sMeta.unlocksCrescentCritCap, true);
 });
 

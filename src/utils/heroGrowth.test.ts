@@ -52,8 +52,8 @@ function makeTestHero(id: string, overrides: Partial<HeroInstance> = {}): HeroIn
   };
 }
 
-test('Master categorization strictly gates 명장 exclusively to the 5 configured Master heroes', () => {
-  const eligibleIds = ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa', 'lyujun'];
+test('Master categorization strictly gates 명장 exclusively to the 6 configured Master heroes', () => {
+  const eligibleIds = ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa', 'lyujun', 'caoxing'];
   for (const id of Object.keys(HERO_TEMPLATES)) {
     const cat = getHeroMasterCategory(id);
     if (eligibleIds.includes(id)) {
@@ -186,8 +186,18 @@ test('calculateHeroCoreAndDerived integrates attrKeywords, critTraits, and forma
   assert.equal(boostedStats.core.str, baseStats.core.str + 10);
   assert.ok(boostedStats.derived.atk > baseStats.derived.atk);
   assert.ok(boostedStats.derived.def >= baseStats.derived.def);
-  assert.ok(boostedStats.derived.critRate > baseStats.derived.critRate);
+  assert.ok(boostedStats.derived.rawCritRate > baseStats.derived.rawCritRate);
   assert.ok(boostedStats.derived.maxHp >= baseStats.derived.maxHp);
+
+  // Verify critRate itself also increases when below BASE_CRIT_CAP (40%)
+  const lowCritBase = makeTestHero('zhangfei', { formationId: 'PURSUIT', critTraits: undefined });
+  const lowCritBoost = makeTestHero('zhangfei', {
+    formationId: 'PURSUIT',
+    critTraits: { normalCritPct: 8.5, skillCritPct: 6.0 },
+  });
+  const lowBaseStats = calculateHeroCoreAndDerived(lowCritBase, [], undefined, { formationId: 'PURSUIT' });
+  const lowBoostStats = calculateHeroCoreAndDerived(lowCritBoost, [], undefined, { formationId: 'PURSUIT' });
+  assert.ok(lowBoostStats.derived.critRate > lowBaseStats.derived.critRate);
 });
 
 test('getHeroFormationSlotsDisplay resolves valid 3-slot display safely and defaults to empty slots', () => {

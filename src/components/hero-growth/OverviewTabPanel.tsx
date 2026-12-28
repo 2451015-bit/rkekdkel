@@ -42,9 +42,11 @@ import {
 } from '../../types/game';
 import {
   CONSTELLATION_PATH_DEFS,
+  BREAKTHROUGH_STAT_CAP_MAX,
   MAX_CONSTELLATION_RANK,
   MAX_ELEMENT_LEVEL,
   canHeroBreakthroughStat,
+  computeCoreStatThresholdBonuses,
   getConstellationUpgradeCost,
   getElementMasteryBonusPct,
   getElementTrainCost,
@@ -237,12 +239,17 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
               ? 'border-[#D4A853]/80 bg-[#322410] text-[#F7DC8C]'
               : 'border-[#544434] bg-[#221A14] text-[#B5A082]'
           }`}
-          title={canBreak ? '천명 돌파단으로 100 이상 돌파 가능 (최대 105)' : `자연 성장 상한 ${cap}`}
+          title={
+            canBreak
+              ? `천명 돌파단으로 120 이상 돌파 가능 (최대 ${BREAKTHROUGH_STAT_CAP_MAX})`
+              : `현재 등급 성장 상한 ${cap}`
+          }
         >
           /{cap}{canBreak ? '★' : ''}
         </span>
       );
     };
+    const coreThresh = computeCoreStatThresholdBonuses(core);
 
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -371,8 +378,25 @@ export const OverviewTabPanel: React.FC<OverviewTabPanelProps> = React.memo(
                   {renderCapBadge('agi')}
                 </div>
               </div>
-              <div className="px-2 text-[10px] text-[#B5A082]">
-                ★ 표기 능력(자연 상한 98)만 전용 돌파 아이템(천명 돌파단)으로 100 이상(최대 105) 돌파 가능합니다.
+              <div className="px-2 space-y-1 text-[10px] text-[#B5A082]">
+                <div>
+                  ★ 표기 핵심 능력은 전용 돌파 아이템(천명 돌파단)으로 최종 상한(최대 {BREAKTHROUGH_STAT_CAP_MAX})까지 확장 가능합니다.
+                </div>
+                {coreThresh.totalSteps > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#F5D689]">
+                    <span className="px-1.5 py-[1px] rounded border border-[#D4A853]/60 bg-[#2E2212] font-bold">
+                      70+ 5단위 보너스 ({coreThresh.totalSteps}단계)
+                    </span>
+                    {coreThresh.atkPct > 0 && <span>공+{coreThresh.atkPct}%·관통+{coreThresh.defPiercePct}%</span>}
+                    {coreThresh.magPct > 0 && <span>지+{coreThresh.magPct}%·SP+{coreThresh.spBonus}</span>}
+                    {coreThresh.defPct > 0 && <span>방/체+{coreThresh.defPct}%·감소+{coreThresh.dmgReductionPct}%</span>}
+                    {coreThresh.critRate > 0 && (
+                      <span>
+                        치명/회피+{coreThresh.critRate}%{coreThresh.spdBonus > 0 ? `·속+${coreThresh.spdBonus}` : ''}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </section>
 

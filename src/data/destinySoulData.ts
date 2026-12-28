@@ -18,10 +18,15 @@ export const ONDAL_HERO_ID = 'ondal_general';
 export const CHUNHYANG_HERO_ID = 'chunhyang';
 export const MONGRYONG_HERO_ID = 'leemongryong';
 
+// Pair 4: 여포 · 초선 (방천연환)
+export const LUBU_DESTINY_HERO_ID = 'lubu';
+export const DIAOCHAN_DESTINY_HERO_ID = 'diaochan';
+
 export type DestinySoulPairId =
   | 'nakrang_hodong'
   | 'pyeonggang_ondal'
-  | 'chunhyang_mongryong';
+  | 'chunhyang_mongryong'
+  | 'lubu_diaochan';
 
 export interface DestinySoulRingSpec {
   templateId: string;
@@ -46,6 +51,8 @@ export interface DestinySoulPairDef {
   hanja: string;
   storyTag: string;
   moodLabel: string;
+  roleBadge: string;
+  themeSummary: string;
   accentColor: string;
   heroAId: string;
   heroBId: string;
@@ -66,6 +73,10 @@ export interface DestinySoulPairDef {
   pairRingDmgReductionPct: number;
   pairRingStartSp: number;
   pairRingTurnHealPct: number;
+  pairRingLifestealPct?: number;
+  pairRingAutoShield?: boolean;
+  // 페어별 차별화 Lv.1 ~ Lv.10 성장 계단 (미지정 시 기본 DESTINY_SOUL_LEVELS 사용)
+  levelLadder?: readonly DestinySoulTierDef[];
 }
 
 export const DESTINY_SOUL_PAIRS: readonly DestinySoulPairDef[] = [
@@ -75,6 +86,8 @@ export const DESTINY_SOUL_PAIRS: readonly DestinySoulPairDef[] = [
     hanja: '自鳴玉環',
     storyTag: '고구려·낙랑 · 비극의 쌍성',
     moodLabel: '비극 · 애절한 공명',
+    roleBadge: '균형 · 회복/불사',
+    themeSummary: '공·책·방·병력 균형 성장과 매 턴 회복·추격·불사·정화를 겸비한 원조 동심연혼 계보입니다.',
     accentColor: '#F472B6',
     heroAId: NAKRANG_HERO_ID,
     heroBId: HODONG_HERO_ID,
@@ -130,7 +143,9 @@ export const DESTINY_SOUL_PAIRS: readonly DestinySoulPairDef[] = [
     name: '평강 · 온달',
     hanja: '飛燕鐵環',
     storyTag: '고구려 · 성장과 충의의 대장군',
-    moodLabel: '성장 · 불굴의 서사',
+    moodLabel: '철벽 · 불굴의 성벽',
+    roleBadge: '수비 · 보호막/관통',
+    themeSummary: '매 턴 [보호막] 전개·최대 병력·방어력·피해 경감·기절 저항과 방어 관통에 특화된 불굴 철벽 연혼입니다.',
     accentColor: '#F59E0B',
     heroAId: PYEONGGANG_HERO_ID,
     heroBId: ONDAL_HERO_ID,
@@ -168,25 +183,28 @@ export const DESTINY_SOUL_PAIRS: readonly DestinySoulPairDef[] = [
       baseOwnerDefPct: 2,
       baseOwnerCritRate: 1,
     },
-    pairRingTitle: '쌍환 공명 · 고구려 최강의 부부',
-    pairRingSummary: '양장 모두 착용 시 공·방 +12% · 병력 +14% · 방어 관통 +12% · 피해 감소 10% · 개전 SP +12',
-    pairRingAtkPct: 12,
-    pairRingMagPct: 8,
-    pairRingHpPct: 14,
-    pairRingDefPct: 12,
-    pairRingCritRate: 5,
-    pairRingCritDmgPct: 14,
-    pairRingDefPiercePct: 12,
-    pairRingDmgReductionPct: 10,
-    pairRingStartSp: 12,
+    pairRingTitle: '쌍환 공명 · 고구려 철벽 성벽',
+    pairRingSummary: '양장 모두 착용 시 방 +16% · 병력 +18% · 방관 +14% · 피격 감소 12% · 매 턴 보호막 자동 전개',
+    pairRingAtkPct: 8,
+    pairRingMagPct: 6,
+    pairRingHpPct: 18,
+    pairRingDefPct: 16,
+    pairRingCritRate: 3,
+    pairRingCritDmgPct: 10,
+    pairRingDefPiercePct: 14,
+    pairRingDmgReductionPct: 12,
+    pairRingStartSp: 10,
     pairRingTurnHealPct: 2,
+    pairRingAutoShield: true,
   },
   {
     id: 'chunhyang_mongryong',
     name: '춘향 · 몽룡',
     hanja: '丹心金環',
     storyTag: '조선 · 일편단심과 암행어사 재회',
-    moodLabel: '해피엔딩 · 절개의 승전보',
+    moodLabel: '심판 · 정화와 치명',
+    roleBadge: '치명 · 정화/기력순환',
+    themeSummary: '압도적 치명타·스킬 피해·속도·기력(SP) 순환과 조기 자동 정화(Lv.4), 고계수 추격에 특화된 심판 연혼입니다.',
     accentColor: '#34D399',
     heroAId: CHUNHYANG_HERO_ID,
     heroBId: MONGRYONG_HERO_ID,
@@ -225,17 +243,76 @@ export const DESTINY_SOUL_PAIRS: readonly DestinySoulPairDef[] = [
       baseOwnerCritRate: 2,
     },
     pairRingTitle: '쌍환 공명 · 백년해로 어사출두',
-    pairRingSummary: '양장 모두 착용 시 공·책 +10% · 치명 +8% · 치명 피해 +22% · 매 턴 HP 4% 회복 · 개전 SP +10',
-    pairRingAtkPct: 10,
-    pairRingMagPct: 10,
-    pairRingHpPct: 10,
-    pairRingDefPct: 8,
-    pairRingCritRate: 8,
-    pairRingCritDmgPct: 22,
+    pairRingSummary: '양장 모두 착용 시 공·책 +8% · 치명 +12% · 치명 피해 +28% · 개전 SP +18 · 매 턴 SP/HP 순환',
+    pairRingAtkPct: 8,
+    pairRingMagPct: 8,
+    pairRingHpPct: 8,
+    pairRingDefPct: 6,
+    pairRingCritRate: 12,
+    pairRingCritDmgPct: 28,
     pairRingDefPiercePct: 10,
-    pairRingDmgReductionPct: 6,
-    pairRingStartSp: 10,
+    pairRingDmgReductionPct: 5,
+    pairRingStartSp: 18,
     pairRingTurnHealPct: 4,
+  },
+  {
+    id: 'lubu_diaochan',
+    name: '여포 · 초선',
+    hanja: '方天連環',
+    storyTag: '한말 · 천하무쌍과 경국의 연환',
+    moodLabel: '폭주 · 흡혈과 제압',
+    roleBadge: '폭딜 · 흡혈/적약화',
+    themeSummary: '극한의 물리 공격력·방어 관통·공격 흡혈과 조기 개전 적 전체 약화(Lv.3)에 특화된 패왕 폭주 연혼입니다.',
+    accentColor: '#EF4444',
+    heroAId: LUBU_DESTINY_HERO_ID,
+    heroBId: DIAOCHAN_DESTINY_HERO_ID,
+    heroASummary: '천하무쌍 · 화(火) 방천화극 · 광역 치명 돌파 & 흡혈 폭주',
+    heroBSummary: '절세연환 · 수(水) 책사 · 적 진형 교란 & 개전 기력 지원',
+    ringA: {
+      templateId: 'rng_destiny_lubu_dragon',
+      pairId: 'lubu_diaochan',
+      ownerHeroId: LUBU_DESTINY_HERO_ID,
+      name: '방천용환',
+      hanja: '方天龍環',
+      forgeGold: 1200,
+      forgeIron: 30,
+      forgeStones: 12,
+      baseOwnerBonusSummary: '미착용 보유 시에도 여포 공격 +4% · 치명 +2%',
+      baseOwnerAtkPct: 4,
+      baseOwnerMagPct: 0,
+      baseOwnerHpPct: 2,
+      baseOwnerDefPct: 1,
+      baseOwnerCritRate: 2,
+    },
+    ringB: {
+      templateId: 'rng_destiny_diaochan_phoenix',
+      pairId: 'lubu_diaochan',
+      ownerHeroId: DIAOCHAN_DESTINY_HERO_ID,
+      name: '연환봉환',
+      hanja: '連環鳳環',
+      forgeGold: 1200,
+      forgeIron: 26,
+      forgeStones: 12,
+      baseOwnerBonusSummary: '미착용 보유 시에도 초선 책략 +3% · 치명 +2%',
+      baseOwnerAtkPct: 1,
+      baseOwnerMagPct: 3,
+      baseOwnerHpPct: 2,
+      baseOwnerDefPct: 1,
+      baseOwnerCritRate: 2,
+    },
+    pairRingTitle: '쌍환 공명 · 방천연환 패왕무쌍',
+    pairRingSummary: '양장 모두 착용 시 공 +15% · 방관 +16% · 치명 +10% · 치피 +24% · 공격 시 흡혈 +6%',
+    pairRingAtkPct: 15,
+    pairRingMagPct: 8,
+    pairRingHpPct: 8,
+    pairRingDefPct: 4,
+    pairRingCritRate: 10,
+    pairRingCritDmgPct: 24,
+    pairRingDefPiercePct: 16,
+    pairRingDmgReductionPct: 4,
+    pairRingStartSp: 14,
+    pairRingTurnHealPct: 0,
+    pairRingLifestealPct: 6,
   },
 ] as const;
 
@@ -260,7 +337,7 @@ export function getDestinySoulPairByHeroId(heroId?: string | null): DestinySoulP
 }
 
 export const DESTINY_SOUL_SYSTEM_NAME = '동심연혼(同心緣魂)';
-export const DESTINY_SOUL_SYSTEM_SUBTITLE = '세 쌍의 인연과 쌍환 가락지의 공명';
+export const DESTINY_SOUL_SYSTEM_SUBTITLE = '네 쌍의 차별화된 인연과 쌍환 가락지의 공명';
 export const DESTINY_SOUL_MAX_LEVEL = 10;
 export const DESTINY_SOUL_MIN_HERO_LEVEL = 15;
 export const DESTINY_SOUL_MIN_PROMOTION_TIER = 1; // C등급 이상
@@ -297,6 +374,8 @@ export interface DestinySoulTierDef {
   lethalSavePct: number;
   moonlightChasePct: number;
   armyTurnHealPct: number;
+  autoShieldPerTurn?: boolean;
+  lifestealPct?: number;
   featureSummary: string;
 }
 
@@ -593,6 +672,229 @@ export const DESTINY_SOUL_LEVELS: readonly DestinySoulTierDef[] = [
   },
 ];
 
+// === Pair 2: 평강 · 온달 전용 Lv.1~10 (철벽성벽 · 보호막 · 방어 관통 · 불굴 특화) ===
+export const PYEONGGANG_ONDAL_LEVELS: readonly DestinySoulTierDef[] = DESTINY_SOUL_LEVELS.map((base, idx) => {
+  const lv = idx + 1;
+  const titles = [
+    '초벽 · 철환의 맹세',
+    '수호 · 강철의 방패',
+    '철벽 · 흔들림 없는 진',
+    '파갑 · 공주의 지략',
+    '성벽 · 전군 수호진',
+    '불굴 · 꺾이지 않는 극',
+    '금성 · 죽음을 막는 철벽',
+    '진압 · 대장군의 위압',
+    '태산 · 철갑의 진군',
+    '불멸성벽 · 고구려 대장군',
+  ];
+  const taglines = [
+    '두터운 방어와 병력으로 전열의 기둥을 세웁니다.',
+    '매 턴 자동으로 보호막을 둘러 아군을 지켜냅니다.',
+    '높은 피해 경감과 기절 저항으로 붕괴를 막습니다.',
+    '두터운 방어 위에서 적 갑주를 꿰뚫는 파갑력을 얻습니다.',
+    '개전과 동시에 아군 전체를 방어 상승과 보호막으로 감쌉니다.',
+    '방어·병력이 한계치를 넘으며 파갑 위력이 상승합니다.',
+    '치명상 순간 HP 45%와 철벽 보호막으로 되살아납니다.',
+    '강인한 저항력으로 대부분의 상태이상을 튕겨냅니다.',
+    '전투 개시와 함께 아군 전체의 지구력과 SP를 끌어올립니다.',
+    '어떠한 대군도 뚫지 못하는 고구려 불멸의 성벽입니다.',
+  ];
+  return {
+    ...base,
+    title: titles[idx],
+    tagline: taglines[idx],
+    accentColor: lv >= 8 ? '#FBBF24' : '#F59E0B',
+    atkPct: 6 + lv * 2,
+    magPct: 4 + lv * 2,
+    hpPct: 14 + lv * 4,
+    defPct: 12 + lv * 3,
+    critRate: Math.max(2, lv),
+    critDmgPct: lv * 2,
+    defPiercePct: 6 + lv * 2,
+    dmgReductionPct: 8 + lv * 2,
+    spdBonus: lv >= 7 ? 2 : lv >= 4 ? 1 : 0,
+    startSp: 4 + lv * 2,
+    stunResistPct: 12 + lv * 5,
+    skillDmgPct: lv * 2,
+    turnHealPct: lv >= 2 ? 2 + Math.floor(lv / 4) : 0,
+    turnSpGain: lv >= 3 ? 4 + Math.floor(lv / 3) : 0,
+    armyOpeningBuff: lv >= 5,
+    armyOpeningSp: lv >= 9 ? 14 : 0,
+    enemyOpeningDebuff: false,
+    autoCleansePerTurn: false,
+    lethalSavePct: lv >= 7 ? 35 + (lv - 7) * 4 : 0,
+    moonlightChasePct: 0,
+    armyTurnHealPct: lv >= 10 ? 2 : 0,
+    autoShieldPerTurn: lv >= 2,
+    lifestealPct: 0,
+    featureSummary:
+      lv === 1
+        ? `방어 +${12 + lv * 3}% · 최대 병력 +${14 + lv * 4}% · 피해 감소 -${8 + lv * 2}%`
+        : lv === 2
+        ? `[해금] 매 턴 [보호막] 자동 전개 · 방어 +${12 + lv * 3}%`
+        : lv === 5
+        ? `[해금] 개전 아군 전체 방어↑·[보호막] 가호 · 저항 +${12 + lv * 5}%`
+        : lv === 7
+        ? `[해금] 불굴 불사 (HP ${35 + (lv - 7) * 4}% 복구 + 보호막)`
+        : lv === 10
+        ? `[궁극] 불멸성벽 · 병력 +54% · 방어 +42% · 피격 -28% · 불사 47%`
+        : `방어 +${12 + lv * 3}% · 방관 +${6 + lv * 2}% · 피격 -${8 + lv * 2}% · 저항 +${12 + lv * 5}%`,
+  };
+});
+
+// === Pair 3: 춘향 · 몽룡 전용 Lv.1~10 (치명심판 · 속도 · 기력순환 · 조기 정화 특화) ===
+export const CHUNHYANG_MONGRYONG_LEVELS: readonly DestinySoulTierDef[] = DESTINY_SOUL_LEVELS.map((base, idx) => {
+  const lv = idx + 1;
+  const titles = [
+    '단심 · 옥지환의 약속',
+    '청명 · 어사의 기력',
+    '질풍 · 화살보다 빠르게',
+    '정결 · 조기 정화의 빛',
+    '출두 · 전군 기력 폭주',
+    '심판 · 연환 추격의 시',
+    '절개 · 꺾이지 않는 치명',
+    '청렴 · 천하를 가르는 심판',
+    '해로 · 적진을 꺾는 위명',
+    '백년해로 · 천명심판',
+  ];
+  const taglines = [
+    '높은 치명타 확률과 기민한 판단으로 급소를 노립니다.',
+    '매 턴 기력이 빠르게 회복되어 스킬 회전이 폭발합니다.',
+    '압도적인 속도와 스킬 위력으로 선제 타격을 장악합니다.',
+    '일편단심의 정결한 기운이 매 턴 해로운 효과를 씻어냅니다.',
+    '개전과 동시에 아군 전체에 막대한 기력(SP)을 전파합니다.',
+    '공격마다 심판의 연환 추격이 폭발적으로 터져 나옵니다.',
+    '극한의 치명 피해로 적장의 방비를 한 번에 꿰뚫습니다.',
+    '기력 순환과 자동 정화가 절정에 달해 빈틈이 없습니다.',
+    '어사출두의 위명으로 개전 즉시 적 전체의 사기와 방어를 꺾습니다.',
+    '치명타·속도·정화·기력 순환이 하나로 완성된 해피엔딩 경지입니다.',
+  ];
+  return {
+    ...base,
+    title: titles[idx],
+    tagline: taglines[idx],
+    accentColor: lv >= 8 ? '#6EE7B7' : '#34D399',
+    atkPct: 6 + lv * 2,
+    magPct: 6 + lv * 2,
+    hpPct: 6 + lv * 2,
+    defPct: 4 + lv,
+    critRate: 6 + lv * 3,
+    critDmgPct: 12 + lv * 6,
+    defPiercePct: 4 + lv,
+    dmgReductionPct: 2 + lv,
+    spdBonus: Math.min(6, Math.ceil(lv * 0.6)),
+    startSp: 10 + lv * 3,
+    stunResistPct: 10 + lv * 3,
+    skillDmgPct: 6 + lv * 4,
+    turnHealPct: lv >= 2 ? 2 + Math.floor(lv / 2) : 0,
+    turnSpGain: lv >= 2 ? 6 + lv : 0,
+    armyOpeningBuff: lv >= 5,
+    armyOpeningSp: lv >= 5 ? 12 + lv * 2 : 0,
+    enemyOpeningDebuff: lv >= 9,
+    autoCleansePerTurn: lv >= 4,
+    lethalSavePct: 0,
+    moonlightChasePct: lv >= 6 ? 25 + (lv - 6) * 10 : 0,
+    armyTurnHealPct: lv >= 10 ? 4 : 0,
+    autoShieldPerTurn: false,
+    lifestealPct: 0,
+    featureSummary:
+      lv === 1
+        ? `치명 +${6 + lv * 3}% · 치피 +${12 + lv * 6}% · 속도 +1 · 개전 SP +${10 + lv * 3}`
+        : lv === 2
+        ? `[해금] 매 턴 SP +${6 + lv} · 스킬 피해 +${6 + lv * 4}%`
+        : lv === 4
+        ? `[해금] 조기 자동 정화(매 턴 약화 1개 해제) · 속도 +${Math.min(6, Math.ceil(lv * 0.6))}`
+        : lv === 5
+        ? `[해금] 개전 아군 전체 SP +${12 + lv * 2} & 치명 가호`
+        : lv === 6
+        ? `[해금] 심판 연환 추격 +${25 + (lv - 6) * 10}%`
+        : lv === 9
+        ? `[해금] 개전 적 전체 사기·방어 저하 + 치피 +${12 + lv * 6}%`
+        : lv === 10
+        ? `[궁극] 치명 +36% · 치피 +72% · 속도 +6 · 매 턴 아군 4% 치유`
+        : `치명 +${6 + lv * 3}% · 치피 +${12 + lv * 6}% · 추격 ${lv >= 6 ? 25 + (lv - 6) * 10 : 0}%`,
+  };
+});
+
+// === Pair 4: 여포 · 초선 전용 Lv.1~10 (방천연환 · 무쌍폭주 · 흡혈 · 조기 적약화 특화) ===
+export const LUBU_DIAOCHAN_LEVELS: readonly DestinySoulTierDef[] = DESTINY_SOUL_LEVELS.map((base, idx) => {
+  const lv = idx + 1;
+  const titles = [
+    '연환 · 쌍룡의 첫 울림',
+    '혈투 · 방천의 흡혈기',
+    '위압 · 적진을 꺾는 기세',
+    '파천 · 무쌍의 관통창',
+    '패왕 · 전군 돌격령',
+    '광란 · 끊이지 않는 추격',
+    '살기 · 방어 무시의 극',
+    '천하 · 압도적 무위',
+    '군림 · 패왕의 쌍환',
+    '천하무쌍 · 방천연환 극의',
+  ];
+  const taglines = [
+    '물리 공격력과 방어 관통력이 전투 첫 순간부터 폭발합니다.',
+    '적의 피를 빨아들이는 흡혈의 기세로 전선을 쓸어버립니다.',
+    '개전과 동시에 적 전체의 투지와 방어를 꺾어 압도합니다.',
+    '적의 중갑마저 종잇장처럼 찢는 방천화극의 관통력입니다.',
+    '두 영웅의 기세가 아군 전체에 공격 상승과 기력을 불어넣습니다.',
+    '적진을 휩쓸 때마다 연환의 추격타가 쏟아집니다.',
+    '흡혈과 치명 피해가 극대화되어 멈출 수 없는 괴물이 됩니다.',
+    '방어보다 압도적 화력으로 적을 단숨에 궤멸시킵니다.',
+    '전장을 지배하는 패왕과 경국지색의 완벽한 호흡입니다.',
+    '천하에 맞설 자 없는 궁극의 폭주 연환을 완성합니다.',
+  ];
+  return {
+    ...base,
+    title: titles[idx],
+    tagline: taglines[idx],
+    accentColor: lv >= 8 ? '#FCA5A5' : '#EF4444',
+    atkPct: 12 + lv * 3,
+    magPct: 4 + lv * 2,
+    hpPct: 6 + lv * 2,
+    defPct: 2 + Math.floor(lv * 0.8),
+    critRate: 6 + lv * 2,
+    critDmgPct: 10 + lv * 5,
+    defPiercePct: 8 + lv * 3,
+    dmgReductionPct: 2 + Math.floor(lv * 0.6),
+    spdBonus: lv >= 6 ? 3 : lv >= 3 ? 2 : 1,
+    startSp: 8 + lv * 2,
+    stunResistPct: 6 + lv * 2,
+    skillDmgPct: 8 + lv * 3,
+    turnHealPct: 0,
+    turnSpGain: lv >= 4 ? 4 + Math.floor(lv / 2) : 0,
+    armyOpeningBuff: lv >= 5,
+    armyOpeningSp: lv >= 5 ? 10 + lv : 0,
+    enemyOpeningDebuff: lv >= 3,
+    autoCleansePerTurn: false,
+    lethalSavePct: 0,
+    moonlightChasePct: lv >= 6 ? 30 + (lv - 6) * 8 : 0,
+    armyTurnHealPct: 0,
+    autoShieldPerTurn: false,
+    lifestealPct: lv >= 2 ? 4 + Math.floor(lv * 1.4) : 0,
+    featureSummary:
+      lv === 1
+        ? `공격 +${12 + lv * 3}% · 방관 +${8 + lv * 3}% · 치명 +${6 + lv * 2}%`
+        : lv === 2
+        ? `[해금] 공격 흡혈 +${4 + Math.floor(lv * 1.4)}% · 공격 +${12 + lv * 3}%`
+        : lv === 3
+        ? `[해금] 조기 개전 적 전체 사기·방어 저하 · 속도 +2`
+        : lv === 5
+        ? `[해금] 개전 아군 전체 공격↑ & SP +${10 + lv}`
+        : lv === 6
+        ? `[해금] 무쌍 연환 추격 +${30 + (lv - 6) * 8}% · 흡혈 +${4 + Math.floor(lv * 1.4)}%`
+        : lv === 10
+        ? `[궁극] 공격 +42% · 방관 +38% · 치피 +60% · 흡혈 +18%`
+        : `공격 +${12 + lv * 3}% · 방관 +${8 + lv * 3}% · 흡혈 +${lv >= 2 ? 4 + Math.floor(lv * 1.4) : 0}%`,
+  };
+});
+
+export function getDestinySoulLadderForPair(pairId?: DestinySoulPairId): readonly DestinySoulTierDef[] {
+  if (pairId === 'pyeonggang_ondal') return PYEONGGANG_ONDAL_LEVELS;
+  if (pairId === 'chunhyang_mongryong') return CHUNHYANG_MONGRYONG_LEVELS;
+  if (pairId === 'lubu_diaochan') return LUBU_DIAOCHAN_LEVELS;
+  return DESTINY_SOUL_LEVELS;
+}
+
 export function normalizeDestinySoulState(raw?: Partial<DestinySoulState> | null): DestinySoulState {
   const safeLv =
     typeof raw?.level === 'number' && Number.isFinite(raw.level)
@@ -611,9 +913,9 @@ export function normalizeDestinySoulState(raw?: Partial<DestinySoulState> | null
   };
 }
 
-export function getDestinySoulTierDef(level: number): DestinySoulTierDef {
+export function getDestinySoulTierDef(level: number, pairId?: DestinySoulPairId): DestinySoulTierDef {
   const safe = Math.max(1, Math.min(DESTINY_SOUL_MAX_LEVEL, Math.floor(level || 1)));
-  return DESTINY_SOUL_LEVELS[safe - 1];
+  return getDestinySoulLadderForPair(pairId)[safe - 1];
 }
 
 export interface DestinySoulUpgradeCost {
@@ -703,7 +1005,7 @@ export function evaluateDestinySoulPairStatus(params: {
   const { pairId, roster, deployedIds = [], bonds = {}, soulState, inventory = [] } = params;
   const pairDef = getDestinySoulPairById(pairId);
   const normalized = normalizeDestinySoulState(soulState);
-  const tierDef = getDestinySoulTierDef(normalized.level);
+  const tierDef = getDestinySoulTierDef(normalized.level, pairId);
 
   const heroA = roster[pairDef.heroAId];
   const heroB = roster[pairDef.heroBId];
@@ -883,6 +1185,8 @@ export interface DestinySoulBattleBonus {
   lethalSavePct: number;
   moonlightChasePct: number;
   armyTurnHealPct: number;
+  autoShieldPerTurn: boolean;
+  lifestealPct: number;
 }
 
 export function computeDestinySoulBattleBonuses(params: {
@@ -928,6 +1232,8 @@ export function computeDestinySoulBattleBonuses(params: {
         lethalSavePct: 0,
         moonlightChasePct: 0,
         armyTurnHealPct: 0,
+        autoShieldPerTurn: Boolean(pairDef.pairRingAutoShield),
+        lifestealPct: pairDef.pairRingLifestealPct ?? 0,
       };
     }
     return {
@@ -959,6 +1265,8 @@ export function computeDestinySoulBattleBonuses(params: {
       lethalSavePct: 0,
       moonlightChasePct: 0,
       armyTurnHealPct: 0,
+      autoShieldPerTurn: false,
+      lifestealPct: 0,
     };
   }
 
@@ -978,12 +1286,12 @@ export function computeDestinySoulBattleBonuses(params: {
     critDmgPct: Math.round(d.critDmgPct * m) + (ringActive ? pairDef.pairRingCritDmgPct : 0),
     defPiercePct: Math.round(d.defPiercePct * m) + (ringActive ? pairDef.pairRingDefPiercePct : 0),
     dmgReductionPct: Math.min(
-      45,
+      50,
       Math.round(d.dmgReductionPct * m) + (ringActive ? pairDef.pairRingDmgReductionPct : 0)
     ),
     spdBonus: d.spdBonus,
     startSp: Math.round(d.startSp * m) + (ringActive ? pairDef.pairRingStartSp : 0),
-    stunResistPct: Math.min(60, Math.round(d.stunResistPct * m)),
+    stunResistPct: Math.min(75, Math.round(d.stunResistPct * m)),
     skillDmgPct: Math.round(d.skillDmgPct * m),
     turnHealPct: Math.min(
       20,
@@ -997,5 +1305,7 @@ export function computeDestinySoulBattleBonuses(params: {
     lethalSavePct: d.lethalSavePct,
     moonlightChasePct: d.moonlightChasePct,
     armyTurnHealPct: d.armyTurnHealPct,
+    autoShieldPerTurn: Boolean(d.autoShieldPerTurn) || Boolean(ringActive && pairDef.pairRingAutoShield),
+    lifestealPct: (d.lifestealPct ?? 0) + (ringActive ? pairDef.pairRingLifestealPct ?? 0 : 0),
   };
 }

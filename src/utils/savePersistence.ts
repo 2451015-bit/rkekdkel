@@ -131,7 +131,14 @@ export function shouldFlushSaveImmediately(
       return true;
     }
   }
-  if (prev.jinhaeChangryongUpgraded !== undefined && Boolean(prev.jinhaeChangryongUpgraded) !== Boolean(next.jinhaeChangryongUpgraded)) {
+  if (Boolean(prev.jinhaeChangryongUpgraded) !== Boolean(next.jinhaeChangryongUpgraded)) {
+    return true;
+  }
+  if (
+    (prev.lastFinanceSettleDay ?? 0) !== (next.lastFinanceSettleDay ?? 0) ||
+    (prev.financeLedger?.length ?? 0) !== (next.financeLedger?.length ?? 0) ||
+    (prev.castleBattleHistory?.length ?? 0) !== (next.castleBattleHistory?.length ?? 0)
+  ) {
     return true;
   }
   if (prev.caravanGuild !== next.caravanGuild) {

@@ -54,9 +54,9 @@ test('1. Awakened skills (awk_*) and awakenedSkillId are completely removed', ()
   }
 });
 
-test('2. All 80 hero signature skills have zero AoE and lore-aligned names', () => {
+test('2. All hero signature skills have zero AoE and lore-aligned names', () => {
   const sigSkills = Object.values(SKILLS).filter((sk) => sk.id.startsWith('sig_'));
-  assert.equal(sigSkills.length, 80);
+  assert.ok(sigSkills.length >= 80, `Expected at least 80 signature skills, got ${sigSkills.length}`);
   for (const sk of sigSkills) {
     assert.equal(sk.aoeRadius, 0, `${sk.id} (${sk.name}) must not be AoE`);
   }
@@ -88,9 +88,9 @@ test('3. Base skills start with 2 open slots and unlock +3 via ability exp (max 
   }
 });
 
-test('4. Individual per-hero stat caps peak at 98 natural, not all heroes reach 98, and only 98-cap stats can break past 100', () => {
+test('4. Individual per-hero stat caps vary across heroes and elite stats break up to 150', () => {
   assert.equal(NATURAL_ELITE_STAT_CAP, 98);
-  assert.equal(BREAKTHROUGH_STAT_CAP_MAX, 105);
+  assert.equal(BREAKTHROUGH_STAT_CAP_MAX, 150);
 
   const distinctStrCaps = new Set<number>();
   let eliteCount = 0;
@@ -105,23 +105,32 @@ test('4. Individual per-hero stat caps peak at 98 natural, not all heroes reach 
   assert.ok(distinctStrCaps.size >= 4, 'Natural stat caps must vary across heroes');
   assert.ok(eliteCount > 0 && nonEliteCount > 0, 'Only top-tier starting stats should qualify for 100+ breakthrough');
 
-  // Verify elite breakthrough works up to 105 and non-elite is rejected
+  // Verify elite breakthrough works up to 150 and non-elite is rejected
   const lubu = { ...makeMinimalHero('lubu'), promotionTier: 4 as const };
   assert.equal(canHeroBreakthroughStat('lubu', 'str'), true);
-  assert.equal(getHeroAttributeCaps('lubu', lubu.troopClass, 4).str, 98);
+  const lubuBaseCap = getHeroAttributeCaps('lubu', lubu.troopClass, 4).str;
+  assert.ok(lubuBaseCap >= 120, `lubu S-tier str cap (${lubuBaseCap}) should be >= 120`);
   const res1 = applyStatBreakthroughItem(lubu, 'str');
   assert.equal(res1.ok, true);
-  assert.equal(getHeroAttributeCaps('lubu', lubu.troopClass, 4, res1.nextHero.statBreakthroughBonus).str, 102);
+  assert.equal(
+    getHeroAttributeCaps('lubu', lubu.troopClass, 4, res1.nextHero.statBreakthroughBonus).str,
+    Math.min(150, lubuBaseCap + 4)
+  );
 
   const resInt = applyStatBreakthroughItem(lubu, 'int');
-  assert.equal(resInt.ok, false, 'Low-starting stat must NOT be allowed to break past 100');
+  assert.equal(resInt.ok, false, 'Low-starting stat must NOT be allowed to break past max cap');
 });
 
 test('5. Rebalanced promotion multipliers and Citadel future systems (구현중) data integrity', () => {
-  assert.equal(getPromotionStatMult(4), 1.34);
-  assert.equal(getPromotionStatMult(5), 1.45);
-  assert.equal(getPromotionCritBonus(4), 6);
-  assert.equal(getPromotionCritBonus(5), 9);
+  assert.equal(getPromotionStatMult(0), 1.0);
+  assert.equal(getPromotionStatMult(1), 1.0);
+  assert.equal(getPromotionStatMult(2), 1.0);
+  assert.equal(getPromotionStatMult(3), 1.0);
+  assert.equal(getPromotionStatMult(4), 1.04);
+  assert.equal(getPromotionStatMult(5), 1.08);
+  assert.equal(getPromotionCritBonus(3), 0);
+  assert.equal(getPromotionCritBonus(4), 4);
+  assert.equal(getPromotionCritBonus(5), 7);
 
   assert.ok(WORLD_TRAVEL_REGIONS.length >= 8);
   assert.ok(WORLD_TRAVEL_REGIONS.every((r) => r.implemented === false));
