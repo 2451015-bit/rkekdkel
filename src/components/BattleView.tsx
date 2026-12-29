@@ -349,6 +349,7 @@ import {
 import { BattlePuyangMinimap } from './BattlePuyangMinimap';
 import { BattlePuyangCanvas } from './BattlePuyangCanvas';
 import { BattleMountedUnitToken } from './BattleMountedUnitToken';
+import { PuyangUnitLabelOverlay } from './PuyangUnitLabelOverlay';
 import { HighResGeneralPortrait } from './HighResGeneralPortrait';
 import {
   PUYANG_COLS,
@@ -1698,7 +1699,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
   else if (isEnemyDirectRange) borderClass = 'border-[#DC2626]/85 ring-1 ring-[#F87171]/65';
   else if (isEnemyMoveThreat && !isEmptyFortress) borderClass = 'border-dashed border-[#F59E0B]/80';
   else if (isEnemyMoveOnly) borderClass = 'border-[#94A3B8]/55';
-  else if (isReachable) borderClass = 'border-[#86EFAC]/90';
+  else if (isReachable) borderClass = 'border-[#EBFDF3]/75';
   else if (isGlobalThreat) borderClass = 'border-[#E05A47]/65';
   else if (isBossDangerTile && !isEmptyFortress) borderClass = 'border-[#F97316]/75';
 
@@ -1707,7 +1708,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
   const cellBg = isAoePreview
     ? 'rgba(234, 88, 12, 0.28)'
     : isReachable
-    ? 'rgba(52, 211, 153, 0.16)'
+    ? 'rgba(187, 247, 208, 0.11)'
     : isEnemyDirectRange
     ? 'rgba(220, 38, 38, 0.22)'
     : isEnemyMoveThreat
@@ -1792,11 +1793,11 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
         />
       )}
 
-      {/* Directional Orange Movement Arrow tucked cleanly below centered 진격 label */}
+      {/* Directional Orange Movement Arrow shown only along the hovered movement path */}
       {moveDir && isReachable && !unit && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-[10%] z-[6] flex items-center justify-center opacity-85"
+          className="pointer-events-none absolute inset-0 z-[6] flex items-center justify-center opacity-80"
         >
           <svg
             viewBox="0 0 36 36"
@@ -2062,6 +2063,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
               militiaHp={militiaInfo.militiaHp}
               isMilitiaLineage={militiaInfo.isMilitiaLineage}
               unitAnimClass={unitAnimClass}
+              suppressOverlayLabel={true}
               terrainSummary={
                 hasUnitTerrainMod
                   ? {
@@ -2396,14 +2398,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
             compact ? 'text-[8px]' : 'text-[10px]'
           } font-mono-num leading-none`}
         >
-          {isReachable ? (
-            <span
-              className="inline-block max-w-full truncate font-sans font-extrabold text-[#ECFDF5] tracking-wide"
-              style={{ textShadow: '0 1px 2px rgba(6, 48, 30, 0.92)' }}
-            >
-              {isSelectedCantoActive ? '재이동' : hoveredEmptyModShortBadge ? `진격(${hoveredEmptyModShortBadge})` : '진격'}
-            </span>
-          ) : isEnemyDirectRange ? (
+          {isReachable ? null : isEnemyDirectRange ? (
             <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#7A1D16]/88 font-sans font-bold text-[#FFE4E6]">사거리</span>
           ) : isEnemyMoveThreat ? (
             <span className="inline-block max-w-full truncate px-1 py-0.5 rounded bg-[#8C450E]/86 font-sans font-bold text-[#FEF3C7]">위협</span>
@@ -13055,6 +13050,17 @@ export const BattleView: React.FC<BattleViewProps> = ({
               return cellNode;
           })}
 
+          {/* TOPMOST UNIT LABELS & HP/SP BARS (strokeText canvas strictly above ALL spears & banners) */}
+          {openWorldBiome === 'PUYANG' && (
+            <PuyangUnitLabelOverlay
+              units={units}
+              worldW={PUYANG_WORLD_W}
+              worldH={PUYANG_WORLD_H}
+              tileSize={PUYANG_TILE_SIZE}
+              selectedUid={selectedUid}
+            />
+          )}
+
           {/* BOARD-WIDE ATTACK TRAJECTORIES (ARROW VOLLEYS, CAVALRY WAKES, SPEAR LANCES, BLADE WAVES, ARCANE BEAMS) */}
           <BoardTrajectoryOverlay trajectories={trajectories} cols={cols} rows={rows} />
           <CritSkillParticleOverlay bursts={critParticleBursts} cols={cols} rows={rows} />
@@ -13064,7 +13070,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           {/* AMBIENT WAR EMBERS & WEATHER ATMOSPHERE OVERLAYS (skipped in LOW VFX mode) */}
           {!compact && skillVfxIntensity !== 'LOW' && <BattleAmbientOverlay weather={currentWeather} />}
 
-          {/* RADIAL COMMAND RING AROUND CLICKED UNIT */}
+          {/* REFERENCE-STYLE CURVED ARC COMMAND MENU (dark red-brown brush-stroke circular badges) */}
           {ringUnit && ringPos && phase === 'ALLY' && !autoRunning && (
             <div
               className="absolute z-40 pointer-events-none"
@@ -13075,19 +13081,108 @@ export const BattleView: React.FC<BattleViewProps> = ({
             >
               <div
                 className={`relative -translate-x-1/2 -translate-y-1/2 ${
-                  compact ? 'w-[138px] h-[138px]' : 'w-[166px] h-[166px] @2xl:w-[180px] @2xl:h-[180px]'
+                  compact ? 'w-[186px] h-[186px]' : 'w-[216px] h-[216px]'
                 }`}
               >
-                {/* Subtle Slate Tactical Double-Ring Radial Command Aura (no gold ring) */}
-                <div className="absolute inset-2 @2xl:inset-2.5 rounded-full border border-white/55 shadow-[0_0_20px_rgba(0,0,0,0.45),inset_0_0_18px_rgba(100,210,200,0.18)] bg-[radial-gradient(circle,rgba(14,19,24,0.12)_0%,rgba(14,19,24,0.42)_100%)] pointer-events-none" />
-                <div className="absolute inset-4 @2xl:inset-5 rounded-full border border-dashed border-[#64D2C8]/55 pointer-events-none" />
+                {/* Soft glowing cyan-sage arc guide path matching reference command wheel */}
+                <svg
+                  viewBox="0 0 220 220"
+                  className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="110"
+                    cy="110"
+                    r="82"
+                    fill="none"
+                    stroke="rgba(167, 243, 208, 0.42)"
+                    strokeWidth="2.4"
+                    strokeDasharray="10 6"
+                  />
+                  <circle
+                    cx="110"
+                    cy="110"
+                    r="82"
+                    fill="none"
+                    stroke="rgba(110, 231, 183, 0.2)"
+                    strokeWidth="9"
+                  />
+                </svg>
 
                 {ringUnit.team === 'ALLY' ? (() => {
                   const ringIncap = ringUnit.statuses.some((s) => s.type === 'STUN' || s.type === 'CONFUSION');
+                  const arrowSkill = ringUnitSkills.find((sk) =>
+                    sk.id === 'tac_rain_arrows' ||
+                    /화살|연주|화전|만연주|연노|arrow|bow/i.test(`${sk.id} ${sk.name}`)
+                  ) ?? null;
+                  const canActNow = (!ringUnit.hasActed || cantoUnitUid === ringUnit.uid) && !ringIncap;
+                  const canCastNow = !ringUnit.hasActed && !ringIncap;
+
+                  const badgeSize = compact ? 48 : 54;
+                  const radius = compact ? 74 : 84;
+                  const arcStyle = (deg: number): React.CSSProperties => {
+                    const rad = (deg * Math.PI) / 180;
+                    const x = 50 + (Math.cos(rad) * radius) / (compact ? 1.86 : 2.16);
+                    const y = 50 + (Math.sin(rad) * radius) / (compact ? 1.86 : 2.16);
+                    return {
+                      left: `${x}%`,
+                      top: `${y}%`,
+                      width: `${badgeSize}px`,
+                      height: `${badgeSize}px`,
+                      transform: 'translate(-50%, -50%)',
+                    };
+                  };
+
+                  const renderBrushRing = (active = false) => (
+                    <svg
+                      viewBox="0 0 64 64"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-[3px] w-[calc(100%+6px)] h-[calc(100%+6px)]"
+                    >
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r="28.5"
+                        fill="none"
+                        stroke={active ? '#F6D38A' : '#B7845A'}
+                        strokeWidth="2.8"
+                        strokeDasharray="18 3 9 2.5 22 2"
+                        opacity="0.92"
+                      />
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r="25.5"
+                        fill="none"
+                        stroke="#4A1A12"
+                        strokeWidth="4.2"
+                        opacity="0.95"
+                      />
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r="29.8"
+                        fill="none"
+                        stroke="rgba(36, 12, 8, 0.85)"
+                        strokeWidth="1.6"
+                        strokeDasharray="12 4 7 3"
+                      />
+                    </svg>
+                  );
+
+                  const brushBtnClass =
+                    'pointer-events-auto absolute rounded-full flex flex-col items-center justify-center text-[#FFF4E0] transition-transform duration-150 hover:scale-110 cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.68),inset_0_2px_6px_rgba(255,210,160,0.18)]';
+                  const brushBg: React.CSSProperties = {
+                    background: 'radial-gradient(circle at 36% 28%, #5B2B1E 0%, #33150E 64%, #1C0A07 100%)',
+                  };
+                  const brushActiveBg: React.CSSProperties = {
+                    background: 'radial-gradient(circle at 36% 28%, #7D3322 0%, #4A1B12 64%, #240C08 100%)',
+                  };
+
                   return (
                   <>
-                    {/* TOP: 일반 (Move / Attack) */}
-                    {(!ringUnit.hasActed || cantoUnitUid === ringUnit.uid) && !ringIncap && (
+                    {/* 1) 일반 — top-left / 120° arc */}
+                    {canActNow && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -13095,43 +13190,81 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           setShowRingSkills(false);
                           setRingUnitUid(null);
                         }}
-                        className={`pointer-events-auto absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 ${
-                          compact ? 'w-11 h-11' : 'w-12 h-12'
-                        } rounded-full bg-[#1C222B]/94 border border-[#5EEAD4]/80 flex flex-col items-center justify-center text-[#F1F5F9] hover:scale-105 transition-transform cursor-pointer`}
+                        style={{ ...arcStyle(-138), ...brushBg }}
+                        className={brushBtnClass}
                       >
-                        <Swords className={`${compact ? 'w-3.5 h-3.5' : 'w-3.5 h-3.5'} text-[#5EEAD4]`} />
-                        <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>
+                        {renderBrushRing(true)}
+                        <Swords className="w-3.5 h-3.5 text-[#FBE1B5] drop-shadow" />
+                        <span
+                          className={`${compact ? 'text-[10.5px]' : 'text-[11.5px]'} font-black leading-none mt-0.5 tracking-tight`}
+                          style={{ textShadow: '0 1px 3px #000' }}
+                        >
                           {cantoUnitUid === ringUnit.uid ? '재이동' : '일반'}
                         </span>
                       </button>
                     )}
 
-                    {/* LEFT: 스킬 (Opens skill selector + 스킬 종료) */}
-                    {!ringUnit.hasActed && !ringIncap && (
+                    {/* 2) 화살 — mid-left / 180° arc */}
+                    {canActNow && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          playSfx('select');
+                          if (arrowSkill) {
+                            setActionMode({ kind: 'SKILL', skill: arrowSkill });
+                            setShowRingSkills(false);
+                            setRingUnitUid(null);
+                          } else {
+                            setActionMode({ kind: 'MOVE_OR_ATTACK' });
+                            setShowRingSkills(false);
+                            setRingUnitUid(null);
+                          }
+                        }}
+                        style={{ ...arcStyle(180), ...brushBg }}
+                        className={brushBtnClass}
+                        title={arrowSkill ? `${arrowSkill.name} 발사` : '사거리 일반 공격'}
+                      >
+                        {renderBrushRing(Boolean(arrowSkill))}
+                        <Crosshair className="w-3.5 h-3.5 text-[#F5C59A] drop-shadow" />
+                        <span
+                          className={`${compact ? 'text-[10.5px]' : 'text-[11.5px]'} font-black leading-none mt-0.5 tracking-tight`}
+                          style={{ textShadow: '0 1px 3px #000' }}
+                        >
+                          화살
+                        </span>
+                      </button>
+                    )}
+
+                    {/* 3) 스킬 — lower-left / 132° arc (with compact SP readout tucked underneath) */}
+                    {canCastNow && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           playSfx('select');
                           setShowRingSkills((prev) => !prev);
                         }}
-                        className={`pointer-events-auto absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 ${
-                          compact ? 'w-11 h-11' : 'w-12 h-12'
-                        } rounded-full border flex flex-col items-center justify-center hover:scale-105 transition-transform cursor-pointer ${
-                          showRingSkills
-                            ? 'bg-[#3B1815]/96 border-[#FCA5A5] text-[#FFE4E6]'
-                            : 'bg-[#1C222B]/94 border-[#94A3B8]/80 text-[#F1F5F9]'
-                        }`}
+                        style={{ ...arcStyle(132), ...(showRingSkills ? brushActiveBg : brushBg) }}
+                        className={brushBtnClass}
                       >
-                        <Star className="w-3.5 h-3.5 text-[#7DD3FC] fill-[#7DD3FC]" />
-                        <span className={`${compact ? 'text-[9.5px]' : 'text-[10.5px]'} font-bold leading-none mt-0.5`}>스킬</span>
-                        <span className="font-mono-num text-[8px] leading-none text-[#93C5FD] mt-[1px]">
-                          SP{ringUnit.sp}
+                        {renderBrushRing(showRingSkills)}
+                        <Star className="w-3.5 h-3.5 text-[#FFE08A] fill-[#F59E0B] drop-shadow" />
+                        <span
+                          className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-black leading-none mt-0.5 tracking-tight`}
+                          style={{ textShadow: '0 1px 3px #000' }}
+                        >
+                          스킬
+                        </span>
+                        <span
+                          className="pointer-events-none absolute -bottom-[11px] left-1/2 -translate-x-1/2 whitespace-nowrap font-mono-num text-[9px] font-bold text-[#FFF6DE]"
+                          style={{ textShadow: '0 1px 2px #000, 0 0 3px #000' }}
+                        >
+                          기력 {ringUnit.sp}
                         </span>
                       </button>
                     )}
 
-                    {/* BOTTOM-LEFT: 방어 */}
-                    {!ringUnit.hasActed && !ringIncap && (
+                    {/* 4) 방어 — bottom / 88° arc */}
+                    {canCastNow && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -13139,16 +13272,47 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           setRingUnitUid(null);
                           executeGuard(ringUnit);
                         }}
-                        className={`pointer-events-auto absolute bottom-0 ${
-                          compact ? 'left-2 w-11 h-11' : 'left-3 w-12 h-12'
-                        } rounded-full bg-[#1C222B]/94 border border-[#93C5FD]/80 flex flex-col items-center justify-center text-[#F1F5F9] hover:scale-105 transition-transform cursor-pointer`}
+                        style={{ ...arcStyle(88), ...brushBg }}
+                        className={brushBtnClass}
                       >
-                        <Shield className="w-3.5 h-3.5 text-[#93C5FD]" />
-                        <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>방어</span>
+                        {renderBrushRing(false)}
+                        <Shield className="w-3.5 h-3.5 text-[#D8C2A2] drop-shadow" />
+                        <span
+                          className={`${compact ? 'text-[10.5px]' : 'text-[11.5px]'} font-black leading-none mt-0.5 tracking-tight`}
+                          style={{ textShadow: '0 1px 3px #000' }}
+                        >
+                          방어
+                        </span>
                       </button>
                     )}
 
-                    {/* TOP-RIGHT / BOTTOM-RIGHT: 일기토 (adjacent boss or equal+ enemy, once per battle) */}
+                    {/* 5) 정보 — lower-right / 42° arc */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        playSfx('select');
+                        setFailedInfoSrc(null);
+                        setInfoModalUid(ringUnit.uid);
+                        setInfoModalTab('ABILITY');
+                        setSelectedInfoSkillId(null);
+                        setShowInfoBio(false);
+                        setRingUnitUid(null);
+                        setShowRingSkills(false);
+                      }}
+                      style={{ ...arcStyle(42), ...brushBg }}
+                      className={brushBtnClass}
+                    >
+                      {renderBrushRing(false)}
+                      <Info className="w-3.5 h-3.5 text-[#EEDBB8] drop-shadow" />
+                      <span
+                        className={`${compact ? 'text-[10.5px]' : 'text-[11.5px]'} font-black leading-none mt-0.5 tracking-tight`}
+                        style={{ textShadow: '0 1px 3px #000' }}
+                      >
+                        정보
+                      </span>
+                    </button>
+
+                    {/* Optional contextual 일기토 on upper-right arc */}
                     {(() => {
                       const duelTargets = canTriggerHeroDuel(
                         ringUnit,
@@ -13164,52 +13328,41 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             e.stopPropagation();
                             openHeroDuelModal(ringUnit, primaryDuelTarget);
                           }}
-                          className={`pointer-events-auto absolute top-0 ${
-                            compact ? 'right-1 w-11 h-11' : 'right-2 w-12 h-12'
-                          } rounded-full bg-[#4E1B16]/96 border border-[#FCA5A5] flex flex-col items-center justify-center text-[#FFE4E6] hover:scale-105 transition-transform cursor-pointer`}
+                          style={{ ...arcStyle(-42), ...brushActiveBg }}
+                          className={brushBtnClass}
                         >
+                          {renderBrushRing(true)}
                           <Swords className="w-3.5 h-3.5 text-[#FCA5A5]" />
-                          <span className={`${compact ? 'text-[9.5px]' : 'text-[10.5px]'} font-black leading-tight mt-0.5`}>일기토</span>
+                          <span
+                            className={`${compact ? 'text-[9.5px]' : 'text-[10.5px]'} font-black leading-none mt-0.5`}
+                            style={{ textShadow: '0 1px 3px #000' }}
+                          >
+                            일기토
+                          </span>
                         </button>
                       );
                     })()}
 
-                    {/* BOTTOM-RIGHT: 이동취소 (when moved this turn) */}
+                    {/* Optional contextual 이동취소 on mid-right arc */}
                     {canUndoSelectedMove && undoMove?.uid === ringUnit.uid && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           handleUndoMove();
                         }}
-                        className={`pointer-events-auto absolute bottom-0 ${
-                          compact ? 'right-2 w-11 h-11' : 'right-3 w-12 h-12'
-                        } rounded-full bg-gradient-to-b from-[#1D405F] to-[#112438] border-2 border-[#7CC3F7] shadow-[0_0_12px_rgba(124,195,247,0.5)] flex flex-col items-center justify-center text-[#E6F4FF] hover:scale-105 transition-transform cursor-pointer`}
+                        style={{ ...arcStyle(-2), ...brushBg }}
+                        className={brushBtnClass}
                       >
-                        <Undo2 className="w-3.5 h-3.5" />
-                        <span className={`${compact ? 'text-[9.5px]' : 'text-[10px]'} font-bold leading-tight mt-0.5`}>이동취소</span>
+                        {renderBrushRing(true)}
+                        <Undo2 className="w-3.5 h-3.5 text-[#BAE6FD]" />
+                        <span
+                          className={`${compact ? 'text-[9px]' : 'text-[9.5px]'} font-black leading-none mt-0.5`}
+                          style={{ textShadow: '0 1px 3px #000' }}
+                        >
+                          취소
+                        </span>
                       </button>
                     )}
-
-                    {/* RIGHT: 정보 */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        playSfx('select');
-                        setFailedInfoSrc(null);
-                        setInfoModalUid(ringUnit.uid);
-                        setInfoModalTab('ABILITY');
-                        setSelectedInfoSkillId(null);
-                        setShowInfoBio(false);
-                        setRingUnitUid(null);
-                        setShowRingSkills(false);
-                      }}
-                      className={`pointer-events-auto absolute right-0 top-1/2 translate-x-1 -translate-y-1/2 ${
-                        compact ? 'w-11 h-11' : 'w-12 h-12'
-                      } rounded-full bg-[#1C222B]/94 border border-[#94A3B8]/80 flex flex-col items-center justify-center text-[#F1F5F9] hover:scale-105 transition-transform cursor-pointer`}
-                    >
-                      <Info className="w-3.5 h-3.5 text-[#CBD5E1]" />
-                      <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>정보</span>
-                    </button>
                   </>
                   );
                 })() : (() => {
@@ -13221,9 +13374,34 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       manhattanDist(selectedUnit.x, selectedUnit.y, ringUnit.x, ringUnit.y) <=
                         getEffectiveAttackRange(selectedUnit, tiles[selectedUnit.y]?.[selectedUnit.x] ?? 'PLAIN')
                   );
+                  const badgeSize = compact ? 46 : 52;
+                  const radius = compact ? 70 : 80;
+                  const enemyArcStyle = (deg: number): React.CSSProperties => {
+                    const rad = (deg * Math.PI) / 180;
+                    const x = 50 + (Math.cos(rad) * radius) / (compact ? 1.86 : 2.16);
+                    const y = 50 + (Math.sin(rad) * radius) / (compact ? 1.86 : 2.16);
+                    return {
+                      left: `${x}%`,
+                      top: `${y}%`,
+                      width: `${badgeSize}px`,
+                      height: `${badgeSize}px`,
+                      transform: 'translate(-50%, -50%)',
+                    };
+                  };
+                  const renderBrushRing = (active = false) => (
+                    <svg
+                      viewBox="0 0 64 64"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-[3px] w-[calc(100%+6px)] h-[calc(100%+6px)]"
+                    >
+                      <circle cx="32" cy="32" r="28.5" fill="none" stroke={active ? '#FCA5A5' : '#B7845A'} strokeWidth="2.8" strokeDasharray="18 3 9 2.5 22 2" opacity="0.92" />
+                      <circle cx="32" cy="32" r="25.5" fill="none" stroke="#4A1A12" strokeWidth="4.2" opacity="0.95" />
+                    </svg>
+                  );
+                  const enemyBrushBtn =
+                    'pointer-events-auto absolute rounded-full flex flex-col items-center justify-center text-[#FFF4E0] hover:scale-110 transition-transform cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.68)]';
                   return (
                     <>
-                      {/* ENEMY UNIT RADIAL: 공격 (if in range) + 정보 + 닫기 */}
                       {canAttackEnemyFromSelected && selectedUnit && (
                         <button
                           data-testid="enemy-radial-attack-btn"
@@ -13234,12 +13412,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
                             setInspectedEnemyUid(null);
                             executeBasicAttack(selectedUnit, ringUnit);
                           }}
-                          className={`pointer-events-auto absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 ${
-                            compact ? 'w-11 h-11' : 'w-12 h-12'
-                          } rounded-full bg-[#7F1D1D]/96 border border-[#FCA5A5] flex flex-col items-center justify-center text-[#FFE4E6] hover:scale-105 transition-transform cursor-pointer`}
+                          style={{
+                            ...enemyArcStyle(-90),
+                            background: 'radial-gradient(circle at 36% 28%, #8F241A 0%, #4E130D 66%, #260805 100%)',
+                          }}
+                          className={enemyBrushBtn}
                         >
+                          {renderBrushRing(true)}
                           <Swords className="w-3.5 h-3.5 text-[#FCA5A5]" />
-                          <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-black leading-tight mt-0.5`}>공격</span>
+                          <span className={`${compact ? 'text-[10.5px]' : 'text-[11px]'} font-black leading-none mt-0.5`}>공격</span>
                         </button>
                       )}
                       <button
@@ -13247,12 +13428,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           e.stopPropagation();
                           openUnitInfoModal(ringUnit.uid);
                         }}
-                        className={`pointer-events-auto absolute right-0 top-1/2 translate-x-1 -translate-y-1/2 ${
-                          compact ? 'w-11 h-11' : 'w-12 h-12'
-                        } rounded-full bg-[#1C222B]/94 border border-[#94A3B8]/80 flex flex-col items-center justify-center text-[#F1F5F9] hover:scale-105 transition-transform cursor-pointer`}
+                        style={{
+                          ...enemyArcStyle(0),
+                          background: 'radial-gradient(circle at 36% 28%, #5B2B1E 0%, #33150E 64%, #1C0A07 100%)',
+                        }}
+                        className={enemyBrushBtn}
                       >
-                        <Info className="w-3.5 h-3.5 text-[#CBD5E1]" />
-                        <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} font-bold leading-tight mt-0.5`}>정보</span>
+                        {renderBrushRing(false)}
+                        <Info className="w-3.5 h-3.5 text-[#EEDBB8]" />
+                        <span className={`${compact ? 'text-[10.5px]' : 'text-[11px]'} font-black leading-none mt-0.5`}>정보</span>
                       </button>
                       <button
                         onClick={(e) => {
@@ -13262,12 +13446,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           setInspectedEnemyUid(null);
                           setFocusedUnitUid(selectedUid);
                         }}
-                        className={`pointer-events-auto absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 ${
-                          compact ? 'w-10 h-10' : 'w-11 h-11'
-                        } rounded-full bg-[#241B15]/95 border border-[#8E734B] flex flex-col items-center justify-center text-[#E8DCC4] cursor-pointer`}
+                        style={{
+                          ...enemyArcStyle(180),
+                          background: 'radial-gradient(circle at 36% 28%, #47251B 0%, #26120C 64%, #140806 100%)',
+                        }}
+                        className={enemyBrushBtn}
                       >
-                        <X className="w-3.5 h-3.5" />
-                        <span className={`${compact ? 'text-[10px]' : 'text-[10.5px]'} font-bold`}>닫기</span>
+                        {renderBrushRing(false)}
+                        <X className="w-3.5 h-3.5 text-[#D8C2A2]" />
+                        <span className={`${compact ? 'text-[10px]' : 'text-[10.5px]'} font-black leading-none mt-0.5`}>닫기</span>
                       </button>
                     </>
                   );

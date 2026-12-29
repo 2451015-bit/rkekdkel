@@ -17,6 +17,7 @@ interface BattleMountedUnitTokenProps {
   isMilitiaLineage: boolean;
   unitAnimClass?: string;
   terrainSummary?: TokenTerrainSummary | null;
+  suppressOverlayLabel?: boolean;
 }
 
 /**

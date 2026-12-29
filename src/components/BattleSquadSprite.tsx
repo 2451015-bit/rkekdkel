@@ -1,11 +1,175 @@
 import React, { useEffect, useRef } from 'react';
 import { BattleUnit, FormationId } from '../types/game';
-import { FORMATIONS } from '../data/gameData';
+import { FORMATIONS, HERO_TEMPLATES } from '../data/gameData';
 
 export interface TokenTerrainSummary {
   atkModPct: number;
   moveCost: number;
   terrainName: string;
+}
+
+export type BannerColorKey = 'GREEN' | 'RED' | 'NAVY' | 'PURPLE' | 'GOLD';
+
+interface BannerTheme {
+  key: BannerColorKey;
+  dark: string;
+  main: string;
+  light: string;
+  trim: string;
+  text: string;
+  crest: string;
+}
+
+const BANNER_THEMES: Record<BannerColorKey, BannerTheme> = {
+  GREEN: {
+    key: 'GREEN',
+    dark: '#0E4223',
+    main: '#1E7A42',
+    light: '#44B56C',
+    trim: '#9EEAB8',
+    text: '#F2FFF6',
+    crest: '蜀',
+  },
+  RED: {
+    key: 'RED',
+    dark: '#5C110E',
+    main: '#B3241E',
+    light: '#E34E42',
+    trim: '#FFB4A6',
+    text: '#FFF4F2',
+    crest: '吳',
+  },
+  NAVY: {
+    key: 'NAVY',
+    dark: '#0E244D',
+    main: '#1D4691',
+    light: '#4A7BD4',
+    trim: '#A8CBFF',
+    text: '#F2F7FF',
+    crest: '魏',
+  },
+  PURPLE: {
+    key: 'PURPLE',
+    dark: '#311047',
+    main: '#662491',
+    light: '#9D4ED4',
+    trim: '#E3B8FF',
+    text: '#FAF2FF',
+    crest: '覇',
+  },
+  GOLD: {
+    key: 'GOLD',
+    dark: '#5C3905',
+    main: '#BA7E12',
+    light: '#EBBE44',
+    trim: '#FFF0A6',
+    text: '#2E1A02',
+    crest: '將',
+  },
+};
+
+/**
+ * Resolves the prominent vertical war banner color scheme by faction & general lineage:
+ * Green (촉/목), Red (오/적군 기본), Navy (위/수), Purple (여포·원소·동탁·정예), Gold (전설·보스·황건·명장).
+ */
+export function resolveUnitBannerTheme(unit: BattleUnit): BannerTheme {
+  const hero = HERO_TEMPLATES[unit.heroId];
+  const faction = hero?.faction;
+  const rawName = unit.name || '';
+
+  let key: BannerColorKey;
+  let crest: string | null = null;
+
+  if (unit.isBoss || unit.era === 'ANCIENT_LEGEND' || unit.legendAwakened) {
+    key = 'GOLD';
+    crest = unit.isBoss ? '王' : '神';
+  } else if (unit.heroId.includes('lubu') || unit.heroId.includes('lvlingqi') || rawName.includes('여포') || rawName.includes('여령기')) {
+    key = 'PURPLE';
+    crest = '呂';
+  } else if (rawName.includes('위나라') || faction === 'WEI') {
+    key = 'NAVY';
+    crest = '魏';
+  } else if (rawName.includes('강동') || rawName.includes('오나라') || faction === 'WU') {
+    key = 'RED';
+    crest = '吳';
+  } else if (rawName.includes('촉한') || rawName.includes('익주') || faction === 'SHU') {
+    key = 'GREEN';
+    crest = '蜀';
+  } else if (rawName.includes('황건') || rawName.includes('원술') || rawName.includes('공손')) {
+    key = 'GOLD';
+    crest = '黃';
+  } else if (rawName.includes('서량') || rawName.includes('원소') || rawName.includes('동탁') || rawName.includes('정예')) {
+    key = unit.team === 'ENEMY' ? 'PURPLE' : 'GOLD';
+    crest = rawName.includes('서량') ? '涼' : rawName.includes('원소') ? '袁' : rawName.includes('동탁') ? '董' : '精';
+  } else if (faction === 'WARLORD') {
+    key = unit.team === 'ALLY' ? (unit.element === 'WOOD' ? 'GREEN' : 'GOLD') : 'PURPLE';
+    crest = '帥';
+  } else if (unit.team === 'ALLY') {
+    key = unit.element === 'FIRE' ? 'RED' : unit.element === 'WOOD' ? 'GREEN' : unit.element === 'EARTH' ? 'GOLD' : 'NAVY';
+  } else {
+    // Distinct enemy banner hues (Crimson / Purple / Navy / Gold) so dense enemy squads stand out cleanly
+    const mod = (unit.heroId.length + rawName.length) % 4;
+    key = mod === 0 ? 'RED' : mod === 1 ? 'PURPLE' : mod === 2 ? 'NAVY' : 'GOLD';
+  }
+
+  const base = BANNER_THEMES[key];
+  const shortLabel = formatBattleShortUnitLabel(unit);
+  const firstChar = shortLabel.replace(/^★/, '').trim().charAt(0);
+  return {
+    ...base,
+    crest: crest ?? (firstChar || base.crest),
+  };
+}
+
+/**
+ * Formats a compact battlefield label (max 4–5 chars) so adjacent squads never overlap.
+ * - Named commanders keep their short name (e.g. 여포, 손상향, 제갈량, 공손찬).
+ * - Long generic regiment labels (e.g. 위나라 정예 궁병, 강동 정예 창병) collapse to short troop names (정예궁병 / 창병 / 기병 etc.).
+ * - Full names remain visible in the right `장수 정보` panel and tooltip.
+ */
+export function formatBattleShortUnitLabel(unit: Pick<BattleUnit, 'name' | 'isBoss'>): string {
+  const cleaned = (unit.name || '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .trim();
+
+  if (!cleaned) return unit.isBoss ? '★적장' : '부대';
+
+  const troopPatterns: [RegExp, string][] = [
+    [/철기병|중기병|경기병|서량기|기병/, '기병'],
+    [/연노병|강노병|노병/, '노병'],
+    [/궁병|사수|궁수/, '궁병'],
+    [/창병|장창/, '창병'],
+    [/극병|쌍극/, '극병'],
+    [/도병|보병|검병/, '보병'],
+    [/방패|등갑|철순/, '방패'],
+    [/책사|군사|도사|모사/, '책사'],
+    [/수군|선봉/, '수군'],
+    [/공성|투석/, '공성'],
+    [/친위|호위|의병/, '친위'],
+  ];
+
+  // Generic faction/regiment names (contain spaces or qualifiers like 정예 / 부하 / 병종)
+  const isGenericTroop =
+    /정예|나라|강동|서량|황건|북방|중원|형주|익주|병사|군졸|돌격|기병|궁병|창병|보병|노병|방패|극병|책사|수군|공성/.test(
+      cleaned
+    ) && cleaned.length > 4;
+
+  if (isGenericTroop) {
+    for (const [re, shortTroop] of troopPatterns) {
+      if (re.test(cleaned)) {
+        const isElite = /정예|친위|철갑|신예/.test(cleaned);
+        const label = isElite ? `정예${shortTroop}` : shortTroop;
+        return unit.isBoss ? `★${label.slice(0, 4)}` : label.slice(0, 4);
+      }
+    }
+  }
+
+  // Named commander: strip trailing spaces/titles, keep up to 4 characters (★ + 4 max = 5)
+  const tokens = cleaned.split(/\s+/);
+  const candidate = tokens[0].length >= 2 ? tokens[0] : tokens.join('');
+  const clipped = candidate.length > 4 ? candidate.slice(0, 4) : candidate;
+  return unit.isBoss ? `★${clipped}` : clipped;
 }
 
 interface SpritePalette {
@@ -302,67 +466,116 @@ function drawPainterlySoldier(
 }
 
 /**
- * Draws the ornate commanding silk standard banner mounted behind a squad.
+ * Draws ONE tall, prominent vertical war banner rising behind the squad center-back
+ * (styled after the reference screenshots' large green/red/navy/purple/gold vertical standards).
  */
-function drawCommanderBanner(
+function drawLargeVerticalBanner(
   ctx: CanvasRenderingContext2D,
   bx: number,
   by: number,
-  pal: SpritePalette,
-  isGoldTrim: boolean,
-  waveFrame: number,
-  facingRight: boolean
+  banner: BannerTheme,
+  isGoldBoss: boolean,
+  waveFrame: number
 ): void {
-  const dir = facingRight ? -1 : 1;
-  const wShift = waveFrame === 0 ? 0 : 1.3;
+  const sway = waveFrame === 0 ? 0 : 1.3;
+  const poleTop = by - 46;
+  const poleBot = by - 4;
 
-  // Tall lacquered pole + gold spear finial
-  ctx.fillStyle = '#22140B';
-  ctx.fillRect(bx - 0.8, by - 31.5, 1.6, 28);
-  const finGrad = ctx.createLinearGradient(bx - 1, by - 34, bx + 1, by - 31);
-  finGrad.addColorStop(0, '#FFF5C2');
-  finGrad.addColorStop(1, '#B88322');
-  ctx.fillStyle = finGrad;
+  // Grounded pole shadow offset slightly down-right
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)';
+  ctx.lineWidth = 2.0;
   ctx.beginPath();
-  ctx.moveTo(bx, by - 34.8);
-  ctx.lineTo(bx + 1.6, by - 31.2);
-  ctx.lineTo(bx - 1.6, by - 31.2);
-  ctx.closePath();
-  ctx.fill();
-
-  const fTop = by - 30.2;
-  const fEndX = bx + dir * 14.5;
-  const bannerGrad = ctx.createLinearGradient(bx, fTop, fEndX, fTop + 11);
-  bannerGrad.addColorStop(0, pal.flagEdge);
-  bannerGrad.addColorStop(0.35, pal.flagMain);
-  bannerGrad.addColorStop(1, pal.flagDark);
-
-  ctx.fillStyle = bannerGrad;
-  ctx.beginPath();
-  ctx.moveTo(bx + dir * 0.8, fTop);
-  ctx.quadraticCurveTo(bx + dir * 7.2, fTop - 1.4 + wShift, fEndX, fTop + 0.8 + wShift);
-  ctx.lineTo(bx + dir * 12.2, fTop + 5.6 + wShift * 0.65);
-  ctx.lineTo(fEndX, fTop + 10.6 + wShift * 0.9);
-  ctx.quadraticCurveTo(bx + dir * 7.2, fTop + 9.2 + wShift * 0.45, bx + dir * 0.8, fTop + 10.2);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = isGoldTrim ? '#F5CE62' : pal.flagEdge;
-  ctx.lineWidth = isGoldTrim ? 1.1 : 0.7;
+  ctx.moveTo(bx + 1.8, poleBot + 1);
+  ctx.lineTo(bx + 2.6, poleTop + 12);
   ctx.stroke();
 
-  // Subtle heraldic vertical stripe crest
-  ctx.fillStyle = isGoldTrim ? 'rgba(255,244,196,0.85)' : 'rgba(232,242,255,0.72)';
-  const cx = bx + dir * 6.5;
+  // Tall dark lacquered vertical mast
+  ctx.strokeStyle = '#1E120A';
+  ctx.lineWidth = 2.1;
   ctx.beginPath();
-  ctx.roundRect(cx - 1.1, fTop + 2.6 + wShift * 0.4, 2.2, 5.2, 0.7);
+  ctx.moveTo(bx, poleBot);
+  ctx.lineTo(bx, poleTop + 2);
+  ctx.stroke();
+
+  // Horizontal top crossbar holding the vertical war cloth
+  const clothW = 14.5;
+  const clothH = 26.5;
+  const barY = poleTop + 5.0;
+  ctx.strokeStyle = '#2B190C';
+  ctx.lineWidth = 1.9;
+  ctx.beginPath();
+  ctx.moveTo(bx - clothW * 0.54, barY);
+  ctx.lineTo(bx + clothW * 0.54, barY);
+  ctx.stroke();
+
+  // Ornate gilded spear finial atop the mast
+  const finG = ctx.createLinearGradient(bx - 1.5, poleTop - 2, bx + 1.5, poleTop + 4);
+  finG.addColorStop(0, '#FFF7C8');
+  finG.addColorStop(1, '#B37A16');
+  ctx.fillStyle = finG;
+  ctx.beginPath();
+  ctx.moveTo(bx, poleTop - 2.6);
+  ctx.lineTo(bx + 2.0, poleTop + 3.2);
+  ctx.lineTo(bx - 2.0, poleTop + 3.2);
+  ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = '#2B1A06';
+  ctx.lineWidth = 0.5;
+  ctx.stroke();
+
+  // Tall vertical billowing cloth banner (notched swallowtail base)
+  const leftX = bx - clothW / 2;
+  const rightX = bx + clothW / 2;
+  const botY = barY + clothH;
+
+  const clothG = ctx.createLinearGradient(leftX, barY, rightX, botY);
+  clothG.addColorStop(0, banner.light);
+  clothG.addColorStop(0.42, banner.main);
+  clothG.addColorStop(1, banner.dark);
+
+  ctx.fillStyle = clothG;
+  ctx.beginPath();
+  ctx.moveTo(leftX, barY + 0.6);
+  ctx.lineTo(rightX, barY + 0.6);
+  ctx.quadraticCurveTo(rightX + sway * 0.85, barY + clothH * 0.52, rightX + sway, botY - 2.6);
+  ctx.lineTo(bx + sway * 0.6, botY + 1.2);
+  ctx.lineTo(bx + sway * 0.35 - 1.6, botY - 2.2);
+  ctx.lineTo(leftX + sway * 0.6, botY + 0.6);
+  ctx.quadraticCurveTo(leftX + sway * 0.45, barY + clothH * 0.52, leftX, barY + 0.6);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle fabric vertical fold sheen down left edge
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.beginPath();
+  ctx.moveTo(leftX + 1.4, barY + 1.8);
+  ctx.lineTo(leftX + 4.2, barY + 1.8);
+  ctx.lineTo(leftX + 4.2 + sway * 0.4, botY - 3.6);
+  ctx.lineTo(leftX + 1.4 + sway * 0.4, botY - 2.8);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp outer ink & trim border
+  ctx.strokeStyle = isGoldBoss ? '#FFE47A' : banner.trim;
+  ctx.lineWidth = isGoldBoss ? 1.2 : 0.85;
+  ctx.stroke();
+
+  // Centered bold vertical faction/commander crest character
+  ctx.save();
+  ctx.font = 'bold 10.5px "Noto Serif KR", "Noto Sans KR", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = banner.key === 'GOLD' ? 'rgba(255,248,210,0.45)' : 'rgba(6,6,10,0.72)';
+  ctx.strokeText(banner.crest, bx + sway * 0.45, barY + clothH * 0.46);
+  ctx.fillStyle = banner.text;
+  ctx.fillText(banner.crest, bx + sway * 0.45, barY + clothH * 0.46);
+  ctx.restore();
 }
 
 /**
- * Renders (and caches) a 2× supersampled (128×120 physical px → 64×60 logical px)
- * painterly soldier-cluster squad with organic micro-offsets, strong contact shadows,
- * top-left lighting highlights, and smooth anti-aliased rendering.
+ * Renders (and caches) a 2× supersampled (128×136 physical px → 64×68 logical px)
+ * painterly soldier-cluster squad with ONE prominent tall vertical war banner behind center-back.
  */
 function getOrCreateSquadCanvas(params: {
   isAlly: boolean;
@@ -371,14 +584,15 @@ function getOrCreateSquadCanvas(params: {
   waveFrame: number;
   isSelected: boolean;
   variantSeed: number;
+  banner: BannerTheme;
 }): HTMLCanvasElement {
-  const { isAlly, isLeader, isFullSquad, waveFrame, isSelected, variantSeed } = params;
-  const key = `v2_${isAlly ? 'A' : 'E'}_${isLeader ? 'L' : 'S'}_${isFullSquad ? '12' : '9'}_${waveFrame}_${isSelected ? '1' : '0'}_${variantSeed}`;
+  const { isAlly, isLeader, isFullSquad, waveFrame, isSelected, variantSeed, banner } = params;
+  const key = `v3_${isAlly ? 'A' : 'E'}_${isLeader ? 'L' : 'S'}_${isFullSquad ? '12' : '9'}_${waveFrame}_${isSelected ? '1' : '0'}_${variantSeed}_${banner.key}_${banner.crest}`;
   const cached = squadSpriteCache.get(key);
   if (cached) return cached;
 
   const logicalW = 64;
-  const logicalH = 60;
+  const logicalH = 68;
   const scale = 2; // 2× supersampling for razor-clean painterly quality
   const canvas = document.createElement('canvas');
   canvas.width = logicalW * scale;
@@ -390,6 +604,9 @@ function getOrCreateSquadCanvas(params: {
   ctx.scale(scale, scale);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
+
+  // Shift soldier formation down by +8px so the tall vertical banner fits cleanly overhead with zero clipping
+  ctx.translate(0, 8);
 
   const pal = isAlly ? ALLY_PALETTE : ENEMY_PALETTE;
   const rows = 3;
@@ -406,9 +623,9 @@ function getOrCreateSquadCanvas(params: {
   ctx.ellipse(34, 49.5, 27.5, 9.8, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle selection or leader ground halo (NO chunky circular token!)
+  // Subtle selection or leader ground halo
   if (isSelected) {
-    ctx.fillStyle = 'rgba(94, 234, 212, 0.18)';
+    ctx.fillStyle = 'rgba(94, 234, 212, 0.16)';
     ctx.strokeStyle = '#6EE7B7';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -416,24 +633,21 @@ function getOrCreateSquadCanvas(params: {
     ctx.fill();
     ctx.stroke();
   } else if (isLeader) {
-    ctx.strokeStyle = 'rgba(245, 206, 98, 0.68)';
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = 'rgba(245, 206, 98, 0.58)';
+    ctx.lineWidth = 1.0;
     ctx.beginPath();
     ctx.ellipse(32, 48.2, 24.5, 8.2, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
+
+  // ONE large prominent tall vertical war banner standing right behind the center-back of every squad
+  drawLargeVerticalBanner(ctx, 32, 40, banner, isLeader && banner.key === 'GOLD', waveFrame);
 
   // Painterly staggered rows back-to-front with organic micro-offsets
   const startX = cols === 4 ? 14.5 : 18.5;
   const stepX = cols === 4 ? 11.6 : 13.5;
   const startY = 39;
   const stepY = 6.7;
-
-  if (isLeader) {
-    drawCommanderBanner(ctx, 31.5, 41, pal, true, waveFrame, facingRight);
-  } else {
-    drawCommanderBanner(ctx, isAlly ? 24.5 : 38.5, 38, pal, false, waveFrame, facingRight);
-  }
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -442,7 +656,7 @@ function getOrCreateSquadCanvas(params: {
       const sx = startX + c * stepX + stagger + jitter.dx;
       const sy = startY + r * stepY + jitter.dy;
       const isUnitLeader = isLeader && r === 1 && c === Math.floor(cols / 2);
-      const showSmallFlag = !isLeader && r === 0 && (c === 0 || c === cols - 1);
+      const showSmallFlag = !isLeader && r === 0 && c === (isAlly ? 0 : cols - 1);
       drawPainterlySoldier(
         ctx,
         sx,
@@ -475,14 +689,14 @@ interface BattleSquadSpriteProps {
   isMilitiaLineage: boolean;
   unitAnimClass?: string;
   terrainSummary?: TokenTerrainSummary | null;
+  suppressOverlayLabel?: boolean;
 }
 
 /**
  * Remastered 2× supersampled painterly Three Kingdoms soldier-cluster unit sprite.
+ * - ONE prominent tall vertical war banner behind center-back (Green / Red / Navy / Purple / Gold).
  * - Organic 9 (3×3) or 12 (3×4) soldier arrays with strong elliptical ground contact shadows.
- * - Top-left sunlight highlights on helmets, pauldrons, and metallic spearheads.
- * - Gentle breathing bob and waving silk standard flags.
- * - Crisp unboxed thin black-outlined unit name & troop count pinned strictly on the topmost layer (z-[30]).
+ * - Shortened max 4–5 char label & troop count (or delegated to BattleView's topmost strokeText overlay).
  */
 export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
   unit,
@@ -494,6 +708,7 @@ export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
   isDenseBoard,
   isVeryDenseBoard,
   unitAnimClass = '',
+  suppressOverlayLabel = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [animPhase, setAnimPhase] = React.useState(0);
@@ -503,12 +718,14 @@ export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
   const spRatio = Math.max(0, Math.min(1, unit.sp / Math.max(1, unit.stats.maxSp || 100)));
   const isLeader = Boolean(unit.isBoss || isAlly || unit.era === 'ANCIENT_LEGEND' || unit.legendAwakened);
   const isFullSquad = isLeader || hpRatio > 0.55;
+  const banner = React.useMemo(() => resolveUnitBannerTheme(unit), [unit.heroId, unit.name, unit.team, unit.element, unit.isBoss, unit.era, unit.legendAwakened]);
+  const shortLabel = React.useMemo(() => formatBattleShortUnitLabel(unit), [unit.name, unit.isBoss]);
   const variantSeed = React.useMemo(() => {
     let h = 0;
     for (let i = 0; i < unit.uid.length; i++) {
       h = (h * 31 + unit.uid.charCodeAt(i)) % 997;
     }
-    return h % 6; // cache only 6 organic formation variants for performance
+    return h % 6;
   }, [unit.uid]);
 
   // Gentle wind flutter + subtle breathing cadence
@@ -535,16 +752,17 @@ export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
       waveFrame,
       isSelected,
       variantSeed,
+      banner,
     });
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.drawImage(spr, 0, 0, c.width, c.height);
-  }, [isAlly, isLeader, isFullSquad, waveFrame, isSelected, variantSeed]);
+  }, [isAlly, isLeader, isFullSquad, waveFrame, isSelected, variantSeed, banner]);
 
   const formName = FORMATIONS[formationId]?.name ?? '';
   const displayW = isVeryDenseBoard ? 44 : isDenseBoard ? 54 : 64;
-  const displayH = isVeryDenseBoard ? 41 : isDenseBoard ? 50 : 60;
+  const displayH = isVeryDenseBoard ? 47 : isDenseBoard ? 57 : 68;
 
   const hpFill = isAlly
     ? hpRatio > 0.35
@@ -565,20 +783,20 @@ export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
         hasActed ? 'opacity-68 grayscale-[0.22]' : ''
       } ${unitAnimClass}`}
     >
-      {/* 2× supersampled painterly soldier cluster */}
+      {/* 2× supersampled painterly soldier cluster with tall vertical war banner */}
       <div
         className="relative flex items-center justify-center shrink-0 transition-transform duration-500 ease-in-out"
         style={{
           width: displayW,
           height: displayH,
-          marginBottom: -9,
+          marginBottom: suppressOverlayLabel ? 2 : -9,
           transform: breathOffsetPx !== 0 ? `translateY(${breathOffsetPx}px)` : undefined,
         }}
       >
         <canvas
           ref={canvasRef}
           width={128}
-          height={120}
+          height={136}
           className="block w-full h-full"
           style={{
             imageRendering: 'auto',
@@ -591,81 +809,83 @@ export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
         />
         {isAttackable && (
           <span
-            className="absolute top-0.5 left-1/2 -translate-x-1/2 z-[28] px-1 py-[0.5px] rounded-[2px] bg-[#991B1B]/95 border border-[#FCA5A5] text-[8px] font-black text-white leading-none shadow"
+            className="absolute top-0 left-1/2 -translate-x-1/2 z-[28] px-1 py-[0.5px] rounded-[2px] bg-[#991B1B]/95 border border-[#FCA5A5] text-[8px] font-black text-white leading-none shadow"
           >
             공격
           </span>
         )}
       </div>
 
-      {/* Topmost unboxed crisp thin-outlined unit name & troop count (always above spears & neighbor sprites) */}
-      <div className="relative z-[30] flex flex-col items-center leading-none -mb-[5px]">
-        <div className="w-[46px] h-[3.5px] bg-[#09090B]/90 border border-black/95 overflow-hidden mb-[1px] shadow-[0_1px_2px_rgba(0,0,0,0.75)]">
-          <div
-            className="h-full origin-left"
-            style={{
-              width: `${Math.max(4, Math.round(hpRatio * 100))}%`,
-              backgroundColor: hpFill,
-            }}
-          />
-        </div>
-        <div className="w-[46px] h-[2px] bg-[#0A0E14]/85 mb-[1px]">
-          <div
-            className="h-full origin-left bg-[#60A5FA]"
-            style={{
-              width: `${Math.max(0, Math.round(spRatio * 100))}%`,
-            }}
-          />
-        </div>
+      {/* Inline fallback label (suppressed in PUYANG mode where BattleView draws the topmost strokeText overlay) */}
+      {!suppressOverlayLabel && (
+        <div className="relative z-[30] flex flex-col items-center leading-none -mb-[5px]">
+          <div className="w-[46px] h-[3.5px] bg-[#09090B]/90 border border-black/95 overflow-hidden mb-[1px] shadow-[0_1px_2px_rgba(0,0,0,0.75)]">
+            <div
+              className="h-full origin-left"
+              style={{
+                width: `${Math.max(4, Math.round(hpRatio * 100))}%`,
+                backgroundColor: hpFill,
+              }}
+            />
+          </div>
+          <div className="w-[46px] h-[2px] bg-[#0A0E14]/85 mb-[1px]">
+            <div
+              className="h-full origin-left bg-[#60A5FA]"
+              style={{
+                width: `${Math.max(0, Math.round(spRatio * 100))}%`,
+              }}
+            />
+          </div>
 
-        <svg
-          width="90"
-          height="12"
-          viewBox="0 0 90 12"
-          className="overflow-visible block"
-          aria-hidden="true"
-        >
-          <text
-            x="45"
-            y="10"
-            textAnchor="middle"
-            fontFamily="'Noto Sans KR', sans-serif"
-            fontSize="10"
-            fontWeight="800"
-            stroke="#050507"
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-            paintOrder="stroke fill"
-            fill={isAlly ? '#E6F4FF' : unit.isBoss ? '#FDE68A' : '#FFE5DC'}
+          <svg
+            width="64"
+            height="12"
+            viewBox="0 0 64 12"
+            className="overflow-visible block"
+            aria-hidden="true"
           >
-            {unit.isBoss ? `★${unit.name}` : unit.name}
-          </text>
-        </svg>
+            <text
+              x="32"
+              y="10"
+              textAnchor="middle"
+              fontFamily="'Noto Sans KR', sans-serif"
+              fontSize="10"
+              fontWeight="800"
+              stroke="#050507"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+              paintOrder="stroke fill"
+              fill={isAlly ? '#E6F4FF' : unit.isBoss ? '#FDE68A' : '#FFE5DC'}
+            >
+              {shortLabel}
+            </text>
+          </svg>
 
-        <svg
-          width="76"
-          height="11"
-          viewBox="0 0 76 11"
-          className="overflow-visible block -mt-[1px]"
-        >
-          <text
-            data-testid="tile-hp-number"
-            x="38"
-            y="9"
-            textAnchor="middle"
-            fontFamily="'JetBrains Mono', monospace"
-            fontSize="9.5"
-            fontWeight="800"
-            stroke="#050507"
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-            paintOrder="stroke fill"
-            fill={isCriticalLow ? '#FF9A8B' : '#FFFDF5'}
+          <svg
+            width="60"
+            height="11"
+            viewBox="0 0 60 11"
+            className="overflow-visible block -mt-[1px]"
           >
-            {unit.hp.toLocaleString()}
-          </text>
-        </svg>
-      </div>
+            <text
+              data-testid="tile-hp-number"
+              x="30"
+              y="9"
+              textAnchor="middle"
+              fontFamily="'JetBrains Mono', monospace"
+              fontSize="9.5"
+              fontWeight="800"
+              stroke="#050507"
+              strokeWidth="2.4"
+              strokeLinejoin="round"
+              paintOrder="stroke fill"
+              fill={isCriticalLow ? '#FF9A8B' : '#FFFDF5'}
+            >
+              {unit.hp.toLocaleString()}
+            </text>
+          </svg>
+        </div>
+      )}
     </div>
   );
 });

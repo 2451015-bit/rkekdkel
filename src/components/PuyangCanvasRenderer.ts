@@ -109,61 +109,87 @@ function riverInfoAt(wx: number, wy: number): { inWater: boolean; bankDist: numb
 }
 
 /**
- * Generates 6 painterly high-resolution offscreen tree sprites (NO blocky conifers, NO blurry round blobs!).
- * Unified lighting across every object: top-left sunlight → bottom-right cast shadow.
- * Each tree layers 5 distinct tonal leaf-cluster steps over weathered bark trunks & rich elliptical ground shadows.
+ * Generates 6 painterly offscreen low woodland tree & shrub sprites matching the original Three Kingdoms map:
+ * - NO smooth round broccoli balls or tall skinny trunks!
+ * - Each sprite lays down a dark organic ground shadow, subtle low shadowed trunk base,
+ *   and hundreds of tiny rough irregular leaf-grain speckles scattered across low, wide, lacy crowns.
  */
 function getOrCreateTreeSprites(): HTMLCanvasElement[] {
   if (cachedTreeAtlas) return cachedTreeAtlas;
   const variants: HTMLCanvasElement[] = [];
 
-  // 5-tier shaded-to-sunlit natural woodland palettes
+  // Authentic muted olive / deep forest / sunlit sage-yellow palettes matching the reference screenshots
   const palettes = [
-    ['#16260E', '#253D17', '#385821', '#53772D', '#7E9F41'], // classic sunlit olive-oak
-    ['#122414', '#1F3A1E', '#305428', '#497335', '#749A46'], // deep lush forest ash
-    ['#1A260D', '#2D3E16', '#445921', '#62782E', '#8EA042'], // warm golden-olive elm
-    ['#112113', '#1D351D', '#2E4E27', '#446B34', '#699145'], // tall layered woodland cedar
-    ['#15230F', '#233818', '#385422', '#52732F', '#7A9940'], // broadleaf willow/poplar
-    ['#182710', '#273E18', '#3C5924', '#577832', '#82A147'], // dense woodland shrub
+    ['#131F0B', '#213514', '#344F1E', '#4E6B29', '#738E39', '#97AE4B'], // olive woodland oak
+    ['#101D0E', '#1B3118', '#2C4921', '#42642D', '#62833A', '#87A24C'], // deep riverine ash
+    ['#17210B', '#263612', '#3B4F1C', '#566C26', '#798F36', '#9CB049'], // warm golden-olive thicket
+    ['#122010', '#1E3319', '#2E4B23', '#446530', '#60823C', '#819F4C'], // broad layered scrub pine
+    ['#14200C', '#223515', '#354F1F', '#4D6A2A', '#6E8B37', '#90A849'], // lakeside willow scrub
+    ['#15210D', '#243716', '#385222', '#506C2D', '#6E8C3A', '#8EA84C'], // low dense understory bush
   ];
 
-  const drawLeafPuff = (
+  const drawRoughLeafCluster = (
     ctx: CanvasRenderingContext2D,
-    lx: number,
-    ly: number,
+    cx: number,
+    cy: number,
     radX: number,
     radY: number,
-    color: string,
-    seed: number
+    pal: string[],
+    seed: number,
+    count: number
   ) => {
-    ctx.fillStyle = color;
-    const lobes = 7;
-    for (let i = 0; i < lobes; i++) {
-      const ang = (i / lobes) * Math.PI * 2 + seed;
-      const dist = radX * (0.28 + puyangNoise(seed + i, ly) * 0.34);
-      const r = Math.max(2.2, radY * (0.42 + puyangNoise(lx, i * 3 + seed) * 0.34));
+    // 1) Loose ragged dark canopy base (irregular lacy polygon silhouette, never smooth circle!)
+    ctx.fillStyle = pal[0];
+    const baseDabs = Math.round(count * 0.28);
+    for (let i = 0; i < baseDabs; i++) {
+      const a = puyangNoise(seed + i * 1.7, cy) * Math.PI * 2;
+      const dist = Math.pow(puyangNoise(i * 3.1, seed + cx), 0.65);
+      const dx = Math.cos(a) * radX * dist * 0.92;
+      const dy = Math.sin(a) * radY * dist * 0.85;
+      const s = 2.6 + puyangNoise(seed, i * 4.3) * 4.4;
+      ctx.save();
+      ctx.translate(cx + dx, cy + dy + 2.2);
+      ctx.rotate((puyangNoise(i, seed) - 0.5) * 2.8);
+      ctx.fillRect(-s * 0.72, -s * 0.42, s * 1.44, s * 0.84);
+      ctx.restore();
+    }
+
+    // 2) Hundreds of rough tiny jagged leaf-grain speckles from deep shadow → sunlit yellow-olive
+    for (let i = 0; i < count; i++) {
+      const a = puyangNoise(seed * 2.3 + i * 5.7, 3.1 + i * 0.3) * Math.PI * 2;
+      const dist = Math.pow(puyangNoise(1.9 + i * 2.9, seed * 3.7 + i * 0.7), 0.62);
+      const px = cx + Math.cos(a) * radX * dist;
+      const py = cy + Math.sin(a) * radY * dist;
+
+      // Top-left sunlight directional bias: upper-left speckles catch olive/yellow highlights
+      const lightBias = clamp01(0.46 - (px - cx) / (radX * 1.65) - (py - cy) / (radY * 1.45));
+      const jitter = (puyangNoise(i * 7.1, seed * 4.9) - 0.5) * 0.48;
+      const tierF = clamp01(lightBias + jitter);
+      const tierIdx = Math.min(pal.length - 1, Math.floor(tierF * pal.length));
+
+      const fw = 1.6 + puyangNoise(seed + i, 9.2) * 3.6;
+      const fh = 1.2 + puyangNoise(4.8, seed + i * 1.3) * 2.6;
+
+      ctx.fillStyle = pal[tierIdx];
       ctx.beginPath();
-      ctx.ellipse(
-        lx + Math.cos(ang) * dist,
-        ly + Math.sin(ang) * dist * 0.72,
-        r * 1.08,
-        r * 0.9,
-        ang * 0.25,
-        0,
-        Math.PI * 2
-      );
+      // Tiny angular diamond/leaf-dab shape instead of smooth circles
+      const ang = (puyangNoise(i * 2.1, seed + 1.4) - 0.5) * Math.PI;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      ctx.moveTo(px + ca * fw, py + sa * fw);
+      ctx.lineTo(px - sa * fh, py + ca * fh);
+      ctx.lineTo(px - ca * fw * 0.85, py - sa * fw * 0.85);
+      ctx.lineTo(px + sa * fh * 0.9, py - ca * fh * 0.9);
+      ctx.closePath();
       ctx.fill();
     }
-    ctx.beginPath();
-    ctx.ellipse(lx, ly, radX * 0.62, radY * 0.56, 0, 0, Math.PI * 2);
-    ctx.fill();
   };
 
   for (let v = 0; v < 6; v++) {
     const isShrub = v === 5;
-    const isTall = v === 3 || v === 4;
-    const W = isShrub ? 96 : isTall ? 120 : 128;
-    const H = isShrub ? 88 : isTall ? 154 : 138;
+    const isWide = v === 0 || v === 2 || v === 4;
+    const W = isShrub ? 78 : isWide ? 116 : 104;
+    const H = isShrub ? 56 : isWide ? 86 : 94;
     const c = document.createElement('canvas');
     c.width = W;
     c.height = H;
@@ -171,123 +197,84 @@ function getOrCreateTreeSprites(): HTMLCanvasElement[] {
     if (!ctx) continue;
 
     const pal = palettes[v];
-    const cx = W * 0.48;
-    const baseY = H - 20;
+    const cx = W * 0.49;
+    const baseY = H - 13;
 
-    // 1) Grounded soft elliptical cast shadow extending down-right (unified top-left sunlight!)
-    const shGrad = ctx.createRadialGradient(cx + 16, baseY + 6, 4, cx + 18, baseY + 7, isShrub ? 34 : 46);
-    shGrad.addColorStop(0, 'rgba(12, 20, 8, 0.52)');
-    shGrad.addColorStop(0.55, 'rgba(12, 20, 8, 0.28)');
-    shGrad.addColorStop(1, 'rgba(12, 20, 8, 0)');
+    // 1) Dark irregular soft ground shadow hugging the terrain beneath (bottom-right offset)
+    const shGrad = ctx.createRadialGradient(cx + 10, baseY + 3, 2, cx + 12, baseY + 4, isShrub ? 28 : 44);
+    shGrad.addColorStop(0, 'rgba(9, 16, 5, 0.56)');
+    shGrad.addColorStop(0.55, 'rgba(9, 16, 5, 0.30)');
+    shGrad.addColorStop(1, 'rgba(9, 16, 5, 0)');
     ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.ellipse(cx + 18, baseY + 7, isShrub ? 34 : 46, isShrub ? 15 : 21, 0.14, 0, Math.PI * 2);
+    ctx.ellipse(cx + 12, baseY + 4, isShrub ? 28 : 44, isShrub ? 11 : 17, 0.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2) Painterly bark trunk + primary root flare + lower branch forks (unless low shrub)
+    // 2) Short weathered trunk peeking out only slightly inside low woodland crowns
     if (!isShrub) {
-      const trunkW = isTall ? 10 : 12;
-      const trunkH = isTall ? 46 : 36;
-      const tGrad = ctx.createLinearGradient(cx - trunkW / 2, baseY, cx + trunkW / 2, baseY);
-      tGrad.addColorStop(0, '#6B4E30');
-      tGrad.addColorStop(0.45, '#4A341E');
-      tGrad.addColorStop(1, '#23160B');
-      ctx.fillStyle = tGrad;
+      const trunkW = 5.5;
+      const trunkH = 14 + (v % 2) * 5;
+      ctx.fillStyle = '#2B1D10';
       ctx.beginPath();
-      ctx.moveTo(cx - trunkW * 0.72, baseY + 2);
-      ctx.quadraticCurveTo(cx - trunkW * 0.42, baseY - trunkH * 0.5, cx - trunkW * 0.35, baseY - trunkH);
-      ctx.lineTo(cx + trunkW * 0.38, baseY - trunkH);
-      ctx.quadraticCurveTo(cx + trunkW * 0.48, baseY - trunkH * 0.5, cx + trunkW * 0.8, baseY + 2);
+      ctx.moveTo(cx - trunkW * 0.7, baseY + 1);
+      ctx.lineTo(cx - trunkW * 0.4, baseY - trunkH);
+      ctx.lineTo(cx + trunkW * 0.4, baseY - trunkH);
+      ctx.lineTo(cx + trunkW * 0.85, baseY + 1);
       ctx.closePath();
       ctx.fill();
-
-      // Secondary branch hints peeking beneath canopy
-      ctx.strokeStyle = '#332212';
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx - 2, baseY - trunkH + 10);
-      ctx.lineTo(cx - 16, baseY - trunkH - 6);
-      ctx.moveTo(cx + 2, baseY - trunkH + 12);
-      ctx.lineTo(cx + 17, baseY - trunkH - 4);
-      ctx.stroke();
+      ctx.fillStyle = '#533B22';
+      ctx.fillRect(cx - trunkW * 0.35, baseY - trunkH + 2, 1.8, trunkH - 2);
     }
 
-    // 3) Five distinct irregular tonal foliage tiers stacked back-to-front / bottom-to-top
-    const crownClusters: { ox: number; oy: number; rx: number; ry: number; tier: number }[] = isShrub
+    // 3) Asymmetric overlapping low rough-textured foliage sub-masses
+    const subClusters = isShrub
       ? [
-          { ox: -14, oy: -12, rx: 16, ry: 12, tier: 0 },
-          { ox: 14, oy: -10, rx: 16, ry: 12, tier: 0 },
-          { ox: 0, oy: -16, rx: 19, ry: 14, tier: 1 },
-          { ox: -16, oy: -20, rx: 14, ry: 11, tier: 2 },
-          { ox: 12, oy: -19, rx: 14, ry: 10, tier: 2 },
-          { ox: -3, oy: -26, rx: 15, ry: 11, tier: 3 },
-          { ox: -12, oy: -26, rx: 11, ry: 9, tier: 3 },
-          { ox: -8, oy: -31, rx: 10, ry: 7.5, tier: 4 },
+          { ox: -13, oy: -10, rx: 14, ry: 9.5, n: 65 },
+          { ox: 12, oy: -8, rx: 13, ry: 9, n: 60 },
+          { ox: -1, oy: -15, rx: 16, ry: 11, n: 80 },
         ]
-      : isTall
+      : isWide
       ? [
-          // Soft layered cypress/cedar crown (organic feathered boughs, NOT blocky triangles!)
-          { ox: -18, oy: -40, rx: 21, ry: 14, tier: 0 },
-          { ox: 18, oy: -38, rx: 21, ry: 14, tier: 0 },
-          { ox: 0, oy: -34, rx: 23, ry: 14, tier: 0 },
-          { ox: -20, oy: -52, rx: 19, ry: 13, tier: 1 },
-          { ox: 17, oy: -50, rx: 19, ry: 13, tier: 1 },
-          { ox: 0, oy: -48, rx: 22, ry: 14, tier: 1 },
-          { ox: -14, oy: -66, rx: 18, ry: 13, tier: 2 },
-          { ox: 14, oy: -64, rx: 17, ry: 12, tier: 2 },
-          { ox: -1, oy: -68, rx: 19, ry: 13, tier: 2 },
-          { ox: -11, oy: -82, rx: 15, ry: 12, tier: 3 },
-          { ox: 9, oy: -80, rx: 14, ry: 11, tier: 3 },
-          { ox: -2, oy: -93, rx: 13, ry: 11, tier: 3 },
-          { ox: -7, oy: -98, rx: 10, ry: 8.5, tier: 4 },
-          { ox: -13, oy: -84, rx: 8.5, ry: 6.5, tier: 4 },
-          { ox: -14, oy: -58, rx: 8, ry: 6, tier: 4 },
+          { ox: -22, oy: -22, rx: 19, ry: 13, n: 90 },
+          { ox: 20, oy: -19, rx: 18, ry: 12.5, n: 85 },
+          { ox: -2, oy: -20, rx: 22, ry: 14, n: 105 },
+          { ox: -12, oy: -36, rx: 17, ry: 12, n: 85 },
+          { ox: 11, oy: -33, rx: 15, ry: 11, n: 75 },
+          { ox: -1, oy: -44, rx: 14, ry: 10, n: 68 },
         ]
       : [
-          // Broad spreading deciduous oak canopy
-          { ox: -24, oy: -42, rx: 21, ry: 15, tier: 0 },
-          { ox: 22, oy: -38, rx: 21, ry: 15, tier: 0 },
-          { ox: 0, oy: -36, rx: 24, ry: 15, tier: 0 },
-          { ox: -26, oy: -56, rx: 20, ry: 15, tier: 1 },
-          { ox: 23, oy: -52, rx: 20, ry: 15, tier: 1 },
-          { ox: -2, oy: -54, rx: 26, ry: 17, tier: 1 },
-          { ox: -22, oy: -68, rx: 19, ry: 14, tier: 2 },
-          { ox: 18, oy: -65, rx: 18, ry: 13, tier: 2 },
-          { ox: -2, oy: -70, rx: 23, ry: 15, tier: 2 },
-          { ox: -16, oy: -79, rx: 16, ry: 12, tier: 3 },
-          { ox: 10, oy: -77, rx: 15, ry: 11, tier: 3 },
-          { ox: -24, oy: -62, rx: 12, ry: 10, tier: 3 },
-          { ox: -10, oy: -87, rx: 13, ry: 9.5, tier: 4 },
-          { ox: -21, oy: -74, rx: 10, ry: 7.5, tier: 4 },
-          { ox: 2, oy: -83, rx: 9, ry: 6.5, tier: 4 },
+          { ox: -16, oy: -24, rx: 16, ry: 12, n: 80 },
+          { ox: 16, oy: -22, rx: 15, ry: 11, n: 75 },
+          { ox: 0, oy: -28, rx: 19, ry: 14, n: 95 },
+          { ox: -9, oy: -43, rx: 15, ry: 12, n: 75 },
+          { ox: 8, oy: -40, rx: 13, ry: 11, n: 65 },
+          { ox: -1, oy: -53, rx: 11, ry: 10, n: 55 },
         ];
 
-    for (let i = 0; i < crownClusters.length; i++) {
-      const cl = crownClusters[i];
-      const jitterX = (puyangNoise(v * 7 + i, cl.ox) - 0.5) * 6;
-      const jitterY = (puyangNoise(cl.oy, v * 11 + i) - 0.5) * 5;
-      drawLeafPuff(
+    for (let i = 0; i < subClusters.length; i++) {
+      const sc = subClusters[i];
+      drawRoughLeafCluster(
         ctx,
-        cx + cl.ox + jitterX,
-        baseY + cl.oy + jitterY,
-        cl.rx,
-        cl.ry,
-        pal[cl.tier],
-        v * 13 + i * 2.1
+        cx + sc.ox,
+        baseY + sc.oy,
+        sc.rx,
+        sc.ry,
+        pal,
+        v * 31 + i * 17.3,
+        sc.n
       );
     }
 
-    // 4) Fine painted leaf-cluster highlight flecks facing top-left sun
-    const fleckCount = isShrub ? 18 : 34;
-    for (let i = 0; i < fleckCount; i++) {
-      const fx = cx - 4 + (puyangNoise(v * 17 + i, 4.3) - 0.58) * (isShrub ? 36 : 58);
-      const fy = baseY - (isShrub ? 18 : 66) + (puyangNoise(2.9, v * 19 + i) - 0.52) * (isShrub ? 20 : 48);
-      const fr = 1.6 + puyangNoise(i, v) * 2.4;
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(182, 208, 102, 0.72)' : 'rgba(128, 164, 62, 0.58)';
-      ctx.beginPath();
-      ctx.ellipse(fx, fy, fr * 1.25, fr * 0.85, -0.35, 0, Math.PI * 2);
-      ctx.fill();
+    // 4) Crisp sunlit outer leaf flecks scattered loosely around top-left edge so crowns look airy & ragged
+    const outerFlecks = isShrub ? 20 : 34;
+    for (let i = 0; i < outerFlecks; i++) {
+      const ang = Math.PI * 0.85 + puyangNoise(v * 11 + i, 2.2) * Math.PI * 1.15;
+      const rx = (isShrub ? 20 : 31) * (0.68 + puyangNoise(i, v * 5) * 0.42);
+      const ry = (isShrub ? 13 : 24) * (0.68 + puyangNoise(v * 7, i) * 0.42);
+      const fx = cx + Math.cos(ang) * rx;
+      const fy = baseY - (isShrub ? 12 : 31) + Math.sin(ang) * ry;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(164, 184, 88, 0.72)' : 'rgba(92, 118, 44, 0.65)';
+      ctx.fillRect(fx - 1.1, fy - 0.8, 2.2 + (i % 2) * 1.1, 1.5);
     }
 
     variants.push(c);
@@ -622,76 +609,119 @@ function getOrCreateFortressSprites(): Record<'ALLY' | 'ENEMY', HTMLCanvasElemen
 }
 
 /**
- * Draws faceted painterly rocky mountain cliffs aligned to top-left sunlight → bottom-right shadow.
+ * Draws soft, layered rolling hillside & weathered rocky cliff silhouettes (NO angular solid triangles!).
+ * Uses irregular organic contour mounds, shaded ridge bands, rocky grain strokes, and olive moss blending.
  */
-function drawRockyCliffCluster(
+function drawRollingHillCluster(
   ctx: CanvasRenderingContext2D,
-  peaks: { x: number; y: number; r: number; h: number }[]
+  mounds: { x: number; y: number; rx: number; ry: number; rot: number; seed: number }[]
 ): void {
-  for (const p of peaks) {
-    const basePts = 7;
-    const ridge: { x: number; y: number }[] = [];
-    for (let i = 0; i < basePts; i++) {
-      const a = (i / basePts) * Math.PI * 2 + puyangNoise(p.x, i) * 0.35;
-      const rad = p.r * (0.76 + puyangNoise(i * 3.1, p.y) * 0.4);
-      ridge.push({ x: p.x + Math.cos(a) * rad, y: p.y + Math.sin(a) * rad * 0.72 });
-    }
-    const apex = { x: p.x + (puyangNoise(p.x, p.y) - 0.5) * 18, y: p.y - p.h };
+  for (const m of mounds) {
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    ctx.rotate(m.rot);
 
-    // Grounded elliptical cast shadow down-right
-    const sh = ctx.createRadialGradient(p.x + 18, p.y + 18, 20, p.x + 22, p.y + 20, p.r * 1.15);
-    sh.addColorStop(0, 'rgba(14, 18, 10, 0.48)');
-    sh.addColorStop(1, 'rgba(14, 18, 10, 0)');
-    ctx.fillStyle = sh;
+    // 1) Broad soft feathered earthen skirt dissolving naturally into meadow grass
+    const skirtG = ctx.createRadialGradient(8, 10, m.rx * 0.25, 10, 12, m.rx * 1.18);
+    skirtG.addColorStop(0, 'rgba(38, 36, 22, 0.44)');
+    skirtG.addColorStop(0.65, 'rgba(46, 52, 26, 0.22)');
+    skirtG.addColorStop(1, 'rgba(46, 52, 26, 0)');
+    ctx.fillStyle = skirtG;
     ctx.beginPath();
-    ctx.ellipse(p.x + 22, p.y + 20, p.r * 1.15, p.r * 0.68, 0.1, 0, Math.PI * 2);
+    ctx.ellipse(10, 12, m.rx * 1.18, m.ry * 1.06, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    for (let i = 0; i < basePts; i++) {
-      const a = ridge[i];
-      const b = ridge[(i + 1) % basePts];
-      const mx = (a.x + b.x) / 2 - apex.x;
-      const my = (a.y + b.y) / 2 - apex.y;
-      const light = clamp01(0.45 - (mx * 0.65 + my * 0.75) / Math.max(40, p.r * 1.6));
-      const r = Math.round(lerp(66, 162, light));
-      const g = Math.round(lerp(62, 152, light));
-      const bl = Math.round(lerp(48, 118, light));
-      ctx.fillStyle = `rgb(${r},${g},${bl})`;
+    // Helper: organic wavy mound contour
+    const traceOrganicContour = (sx: number, sy: number, ox: number, oy: number, seed: number) => {
+      const steps = 20;
       ctx.beginPath();
-      ctx.moveTo(apex.x, apex.y);
-      ctx.lineTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(28, 24, 18, 0.45)';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-
-      // Painted geological crack striations
-      if (light > 0.25) {
-        ctx.strokeStyle = 'rgba(42, 34, 24, 0.34)';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(lerp(apex.x, a.x, 0.3), lerp(apex.y, a.y, 0.3));
-        ctx.lineTo(lerp(apex.x, b.x, 0.68), lerp(apex.y, b.y, 0.68));
-        ctx.stroke();
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const wob =
+          0.84 +
+          Math.sin(a * 3 + seed) * 0.09 +
+          Math.cos(a * 5 - seed * 1.7) * 0.06 +
+          (puyangNoise(Math.cos(a) * 2 + seed, Math.sin(a) * 2) - 0.5) * 0.09;
+        const px = ox + Math.cos(a) * m.rx * sx * wob;
+        const py = oy + Math.sin(a) * m.ry * sy * wob;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
       }
+      ctx.closePath();
+    };
+
+    // 2) Outer earthy cliff slope (warm shaded stone-olive → dark umber shadow on bottom-right)
+    const bodyG = ctx.createLinearGradient(-m.rx * 0.85, -m.ry * 0.85, m.rx * 0.85, m.ry * 0.9);
+    bodyG.addColorStop(0, '#8A8258');
+    bodyG.addColorStop(0.38, '#6B6346');
+    bodyG.addColorStop(0.72, '#4B4431');
+    bodyG.addColorStop(1, '#2E2A1E');
+    traceOrganicContour(1.0, 0.96, 0, 0, m.seed);
+    ctx.fillStyle = bodyG;
+    ctx.fill();
+
+    // 3) Soft clipped rock strata, dark ridge crevices & uneven layered stone grain
+    ctx.save();
+    traceOrganicContour(1.0, 0.96, 0, 0, m.seed);
+    ctx.clip();
+
+    // Secondary raised rounded shoulder mound
+    const ridgeG = ctx.createLinearGradient(-m.rx * 0.6, -m.ry * 0.65, m.rx * 0.48, m.ry * 0.45);
+    ridgeG.addColorStop(0, '#ABA070');
+    ridgeG.addColorStop(0.5, '#7A714C');
+    ridgeG.addColorStop(1, '#403B2A');
+    traceOrganicContour(0.68, 0.62, -m.rx * 0.14, -m.ry * 0.16, m.seed + 4.1);
+    ctx.fillStyle = ridgeG;
+    ctx.fill();
+
+    // Soft shaded upper crest cap
+    const capG = ctx.createRadialGradient(-m.rx * 0.25, -m.ry * 0.26, 4, -m.rx * 0.18, -m.ry * 0.2, m.rx * 0.46);
+    capG.addColorStop(0, 'rgba(136, 152, 74, 0.72)');
+    capG.addColorStop(0.6, 'rgba(88, 102, 48, 0.42)');
+    capG.addColorStop(1, 'rgba(88, 102, 48, 0)');
+    ctx.fillStyle = capG;
+    ctx.beginPath();
+    ctx.ellipse(-m.rx * 0.18, -m.ry * 0.22, m.rx * 0.5, m.ry * 0.36, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Broken curved rock striations & dark contour crevices (no ruler straight lines!)
+    for (let s = 0; s < 32; s++) {
+      const rx = (puyangNoise(m.seed + s * 2.1, 1.3) - 0.46) * m.rx * 1.45;
+      const ry = (puyangNoise(3.7, m.seed + s * 3.1) - 0.42) * m.ry * 1.3;
+      const len = 16 + puyangNoise(s, m.seed) * 34;
+      const ang = 0.25 + (puyangNoise(m.seed * 2, s) - 0.5) * 0.85;
+      const isDarkCrevice = s % 3 === 0;
+      ctx.strokeStyle = isDarkCrevice
+        ? 'rgba(26, 22, 16, 0.40)'
+        : s % 2 === 0
+        ? 'rgba(182, 172, 132, 0.26)'
+        : 'rgba(88, 106, 48, 0.34)';
+      ctx.lineWidth = isDarkCrevice ? 2.4 + (s % 2) * 1.4 : 1.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.quadraticCurveTo(
+        rx + Math.cos(ang) * len * 0.5,
+        ry + Math.sin(ang) * len * 0.5 + (s % 2 === 0 ? 4 : -4),
+        rx + Math.cos(ang) * len,
+        ry + Math.sin(ang) * len
+      );
+      ctx.stroke();
     }
 
-    // Sunlit ridge crest & olive moss cushions
-    ctx.strokeStyle = 'rgba(218, 206, 174, 0.56)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(ridge[3].x, ridge[3].y);
-    ctx.lineTo(apex.x, apex.y);
-    ctx.lineTo(ridge[4].x, ridge[4].y);
-    ctx.stroke();
+    // Soft moss & scattered scrub flecks blending into hill shoulders
+    for (let b = 0; b < 24; b++) {
+      const bx = (puyangNoise(m.seed * 4 + b, 8.1) - 0.5) * m.rx * 1.4;
+      const by = (puyangNoise(5.2, m.seed * 3 + b) - 0.5) * m.ry * 1.25;
+      const br = 4 + puyangNoise(b, m.seed * 2) * 9;
+      ctx.fillStyle = b % 2 === 0 ? 'rgba(64, 84, 34, 0.46)' : 'rgba(116, 130, 56, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(bx, by, br * 1.35, br * 0.72, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    ctx.fillStyle = 'rgba(84, 108, 42, 0.62)';
-    ctx.beginPath();
-    ctx.ellipse(apex.x - 10, apex.y + 18, 20, 10, -0.35, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.restore();
+    ctx.restore();
   }
 }
 
@@ -883,21 +913,23 @@ export function getOrCreatePuyangTerrainCanvas(meta: PuyangMapMeta): HTMLCanvasE
         b = lerp(b, sb, swB * 0.9);
       }
 
-      // 3) Irregular feathered ochre dirt roads with wheel ruts & dry soil blotches
-      const roadDist = distanceToPuyangRoad(wx, wy);
-      const edgeJitter = (mid - 0.5) * 32 + (micro - 0.5) * 14;
-      const roadBlend = 1 - smoothstep(22, 66, roadDist + edgeJitter);
+      // 3) Organic domain-warped ochre dirt paths — NO ruler-straight lines, NO triangular loops, NO parallel border ruts!
+      //    Warp coordinates with multi-octave fBM before measuring road proximity so width & edges dissolve softly into grass.
+      const warpX = (fbm(wx * 0.0055 + 4.1, wy * 0.0055 + 9.2, 4) - 0.5) * 95;
+      const warpY = (fbm(wx * 0.0055 + 13.7, wy * 0.0055 + 2.8, 4) - 0.5) * 95;
+      const roadDist = distanceToPuyangRoad(wx + warpX, wy + warpY);
+      const widthMod = (fbm(wx * 0.007 + 7.4, wy * 0.007 + 1.9, 3) - 0.45) * 52;
+      const edgeNoise = (mid - 0.5) * 44 + (micro - 0.5) * 26;
+      const roadBlend = 1 - smoothstep(10 + widthMod * 0.25, 68 + widthMod * 0.7, roadDist + edgeNoise);
       if (roadBlend > 0.01) {
-        // Twin darker wheel-rut tracks running parallel along road center
-        const rutCenter = Math.abs(roadDist - 15);
-        const rutDark = (1 - smoothstep(0, 6.5, rutCenter)) * 0.28;
-        const soilBlotch = smoothstep(0.58, 0.82, micro) * 0.22;
-        const rr = lerp(170, 206, mid) * (1 - rutDark) + (soilBlotch * -24);
-        const rg = lerp(144, 178, mid) * (1 - rutDark) + (soilBlotch * -22);
-        const rb = lerp(84, 110, mid) * (1 - rutDark) + (soilBlotch * -14);
-        r = lerp(r, rr, roadBlend * 0.92);
-        g = lerp(g, rg, roadBlend * 0.92);
-        b = lerp(b, rb, roadBlend * 0.92);
+        const dirtTone = fbm(wx * 0.014 + 2.3, wy * 0.014 + 6.7, 3);
+        const rr = lerp(152, 198, dirtTone) + (micro - 0.5) * 22;
+        const rg = lerp(136, 174, dirtTone) + (micro - 0.5) * 18;
+        const rb = lerp(74, 106, dirtTone) + (micro - 0.5) * 12;
+        const patchBreak = clamp01(0.72 + (mid - 0.48) * 0.65);
+        r = lerp(r, rr, roadBlend * 0.78 * patchBreak);
+        g = lerp(g, rg, roadBlend * 0.78 * patchBreak);
+        b = lerp(b, rb, roadBlend * 0.78 * patchBreak);
       }
 
       // 4) 4-Stage River Blending:
@@ -1029,60 +1061,112 @@ export function getOrCreatePuyangTerrainCanvas(meta: PuyangMapMeta): HTMLCanvasE
     }
   }
 
+  // Multi-circle soft ochre brush stamps blending dirt clearings organically around the main road (zero straight lines!)
+  ctx.save();
+  const dirtAnchors: { x: number; y: number }[] = [
+    { x: 516, y: 205 },
+    { x: 640, y: 310 },
+    { x: 775, y: 425 },
+    { x: 920, y: 565 },
+    { x: 1090, y: 710 },
+    { x: 1185, y: 760 },
+    { x: 1185, y: 1055 },
+    { x: 1320, y: 1175 },
+    { x: 1495, y: 1330 },
+    { x: 1690, y: 1495 },
+    { x: 1875, y: 1645 },
+  ];
+  for (let i = 0; i < dirtAnchors.length - 1; i++) {
+    const a = dirtAnchors[i];
+    const b = dirtAnchors[i + 1];
+    const steps = 14;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const swayX = (fbm(i * 3.1 + t * 2.4, 4.7, 3) - 0.5) * 86;
+      const swayY = (fbm(8.3, i * 2.7 + t * 2.4, 3) - 0.5) * 76;
+      const bx = lerp(a.x, b.x, t) + swayX * Math.sin(t * Math.PI);
+      const by = lerp(a.y, b.y, t) + swayY * Math.sin(t * Math.PI);
+      if (riverInfoAt(bx, by).inWater) continue;
+      const rad = 26 + puyangNoise(i * 11 + s, 5.2) * 52;
+      const dg = ctx.createRadialGradient(bx, by, rad * 0.1, bx, by, rad);
+      dg.addColorStop(0, s % 2 === 0 ? 'rgba(182, 158, 96, 0.34)' : 'rgba(164, 144, 88, 0.28)');
+      dg.addColorStop(0.58, 'rgba(154, 138, 82, 0.16)');
+      dg.addColorStop(1, 'rgba(130, 128, 68, 0)');
+      ctx.fillStyle = dg;
+      ctx.beginPath();
+      ctx.ellipse(bx, by, rad * 1.15, rad * 0.85, puyangNoise(s, i) * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
   // Wooden plank bridge with plank gaps, nails, rail shadows & water reflections
   drawWoodenBridge(ctx, PUYANG_BRIDGE_RECT);
 
-  // Faceted painterly daylight rocky cliffs (outside both spawn corners)
-  drawRockyCliffCluster(ctx, [
-    { x: 96, y: 950, r: 165, h: 195 },
-    { x: 165, y: 1080, r: 135, h: 155 },
-    { x: 2295, y: 1150, r: 175, h: 205 },
-    { x: 2220, y: 1280, r: 138, h: 160 },
+  // Soft rolling layered hills & weathered rocky cliff silhouettes (outside both spawn corners — NO sharp triangles!)
+  drawRollingHillCluster(ctx, [
+    { x: 88, y: 920, rx: 145, ry: 122, rot: -0.22, seed: 1.7 },
+    { x: 168, y: 1065, rx: 132, ry: 104, rot: 0.18, seed: 5.3 },
+    { x: 64, y: 1125, rx: 98, ry: 82, rot: -0.1, seed: 9.1 },
+    { x: 2308, y: 1125, rx: 152, ry: 126, rot: 0.24, seed: 3.4 },
+    { x: 2218, y: 1265, rx: 138, ry: 108, rot: -0.16, seed: 7.8 },
+    { x: 2335, y: 1320, rx: 102, ry: 88, rot: 0.12, seed: 11.2 },
   ]);
 
-  // Dense lush multi-layered painterly tree groves (2–4 overlapping trees per grove, 6 sprite variants)
+  // Reference-style low rough-leaf woodland belts (3–6 overlapping varying-size clusters hugging riverbanks, hills & roadsides)
   const treeSprites = getOrCreateTreeSprites();
   const treePlacements: { x: number; y: number; v: number; s: number }[] = [];
 
-  for (let gIdx = 0; gIdx < 215; gIdx++) {
+  for (let gIdx = 0; gIdx < 245; gIdx++) {
     const gx = puyangNoise(gIdx * 13.7, 6.3) * PUYANG_WORLD_W;
     const gy = puyangNoise(9.1, gIdx * 19.3) * PUYANG_WORLD_H;
 
-    if (riverInfoAt(gx, gy).bankDist < 22) continue;
+    const rvInfo = riverInfoAt(gx, gy);
+    if (rvInfo.inWater || rvInfo.bankDist < 12) continue;
     if (isInPuyangBridge(gx, gy)) continue;
-    if (distanceToPuyangRoad(gx, gy) < 76) continue;
-    if (isInPuyangRockyCliff(gx, gy)) continue;
-    if (isNearAnyPuyangFortress(gx, gy, 44)) continue;
-    if (swampBlendAt(gx, gy) > 0.34) continue;
-    if (isInRect(gx, gy, PUYANG_ALLY_SPAWN_RECT, 28) || isInRect(gx, gy, PUYANG_ENEMY_SPAWN_RECT, 28)) {
+    const rDist = distanceToPuyangRoad(gx, gy);
+    if (rDist < 62) continue;
+    if (isNearAnyPuyangFortress(gx, gy, 42)) continue;
+    if (swampBlendAt(gx, gy) > 0.36) continue;
+    if (isInRect(gx, gy, PUYANG_ALLY_SPAWN_RECT, 26) || isInRect(gx, gy, PUYANG_ENEMY_SPAWN_RECT, 26)) {
       continue;
     }
 
     const tx = Math.max(0, Math.min(meta.cols - 1, Math.floor((gx / PUYANG_WORLD_W) * meta.cols)));
     const ty = Math.max(0, Math.min(meta.rows - 1, Math.floor((gy / PUYANG_WORLD_H) * meta.rows)));
     const tile = meta.tiles[ty]?.[tx] ?? 'PLAIN';
+    const nearBankBelt = rvInfo.bankDist >= 12 && rvInfo.bankDist <= 145;
+    const nearRoadBelt = rDist >= 64 && rDist <= 165;
+    const nearHillEdge = isInPuyangRockyCliff(gx, gy);
     const roll = puyangNoise(gx * 0.13, gy * 0.17);
-    if (tile === 'PLAIN' && roll > 0.36) continue;
+    // Favor continuous lush belts along rivers, hill shoulders, forests, and loose roadsides
+    if (tile === 'PLAIN' && !nearBankBelt && !nearRoadBelt && !nearHillEdge && roll > 0.24) continue;
+    if (tile === 'PLAIN' && (nearBankBelt || nearRoadBelt) && roll > 0.62) continue;
 
-    // 2 to 4 overlapping painterly trees per lush cluster
-    const count = tile === 'FOREST' ? 3 + Math.floor(puyangNoise(gIdx, 7.1) * 2) : 2 + Math.floor(puyangNoise(gIdx, 3.3) * 2);
+    // 3 to 6 irregularly overlapping varying-size trees & low shrubs per natural woodland belt cluster
+    const count =
+      tile === 'FOREST' || nearHillEdge
+        ? 4 + Math.floor(puyangNoise(gIdx, 7.1) * 3)
+        : 3 + Math.floor(puyangNoise(gIdx, 3.3) * 3);
     for (let k = 0; k < count; k++) {
       const ang = puyangNoise(gIdx * 5 + k, 2.7) * Math.PI * 2;
-      const dist = 12 + puyangNoise(k * 9, gIdx * 3) * 36;
+      const dist = k === 0 ? 4 : 14 + puyangNoise(k * 9, gIdx * 3) * 44;
       const wx = gx + Math.cos(ang) * dist;
-      const wy = gy + Math.sin(ang) * dist * 0.72;
-      if (wx < 12 || wx > PUYANG_WORLD_W - 12 || wy < 12 || wy > PUYANG_WORLD_H - 12) continue;
-      if (riverInfoAt(wx, wy).bankDist < 12) continue;
-      if (distanceToPuyangRoad(wx, wy) < 62) continue;
+      const wy = gy + Math.sin(ang) * dist * 0.68;
+      if (wx < 10 || wx > PUYANG_WORLD_W - 10 || wy < 10 || wy > PUYANG_WORLD_H - 10) continue;
+      if (riverInfoAt(wx, wy).bankDist < 10) continue;
+      if (distanceToPuyangRoad(wx, wy) < 52) continue;
       if (isNearAnyPuyangFortress(wx, wy, 36)) continue;
       if (isInRect(wx, wy, PUYANG_ALLY_SPAWN_RECT, 10) || isInRect(wx, wy, PUYANG_ENEMY_SPAWN_RECT, 10)) continue;
 
-      const vIdx = k === count - 1 && puyangNoise(gIdx, k) > 0.65 ? 5 : Math.floor(puyangNoise(gIdx * 3 + k, 11.4) * 5);
+      // Mix low shrubs generously with irregular low woodland trees
+      const isShrubRoll = puyangNoise(gIdx * 2.1 + k, 15.8);
+      const vIdx = isShrubRoll > 0.64 ? 5 : Math.floor(puyangNoise(gIdx * 3 + k, 11.4) * 5);
       treePlacements.push({
         x: wx,
         y: wy,
         v: vIdx % treeSprites.length,
-        s: 0.62 + puyangNoise(gIdx * 2.3 + k, 4.1) * 0.34,
+        s: 0.46 + puyangNoise(gIdx * 2.3 + k, 4.1) * 0.44,
       });
     }
   }
@@ -1094,7 +1178,7 @@ export function getOrCreatePuyangTerrainCanvas(meta: PuyangMapMeta): HTMLCanvasE
     const spr = treeSprites[tp.v];
     const dw = spr.width * tp.s;
     const dh = spr.height * tp.s;
-    ctx.drawImage(spr, tp.x - dw * 0.48, tp.y - dh * 0.84, dw, dh);
+    ctx.drawImage(spr, tp.x - dw * 0.49, tp.y - dh * 0.80, dw, dh);
   }
 
   cachedTerrainCanvas = canvas;
