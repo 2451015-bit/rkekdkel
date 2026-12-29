@@ -10741,18 +10741,11 @@ export function previewAttackDamage(params: {
     }
   }
 
-  // Terrain & Weather troop synergy
-  if (atkCls.family === 'CAVALRY') {
-    if (attackerTerrain === 'PLAIN') atkBonusMult += 0.1;
-    else if (attackerTerrain === 'MOUNTAIN') atkBonusMult -= 0.15;
-    else if (attackerTerrain === 'FOREST') atkBonusMult -= 0.12;
-    else if (attackerTerrain === 'SWAMP') atkBonusMult -= 0.2;
-    else if (attackerTerrain === 'WATERSIDE') atkBonusMult -= 0.05;
-  } else if (atkCls.family === 'ARCHER') {
-    if (attackerTerrain === 'MOUNTAIN') atkBonusMult += 0.12;
-    if (weather === 'WIND') atkBonusMult += 0.1;
-  } else if (atkCls.family === 'SPEAR') {
-    if (attackerTerrain === 'MOUNTAIN') atkBonusMult += 0.12;
+  // Terrain & Weather troop synergy (unified single source of truth via getTerrainTacticalMod)
+  const attackerTerrainTactical = getTerrainTacticalMod(attacker, attackerTerrain);
+  atkBonusMult += attackerTerrainTactical.atkModPct / 100;
+  if (atkCls.family === 'ARCHER' && weather === 'WIND') {
+    atkBonusMult += 0.1;
   }
 
   // Cavalry Momentum Charge (intercepted if target is SPEAR, disabled in SWAMP)
@@ -11605,6 +11598,7 @@ export function getReachableTiles(params: {
     BattleUnit,
     | 'team'
     | 'troopClass'
+    | 'element'
     | 'x'
     | 'y'
     | 'stats'
@@ -11700,6 +11694,7 @@ export function getReachableTiles(params: {
       if (occupant && occupant.team !== unit.team) continue;
 
       const terrain = tiles[ny]?.[nx] ?? 'PLAIN';
+      const terrainMod = getTerrainTacticalMod(unit, terrain);
       const isGeumbumRiverMove =
         unit.specialRegimentId === 'geumbum' &&
         Boolean(unit.specialRegimentHeirloomActive) &&
@@ -11709,7 +11704,7 @@ export function getReachableTiles(params: {
       const baseCost =
         isBaekmaFreeMove || isHorseRoughIgnore || hasRoughTreasureMove || isGeumbumRiverMove || isShipRiverFree
           ? 1
-          : TERRAIN_INFO[terrain].moveCost;
+          : terrainMod.moveCost;
       const roughDiscount = unit.debuffMitigation?.roughTerrainCostDiscount ?? 0;
       const stepCost =
         roughDiscount > 0 && baseCost > 1 ? Math.max(1, baseCost - roughDiscount) : baseCost;
@@ -12338,20 +12333,149 @@ export interface UnitTerrainModifiers {
   tooltipText: string;
 }
 
+export interface TerrainTacticalMod {
+  atkModPct: number;
+  moveCost: number;
+  notes: string[];
+}
+
+/**
+ * Single source of truth for troop-specific movement cost & attack modifier on each terrain.
+ * Covers 평지(PLAIN), 숲(FOREST), 물가(WATERSIDE), 여울(RIVER), 안개 낀 늪(SWAMP), 산악(MOUNTAIN), 성채(FORTRESS), 화염지대(SCORCHED).
+ */
+export function getTerrainTacticalMod(
+  unit: Pick<BattleUnit, 'troopClass' | 'element'> &
+    Partial<Pick<BattleUnit, 'equippedShipTemplateId' | 'equippedTemplateIds'>>,
+  terrain: TerrainType
+): TerrainTacticalMod {
+  const tInfo = TERRAIN_INFO[terrain];
+  const fam = TROOP_CLASSES[unit.troopClass]?.family ?? 'SPEAR';
+  const isWaterUnit = unit.element === 'WATER';
+  const hasShip = Boolean(
+    unit.equippedShipTemplateId || unit.equippedTemplateIds?.some((id) => id.includes('ship'))
+  );
+  let atkModPct = 0;
+  let moveCost = tInfo.moveCost;
+  const notes: string[] = [];
+
+  if (terrain === 'PLAIN') {
+    moveCost = 1;
+    if (fam === 'CAVALRY') {
+      atkModPct = 10;
+      notes.push('기병 평지 돌격: 공격 +10% · 이동 소모 1');
+    } else if (fam === 'ARCHER') {
+      atkModPct = 5;
+      notes.push('궁병 개활지 사격: 공격 +5% · 이동 소모 1');
+    } else {
+      notes.push('평지 표준 행군: 이동 소모 1');
+    }
+  } else if (terrain === 'FOREST') {
+    if (fam === 'CAVALRY') {
+      moveCost = 2;
+      atkModPct = -12;
+      notes.push('기병 숲 감속: 공격 -12% · 이동 소모 2');
+    } else if (fam === 'SPEAR') {
+      moveCost = 1;
+      atkModPct = 8;
+      notes.push('창병 숲 매복: 공격 +8% · 이동 소모 1');
+    } else if (fam === 'ARCHER') {
+      moveCost = 1;
+      atkModPct = 8;
+      notes.push('궁병 숲 저격: 공격 +8% · 이동 소모 1');
+    } else if (fam === 'STRATEGIST') {
+      moveCost = 1;
+      atkModPct = 6;
+      notes.push('책사 숲 은신: 공격 +6% · 이동 소모 1');
+    } else {
+      moveCost = 1;
+      atkModPct = 4;
+      notes.push('보병 숲 방진: 공격 +4% · 이동 소모 1');
+    }
+  } else if (terrain === 'WATERSIDE') {
+    if (isWaterUnit || hasShip) {
+      moveCost = 1;
+      atkModPct = 12;
+      notes.push('수(水)/전선 물가 적응: 공격 +12% · 이동 소모 1');
+    } else if (fam === 'CAVALRY') {
+      moveCost = 2;
+      atkModPct = -5;
+      notes.push('기병 물가 진군: 공격 -5% · 이동 소모 2 · 돌격 보너스 -10%');
+    } else if (fam === 'STRATEGIST') {
+      moveCost = 1;
+      atkModPct = 8;
+      notes.push('책사 물가 수계 유리: 공격 +8% · 이동 소모 1');
+    } else {
+      moveCost = 1;
+      notes.push('물가 행군: 이동 소모 1');
+    }
+  } else if (terrain === 'RIVER') {
+    if (isWaterUnit || hasShip) {
+      moveCost = 1;
+      atkModPct = 15;
+      notes.push('수(水)/전선 도하 우세: 공격 +15% · 이동 소모 1');
+    } else if (fam === 'CAVALRY') {
+      moveCost = 3;
+      atkModPct = -12;
+      notes.push('기병 강 도하 난관: 공격 -12% · 이동 소모 3');
+    } else if (fam === 'STRATEGIST') {
+      moveCost = 2;
+      atkModPct = 10;
+      notes.push('책사 여울 수계 유리: 공격 +10% · 이동 소모 2');
+    } else {
+      moveCost = 2;
+      atkModPct = -5;
+      notes.push('여울 도하 감속: 공격 -5% · 이동 소모 2');
+    }
+  } else if (terrain === 'SWAMP') {
+    if (isWaterUnit || hasShip) {
+      moveCost = 2;
+      atkModPct = 6;
+      notes.push('수(水)/전선 늪지(안개) 적응: 공격 +6% · 이동 소모 2');
+    } else if (fam === 'CAVALRY') {
+      moveCost = 3;
+      atkModPct = -20;
+      notes.push('기병 늪지(안개) 침수: 공격 -20% · 이동 소모 3 · 돌격 불가');
+    } else if (fam === 'STRATEGIST') {
+      moveCost = 3;
+      atkModPct = 4;
+      notes.push('책사 안개 늪지 기습: 공격 +4% · 이동 소모 3');
+    } else {
+      moveCost = 3;
+      atkModPct = -10;
+      notes.push('늪지(안개) 진흙 감속: 공격 -10% · 이동 소모 3');
+    }
+  } else if (terrain === 'MOUNTAIN') {
+    moveCost = 2;
+    if (fam === 'CAVALRY') {
+      atkModPct = -15;
+      notes.push('기병 산악 난관: 공격 -15% · 이동 소모 2 · 돌격 보너스 -20%');
+    } else if (fam === 'ARCHER') {
+      atkModPct = 12;
+      notes.push('궁병 고지 제압: 공격 +12% · 이동 소모 2');
+    } else if (fam === 'SPEAR') {
+      atkModPct = 12;
+      notes.push('창병 협로 방진: 공격 +12% · 이동 소모 2');
+    }
+  }
+
+  return { atkModPct, moveCost, notes };
+}
+
 export function getUnitTerrainModifiers(
   unit: Pick<BattleUnit, 'troopClass' | 'element' | 'traits'> &
-    Partial<Pick<BattleUnit, 'equippedWeaponTemplateId' | 'equippedTemplateIds' | 'debuffMitigation'>>,
+    Partial<Pick<BattleUnit, 'equippedWeaponTemplateId' | 'equippedShipTemplateId' | 'equippedTemplateIds' | 'debuffMitigation'>>,
   terrain: TerrainType,
   weather: WeatherType = 'CLEAR'
 ): UnitTerrainModifiers {
   const tInfo = TERRAIN_INFO[terrain];
   const fam = TROOP_CLASSES[unit.troopClass]?.family ?? 'SPEAR';
-  let atkModPct = 0;
+  const tactical = getTerrainTacticalMod(unit, terrain);
+  let atkModPct = tactical.atkModPct;
   let defBonusPct = tInfo.defBonus + ((terrain === 'MOUNTAIN' || terrain === 'RIVER' || terrain === 'WATERSIDE' || terrain === 'SWAMP' || terrain === 'FOREST' || terrain === 'SCORCHED') ? (unit.debuffMitigation?.terrainDefBonusPct ?? 0) : 0);
   let dmgTakenReductionPct = 0;
   let evadeBonusPct = tInfo.evadeBonus;
   let rangeBonus = 0;
-  const moveCost = Math.max(1, tInfo.moveCost - (tInfo.moveCost > 1 ? (unit.debuffMitigation?.roughTerrainCostDiscount ?? 0) : 0));
+  const moveCost = Math.max(1, tactical.moveCost - (tactical.moveCost > 1 ? (unit.debuffMitigation?.roughTerrainCostDiscount ?? 0) : 0));
   const turnHpRegenPct =
     terrain === 'FORTRESS'
       ? 6
@@ -12367,39 +12491,11 @@ export function getUnitTerrainModifiers(
       ? 3
       : 0;
   let elemTerrainBonusPct = 0;
-  const notes: string[] = [];
+  const notes: string[] = [...tactical.notes];
 
-  if (fam === 'CAVALRY') {
-    if (terrain === 'PLAIN') {
-      atkModPct += 10;
-      notes.push('기병 평지 돌격: 공격 +10%');
-    } else if (terrain === 'FOREST') {
-      atkModPct -= 12;
-      notes.push('기병 숲 감속: 공격 -12%');
-    } else if (terrain === 'MOUNTAIN') {
-      atkModPct -= 15;
-      notes.push('기병 산악 난관: 공격 -15% · 돌격 보너스 -20%');
-    } else if (terrain === 'WATERSIDE') {
-      atkModPct -= 5;
-      notes.push('기병 물가 진군: 공격 -5% · 돌격 보너스 -10%');
-    } else if (terrain === 'SWAMP') {
-      atkModPct -= 20;
-      notes.push('기병 늪지 침수: 공격 -20% · 돌격 불가 · 턴 종료 둔화');
-    }
-  } else if (fam === 'ARCHER') {
-    if (terrain === 'MOUNTAIN') {
-      atkModPct += 12;
-      notes.push('궁병 고지 제압: 공격 +12%');
-    }
-    if (terrain === 'FOREST' || terrain === 'MOUNTAIN' || terrain === 'FORTRESS') {
-      rangeBonus = 1;
-      notes.push(`${tInfo.name} 사격 고지: 사거리 +1`);
-    }
-  } else if (fam === 'SPEAR') {
-    if (terrain === 'MOUNTAIN') {
-      atkModPct += 12;
-      notes.push('창병 협로 방진: 공격 +12%');
-    }
+  if (fam === 'ARCHER' && (terrain === 'FOREST' || terrain === 'MOUNTAIN' || terrain === 'FORTRESS')) {
+    rangeBonus = 1;
+    notes.push(`${tInfo.name} 사격 고지: 사거리 +1`);
   }
 
   if (unit.traits.includes('iron_bulwark') && (terrain === 'FOREST' || terrain === 'FORTRESS')) {

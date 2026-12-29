@@ -2354,9 +2354,18 @@ export default function App() {
     }
   }, [forcedLandscape]);
 
-  const shouldRotateLandscape = forcedLandscape && viewportSize.h > viewportSize.w;
-  const logicalW = forcedLandscape ? Math.max(viewportSize.w, viewportSize.h) : viewportSize.w;
-  const logicalH = forcedLandscape ? Math.min(viewportSize.w, viewportSize.h) : viewportSize.h;
+  const shouldRotateLandscape =
+    (forcedLandscape || Boolean(activeBattle)) && viewportSize.h > viewportSize.w;
+  const logicalW = shouldRotateLandscape
+    ? Math.max(viewportSize.w, viewportSize.h)
+    : forcedLandscape
+    ? Math.max(viewportSize.w, viewportSize.h)
+    : viewportSize.w;
+  const logicalH = shouldRotateLandscape
+    ? Math.min(viewportSize.w, viewportSize.h)
+    : forcedLandscape
+    ? Math.min(viewportSize.w, viewportSize.h)
+    : viewportSize.h;
 
   const isNarrowMobile = logicalW < 768;
   const isCompactLandscape = logicalH < 520;
@@ -14448,11 +14457,12 @@ export default function App() {
 
   const stageStyle: React.CSSProperties = shouldRotateLandscape
     ? {
-        width: `${logicalW}px`,
-        height: `${logicalH}px`,
+        width: '100dvh',
+        height: '100vw',
         position: 'fixed',
         top: '50%',
         left: '50%',
+        overflow: 'hidden',
         transform: 'translate(-50%, -50%) rotate(90deg)',
         transformOrigin: 'center center',
         paddingLeft: 'env(safe-area-inset-top, 0px)',
@@ -14460,8 +14470,9 @@ export default function App() {
         boxSizing: 'border-box',
       }
     : {
-        width: '100%',
-        height: viewportSize.h ? `${viewportSize.h}px` : '100dvh',
+        width: '100vw',
+        height: '100dvh',
+        overflow: 'hidden',
         paddingLeft: 'env(safe-area-inset-left, 0px)',
         paddingRight: 'env(safe-area-inset-right, 0px)',
         boxSizing: 'border-box',

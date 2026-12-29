@@ -346,6 +346,20 @@ import {
   pickRandomOpenWorldBiome,
   syncTilesToOpenWorldBiome,
 } from './BattleTerrainBackdrop';
+import { BattlePuyangMinimap } from './BattlePuyangMinimap';
+import { BattlePuyangCanvas } from './BattlePuyangCanvas';
+import { BattleMountedUnitToken } from './BattleMountedUnitToken';
+import {
+  PUYANG_COLS,
+  PUYANG_INITIAL_CAMERA_CENTER,
+  PUYANG_ROWS,
+  PUYANG_TILE_SIZE,
+  PUYANG_WORLD_H,
+  PUYANG_WORLD_W,
+  PuyangMapMeta,
+  buildPuyangMapMeta,
+  resolvePuyangSpawnPositions,
+} from './puyangMapData';
 import {
   BattleAuraLegendModal,
 } from './BattleAuraOverlays';
@@ -1476,6 +1490,8 @@ interface BattleGridCellProps {
   coopTone: AdjacencyBadgeTone | undefined;
   hasUnitTerrainMod: boolean;
   unitTerrainDefBonusPct?: number;
+  unitTerrainAtkModPct?: number;
+  unitTerrainMoveCost?: number;
   hoveredEmptyModShortBadge: string | undefined;
   unitFormIdForTile: FormationId;
   isUnitFocused: boolean;
@@ -1501,6 +1517,9 @@ interface BattleGridCellProps {
   bridgeOrientation?: 'H' | 'V' | null;
   roadHint?: boolean;
   moveDir?: 'U' | 'D' | 'L' | 'R' | null;
+  isEnemySpawnZone?: boolean;
+  isAllySpawnZone?: boolean;
+  useMountedTokenStyle?: boolean;
   onCellClick: (x: number, y: number) => void;
   onCellHover: (x: number, y: number) => void;
   onCellLeave: () => void;
@@ -1540,6 +1559,8 @@ function areBattleGridCellPropsEqual(prev: BattleGridCellProps, next: BattleGrid
     prev.coopTone !== next.coopTone ||
     prev.hasUnitTerrainMod !== next.hasUnitTerrainMod ||
     prev.unitTerrainDefBonusPct !== next.unitTerrainDefBonusPct ||
+    prev.unitTerrainAtkModPct !== next.unitTerrainAtkModPct ||
+    prev.unitTerrainMoveCost !== next.unitTerrainMoveCost ||
     prev.hoveredEmptyModShortBadge !== next.hoveredEmptyModShortBadge ||
     prev.unitFormIdForTile !== next.unitFormIdForTile ||
     prev.isUnitFocused !== next.isUnitFocused ||
@@ -1565,6 +1586,9 @@ function areBattleGridCellPropsEqual(prev: BattleGridCellProps, next: BattleGrid
     prev.bridgeOrientation !== next.bridgeOrientation ||
     prev.roadHint !== next.roadHint ||
     prev.moveDir !== next.moveDir ||
+    prev.isEnemySpawnZone !== next.isEnemySpawnZone ||
+    prev.isAllySpawnZone !== next.isAllySpawnZone ||
+    prev.useMountedTokenStyle !== next.useMountedTokenStyle ||
     prev.onCellClick !== next.onCellClick ||
     prev.onCellHover !== next.onCellHover ||
     prev.onCellLeave !== next.onCellLeave
@@ -1604,6 +1628,8 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
   coopTone,
   hasUnitTerrainMod,
   unitTerrainDefBonusPct,
+  unitTerrainAtkModPct,
+  unitTerrainMoveCost,
   hoveredEmptyModShortBadge,
   unitFormIdForTile,
   isUnitFocused,
@@ -1629,6 +1655,9 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
   bridgeOrientation,
   roadHint,
   moveDir,
+  isEnemySpawnZone = false,
+  isAllySpawnZone = false,
+  useMountedTokenStyle = false,
   onCellClick,
   onCellHover,
   onCellLeave,
@@ -1723,7 +1752,7 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
       style={{
         backgroundColor: cellBg,
       }}
-      className={`relative border flex flex-col justify-between text-left cursor-pointer touch-manipulation min-w-0 min-h-0 overflow-visible ${
+      className={`relative w-full h-full border flex flex-col justify-between text-left cursor-pointer touch-manipulation min-w-0 min-h-0 overflow-visible ${
         isReachable || isAttackable || isAoePreview ? 'rounded-[6px]' : 'rounded-none'
       } p-0 hover:z-[8] ${borderClass} ${
         isFlashing ? 'scale-[1.03] z-[15]' : ''
@@ -1731,6 +1760,32 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
     >
       {/* Terrain Atmospheric Feature Overlay (dynamic scorch only) */}
       <TerrainTileArt terrain={terrain} />
+
+      {/* Red Glowing Enemy Respawn Zone Border (빨간칸 리스폰 장소 — matches IMG_8930, 8931, 8934) */}
+      {isEnemySpawnZone && (
+        <span
+          aria-hidden="true"
+          data-testid="enemy-spawn-red-tile"
+          className="pointer-events-none absolute inset-[1px] z-[1] rounded-[5px] border-[2px] border-[#FF5A36]/92"
+          style={{
+            backgroundColor: 'rgba(220, 50, 32, 0.14)',
+            boxShadow: 'inset 0 0 12px rgba(255, 76, 40, 0.44), 0 0 4px rgba(255, 90, 54, 0.35)',
+          }}
+        />
+      )}
+
+      {/* Subtle Ally Pursuit Deployment Zone Frame on Turn 1 */}
+      {isAllySpawnZone && !isEnemySpawnZone && !isReachable && !isSelected && (
+        <span
+          aria-hidden="true"
+          data-testid="ally-spawn-zone-tile"
+          className="pointer-events-none absolute inset-[2px] z-[1] rounded-[5px] border border-[#93C5FD]/45"
+          style={{
+            backgroundColor: 'rgba(56, 189, 248, 0.06)',
+            boxShadow: 'inset 0 0 8px rgba(56, 189, 248, 0.16)',
+          }}
+        />
+      )}
 
       {/* Directional Orange Movement Arrow tucked cleanly below centered 진격 label */}
       {moveDir && isReachable && !unit && (
@@ -1987,6 +2042,33 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
               } · 기본 ${TROOP_CLASSES[unit.troopClass].name}`
             : TROOP_CLASSES[unit.troopClass].name
         }${militiaInfo.militiaHp > 0 ? ` · 의병 +${militiaInfo.militiaHp.toLocaleString()}` : ''}`;
+
+        if (useMountedTokenStyle) {
+          return (
+            <BattleMountedUnitToken
+              unit={unit}
+              formationId={unitFormIdForTile}
+              isSelected={isUnitFocused}
+              isCriticalLow={isCriticalLow}
+              isAttackable={isAttackable}
+              hasActed={unitHasActedVisual}
+              isDenseBoard={isDenseBoard}
+              isVeryDenseBoard={isVeryDenseBoard}
+              militiaHp={militiaInfo.militiaHp}
+              isMilitiaLineage={militiaInfo.isMilitiaLineage}
+              unitAnimClass={unitAnimClass}
+              terrainSummary={
+                hasUnitTerrainMod
+                  ? {
+                      atkModPct: unitTerrainAtkModPct ?? 0,
+                      moveCost: unitTerrainMoveCost ?? tInfo.moveCost,
+                      terrainName: tInfo.name,
+                    }
+                  : null
+              }
+            />
+          );
+        }
 
         return (
           <div
@@ -2611,8 +2693,20 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [openWorldBiome] = useState<OpenWorldBiome>(() =>
     pickRandomOpenWorldBiome(mission.tiles)
   );
+  const [puyangMeta] = useState<PuyangMapMeta>(() => buildPuyangMapMeta(PUYANG_COLS, PUYANG_ROWS));
+  const [useMountedTokenStyle, setUseMountedTokenStyle] = useState<boolean>(true);
+  const [showPuyangMinimap, setShowPuyangMinimap] = useState<boolean>(true);
+  const puyangInitCameraDoneRef = useRef(false);
+  const [allySpawnRemaining, setAllySpawnRemaining] = useState<number>(() =>
+    openWorldBiome === 'PUYANG' ? Math.max(1, formationSlots.length || deployedIds.length || 6) : 0
+  );
+  const [enemySpawnRemaining, setEnemySpawnRemaining] = useState<number>(() =>
+    openWorldBiome === 'PUYANG' ? Math.max(1, mission.enemies.length || 6) : 0
+  );
   const [tiles, setTiles] = useState<TerrainType[][]>(() =>
-    syncTilesToOpenWorldBiome(expandMissionTilesByTwoRows(mission.tiles), openWorldBiome)
+    openWorldBiome === 'PUYANG'
+      ? puyangMeta.tiles.map((row) => [...row])
+      : syncTilesToOpenWorldBiome(expandMissionTilesByTwoRows(mission.tiles), openWorldBiome)
   );
   const [fireTileTimers, setFireTileTimers] = useState<Record<string, number>>({});
   const originalTilesRef = useRef<Record<string, TerrainType>>({});
@@ -2729,8 +2823,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
   // Initialize battle units
   const [units, setUnits] = useState<BattleUnit[]>(() => {
-    const initRows = (mission.tiles.length || 5) + 2;
-    const initCols = mission.tiles[0]?.length ?? 8;
+    const initRows = openWorldBiome === 'PUYANG' ? puyangMeta.rows : (mission.tiles.length || 5) + 2;
+    const initCols = openWorldBiome === 'PUYANG' ? puyangMeta.cols : mission.tiles[0]?.length ?? 8;
     const slotsToSpawnRaw: FormationSlot[] =
       formationSlots.length > 0
         ? formationSlots.slice(0, MAX_DEPLOY_UNITS)
@@ -2740,12 +2834,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
             lane: idx % 10,
           }));
     const slotsToSpawn = slotsToSpawnRaw.filter((s) => Boolean(roster[s.heroId] && HERO_TEMPLATES[s.heroId]));
-    const spawnPositions = resolveBattleSpawnPositions({
-      allySlots: slotsToSpawn,
-      enemies: mission.enemies,
-      cols: initCols,
-      rows: initRows,
-    });
+    const spawnPositions =
+      openWorldBiome === 'PUYANG'
+        ? resolvePuyangSpawnPositions({
+            meta: puyangMeta,
+            allyCount: slotsToSpawn.length,
+            enemies: mission.enemies,
+          })
+        : resolveBattleSpawnPositions({
+            allySlots: slotsToSpawn,
+            enemies: mission.enemies,
+            cols: initCols,
+            rows: initRows,
+          });
 
     const {
       atkPct: synAtkPct,
@@ -3587,9 +3688,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [hoveredCell, setHoveredCell] = useState<{ x: number; y: number } | null>(null);
   const [pinnedTileCoords, setPinnedTileCoords] = useState<{ x: number; y: number } | null>(null);
   const [showRightInspector, setShowRightInspector] = useState(true);
-  const [boardZoom, setBoardZoom] = useState<number>(() =>
-    compact || compactLandscape ? INITIAL_COMPACT_ZOOM : INITIAL_TACTICAL_ZOOM
-  );
+  const [boardZoom, setBoardZoom] = useState<number>(() => {
+    if (openWorldBiome === 'PUYANG') {
+      return compact || compactLandscape ? 0.68 : 0.88;
+    }
+    return compact || compactLandscape ? INITIAL_COMPACT_ZOOM : INITIAL_TACTICAL_ZOOM;
+  });
   const [boardPan, setBoardPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [boardViewportSize, setBoardViewportSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const boardViewportRef = useRef<HTMLDivElement | null>(null);
@@ -3686,27 +3790,97 @@ export const BattleView: React.FC<BattleViewProps> = ({
     };
   }, []);
 
-  const boardCameraLayout = useMemo(
-    () =>
-      computeBattleBoardLayout({
-        vpW: boardViewportSize.w,
-        vpH: boardViewportSize.h,
-        cols,
-        rows,
-        zoom: boardZoom,
-        compact: compact || compactLandscape,
-        panX: boardPan.x,
-        panY: boardPan.y,
-      }),
-    [boardViewportSize.w, boardViewportSize.h, cols, rows, boardZoom, compact, compactLandscape, boardPan.x, boardPan.y]
-  );
+  // Staggered Turn-1 spawnRemaining countdown so both 6×3 red spawn borders display then fade out in 0.3s at 0
+  useEffect(() => {
+    if (openWorldBiome !== 'PUYANG') return;
+    if (allySpawnRemaining <= 0 && enemySpawnRemaining <= 0) return;
+    const timer = window.setTimeout(() => {
+      setAllySpawnRemaining((v) => (v > 0 ? v - 1 : 0));
+      setEnemySpawnRemaining((v) => (v > 0 ? v - 1 : 0));
+    }, 110);
+    return () => window.clearTimeout(timer);
+  }, [openWorldBiome, allySpawnRemaining, enemySpawnRemaining]);
+
+  const boardCameraLayout = useMemo(() => {
+    if (openWorldBiome === 'PUYANG') {
+      const vpW = Math.max(0, Math.floor(boardViewportSize.w));
+      const vpH = Math.max(0, Math.floor(boardViewportSize.h));
+      if (vpW <= 0 || vpH <= 0) {
+        return {
+          ready: false,
+          zoom: boardZoom,
+          layoutW: PUYANG_WORLD_W,
+          layoutH: PUYANG_WORLD_H,
+          renderScale: boardZoom,
+          visualW: PUYANG_WORLD_W * boardZoom,
+          visualH: PUYANG_WORLD_H * boardZoom,
+          minPanX: 0,
+          maxPanX: 0,
+          minPanY: 0,
+          maxPanY: 0,
+          panX: 0,
+          panY: 0,
+        };
+      }
+      // Ensure zoom never exposes blank margins outside 2400×1800 world
+      const minCoverZoom = Math.max(0.45, vpW / PUYANG_WORLD_W, vpH / PUYANG_WORLD_H);
+      const safeZoom = Math.max(minCoverZoom, Math.min(2.2, boardZoom));
+      const visualW = PUYANG_WORLD_W * safeZoom;
+      const visualH = PUYANG_WORLD_H * safeZoom;
+      const minPanX = Math.min(0, Math.floor(vpW - visualW));
+      const maxPanX = 0;
+      const minPanY = Math.min(0, Math.floor(vpH - visualH));
+      const maxPanY = 0;
+      const panX = Math.max(minPanX, Math.min(maxPanX, Number.isFinite(boardPan.x) ? boardPan.x : 0));
+      const panY = Math.max(minPanY, Math.min(maxPanY, Number.isFinite(boardPan.y) ? boardPan.y : 0));
+      return {
+        ready: true,
+        zoom: safeZoom,
+        layoutW: PUYANG_WORLD_W,
+        layoutH: PUYANG_WORLD_H,
+        renderScale: safeZoom,
+        visualW,
+        visualH,
+        minPanX,
+        maxPanX,
+        minPanY,
+        maxPanY,
+        panX,
+        panY,
+      };
+    }
+    return computeBattleBoardLayout({
+      vpW: boardViewportSize.w,
+      vpH: boardViewportSize.h,
+      cols,
+      rows,
+      zoom: boardZoom,
+      compact: compact || compactLandscape,
+      panX: boardPan.x,
+      panY: boardPan.y,
+    });
+  }, [openWorldBiome, boardViewportSize.w, boardViewportSize.h, cols, rows, boardZoom, compact, compactLandscape, boardPan.x, boardPan.y]);
+
+  // Initial camera focus on battle start: southern ally spawn zone + wooden bridge (NOT map center)
+  useEffect(() => {
+    if (openWorldBiome !== 'PUYANG' || puyangInitCameraDoneRef.current) return;
+    if (!boardCameraLayout.ready) return;
+    puyangInitCameraDoneRef.current = true;
+    const focusPanX = boardViewportSize.w / 2 - PUYANG_INITIAL_CAMERA_CENTER.x * boardCameraLayout.renderScale;
+    const focusPanY = boardViewportSize.h / 2 - PUYANG_INITIAL_CAMERA_CENTER.y * boardCameraLayout.renderScale;
+    setBoardPan({
+      x: Math.max(boardCameraLayout.minPanX, Math.min(boardCameraLayout.maxPanX, focusPanX)),
+      y: Math.max(boardCameraLayout.minPanY, Math.min(boardCameraLayout.maxPanY, focusPanY)),
+    });
+  }, [openWorldBiome, boardCameraLayout.ready, boardCameraLayout.renderScale, boardCameraLayout.minPanX, boardCameraLayout.maxPanX, boardCameraLayout.minPanY, boardCameraLayout.maxPanY, boardViewportSize.w, boardViewportSize.h]);
 
   useEffect(() => {
     if (!boardCameraLayout.ready) return;
+    if (openWorldBiome === 'PUYANG' && !puyangInitCameraDoneRef.current) return;
     if (boardPan.x !== boardCameraLayout.panX || boardPan.y !== boardCameraLayout.panY) {
       setBoardPan({ x: boardCameraLayout.panX, y: boardCameraLayout.panY });
     }
-  }, [boardCameraLayout.ready, boardCameraLayout.panX, boardCameraLayout.panY, boardPan.x, boardPan.y]);
+  }, [openWorldBiome, boardCameraLayout.ready, boardCameraLayout.panX, boardCameraLayout.panY, boardPan.x, boardPan.y]);
   const [battleCry, setBattleCry] = useState<string | null>(null);
   const [floatingPopups, setFloatingPopups] = useState<FloatingPopup[]>([]);
   const [flashingUids, setFlashingUids] = useState<Record<string, boolean>>({});
@@ -11943,6 +12117,23 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   {isCompactBar && <span>도감</span>}
                 </button>
 
+                {openWorldBiome === 'PUYANG' && (
+                  <button
+                    type="button"
+                    data-testid="toggle-mounted-token-style"
+                    onClick={() => setUseMountedTokenStyle((v) => !v)}
+                    title="진형 기마 말토큰 / 초상화 카드 전환"
+                    className={`inline-flex items-center gap-0.5 ${btnPad} rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                      useMountedTokenStyle
+                        ? 'bg-[#4E2A1A] border-[#D9B15E] text-[#FFF3D1]'
+                        : 'bg-[#20252E] border-transparent text-[#C8BEB0] hover:bg-[#2C3340]'
+                    }`}
+                  >
+                    <Compass className="w-3 h-3" />
+                    {useMountedTokenStyle ? '진형토큰' : '카드'}
+                  </button>
+                )}
+
                 <div className="inline-flex items-center gap-0.5 rounded border border-[#4E3B28] bg-[#19140E] px-1 py-[1px] shrink-0">
                   <button
                     type="button"
@@ -11982,25 +12173,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
               </div>
             );
 
-            if (isCompactBar) {
+            if (openWorldBiome === 'PUYANG' || isCompactBar) {
               return (
-                <div className="w-full rounded bg-gradient-to-b from-[#2B2219] to-[#1A140F] border border-[#9E7E4C] px-1 py-[2px] shadow-md space-y-[2px]">
-                  {/* Row 1: Faction summary + PRIMARY actions ALWAYS visible & tappable */}
-                  <div className="min-w-0 w-full flex items-center justify-between gap-1 overflow-x-auto no-scrollbar">
+                <div className="min-w-0 w-full h-[34px] max-h-[36px] flex items-center justify-between gap-1 rounded bg-gradient-to-b from-[#2B2219] to-[#1A140F] border border-[#9E7E4C] px-1 py-0 shadow-md overflow-x-auto no-scrollbar shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     {factionCluster}
-                    {primaryControls}
                   </div>
-                  {/* Row 2: Utility tools + Zoom + Merit + Weather forecast (scroll-safe) */}
-                  <div className="min-w-0 w-full flex items-center justify-between gap-1.5 border-t border-[#4B3926]/65 pt-[2px] overflow-x-auto no-scrollbar">
+                  <div className="flex items-center gap-1 shrink-0">
                     {utilityControls}
-                    {meritWeatherCluster}
+                    {primaryControls}
                   </div>
                 </div>
               );
             }
 
             return (
-              <div className="min-w-0 w-full flex items-center justify-between gap-1.5 rounded bg-gradient-to-b from-[#2B2219] to-[#1A140F] border border-[#9E7E4C] px-1.5 py-[3px] shadow-md overflow-x-auto no-scrollbar">
+              <div className="min-w-0 w-full h-[34px] max-h-[36px] flex items-center justify-between gap-1.5 rounded bg-gradient-to-b from-[#2B2219] to-[#1A140F] border border-[#9E7E4C] px-1.5 py-0 shadow-md overflow-x-auto no-scrollbar shrink-0">
                 <div className="flex items-center gap-1.5 shrink-0">
                   {factionCluster}
                   <div className="hidden lg:flex items-center">{meritWeatherCluster}</div>
@@ -12412,21 +12600,42 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }}
             className="relative flex-1 min-w-0 min-h-0 overflow-hidden touch-none select-none rounded-md border-2 border-[#A88652] bg-[#1F261A]"
           >
+            {/* Viewport-only DPR Canvas2D renderer for 2400×1800 Puyang world (Terrain -> 6×3 Respawn -> Fortresses) */}
+            {openWorldBiome === 'PUYANG' && boardCameraLayout.ready && (
+              <BattlePuyangCanvas
+                meta={puyangMeta}
+                camX={-boardCameraLayout.panX / boardCameraLayout.renderScale}
+                camY={-boardCameraLayout.panY / boardCameraLayout.renderScale}
+                zoom={boardCameraLayout.renderScale}
+                vpW={boardViewportSize.w}
+                vpH={boardViewportSize.h}
+                allySpawnRemaining={allySpawnRemaining}
+                enemySpawnRemaining={enemySpawnRemaining}
+              />
+            )}
+
             {/* Board wrapper (screen shake disabled for zero-jitter, lag-free rendering) */}
-            <div className="w-full h-full">
+            <div className="relative z-[2] w-full h-full">
             <div
               data-testid="battle-board-grid"
-              className="relative grid gap-0 p-0"
+              className={openWorldBiome === 'PUYANG' ? 'relative p-0' : 'relative grid gap-0 p-0'}
               style={
                 boardCameraLayout.ready
-                  ? {
-                      width: `${boardCameraLayout.layoutW}px`,
-                      height: `${boardCameraLayout.layoutH}px`,
-                      gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-                      gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
-                      transform: `translate3d(${boardCameraLayout.panX}px, ${boardCameraLayout.panY}px, 0) scale(${boardCameraLayout.renderScale})`,
-                      transformOrigin: '0 0',
-                    }
+                  ? openWorldBiome === 'PUYANG'
+                    ? {
+                        width: `${PUYANG_WORLD_W}px`,
+                        height: `${PUYANG_WORLD_H}px`,
+                        transform: `translate3d(${boardCameraLayout.panX}px, ${boardCameraLayout.panY}px, 0) scale(${boardCameraLayout.renderScale})`,
+                        transformOrigin: '0 0',
+                      }
+                    : {
+                        width: `${boardCameraLayout.layoutW}px`,
+                        height: `${boardCameraLayout.layoutH}px`,
+                        gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                        gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+                        transform: `translate3d(${boardCameraLayout.panX}px, ${boardCameraLayout.panY}px, 0) scale(${boardCameraLayout.renderScale})`,
+                        transformOrigin: '0 0',
+                      }
                   : {
                       width: '100%',
                       height: '100%',
@@ -12436,9 +12645,32 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     }
               }
             >
-              {/* Seamless painted terrain backdrop matching classical Three Kingdoms battlefields (Photos 3, 4, 6, 7) */}
-              <BattleTerrainBackdrop tiles={tiles} cols={cols} rows={rows} biome={openWorldBiome} />
+              {/* Non-Puyang biomes keep their seamless painted terrain backdrop */}
+              {openWorldBiome !== 'PUYANG' && (
+                <BattleTerrainBackdrop
+                  tiles={tiles}
+                  cols={cols}
+                  rows={rows}
+                  biome={openWorldBiome}
+                  puyangMeta={null}
+                />
+              )}
           {gridCells.map(({ x, y, tileKey }) => {
+              // Viewport-cull 40×30 Puyang DOM tiles for buttery 60fps mobile panning
+              if (openWorldBiome === 'PUYANG' && boardCameraLayout.ready) {
+                const camX = -boardCameraLayout.panX / boardCameraLayout.renderScale;
+                const camY = -boardCameraLayout.panY / boardCameraLayout.renderScale;
+                const visW = boardViewportSize.w / boardCameraLayout.renderScale;
+                const visH = boardViewportSize.h / boardCameraLayout.renderScale;
+                const minCol = Math.max(0, Math.floor(camX / PUYANG_TILE_SIZE) - 1);
+                const maxCol = Math.min(cols - 1, Math.ceil((camX + visW) / PUYANG_TILE_SIZE) + 1);
+                const minRow = Math.max(0, Math.floor(camY / PUYANG_TILE_SIZE) - 1);
+                const maxRow = Math.min(rows - 1, Math.ceil((camY + visH) / PUYANG_TILE_SIZE) + 1);
+                const hasUnitHere = aliveUnitByCoord.has(tileKey);
+                if (!hasUnitHere && (x < minCol || x > maxCol || y < minRow || y > maxRow)) {
+                  return null;
+                }
+              }
               const terrain = tiles[y]?.[x] ?? 'PLAIN';
               const tInfo = TERRAIN_INFO[terrain];
               const unit = aliveUnitByCoord.get(tileKey);
@@ -12602,7 +12834,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 else if (x > selectedUnit.x) moveDir = 'R';
               }
 
-              return (
+              const cellNode = (
                 <BattleGridCell
                   key={tileKey}
                   x={x}
@@ -12631,6 +12863,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   coopTone={coopBadge?.tone}
                   hasUnitTerrainMod={Boolean(unitTerrainMod)}
                   unitTerrainDefBonusPct={unitTerrainMod?.defBonusPct}
+                  unitTerrainAtkModPct={unitTerrainMod?.atkModPct}
+                  unitTerrainMoveCost={unitTerrainMod?.moveCost}
                   hoveredEmptyModShortBadge={hoveredEmptyMod?.shortBadge}
                   unitFormIdForTile={unitFormIdForTile}
                   isUnitFocused={isUnitFocused}
@@ -12655,17 +12889,38 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   attackIsRanged={attackIsRanged}
                   bridgeOrientation={bridgeOrientation}
                   roadHint={
+                    openWorldBiome !== 'PUYANG' &&
                     terrain === 'PLAIN' &&
                     (y === Math.floor(rows / 2) ||
                       tiles[y]?.[x - 1] === 'FORTRESS' ||
                       tiles[y]?.[x + 1] === 'FORTRESS')
                   }
                   moveDir={moveDir}
+                  isEnemySpawnZone={false}
+                  isAllySpawnZone={false}
+                  useMountedTokenStyle={openWorldBiome === 'PUYANG' && useMountedTokenStyle}
                   onCellClick={stableCellClick}
                   onCellHover={stableCellHover}
                   onCellLeave={stableCellLeave}
                 />
               );
+              if (openWorldBiome === 'PUYANG') {
+                return (
+                  <div
+                    key={tileKey}
+                    style={{
+                      position: 'absolute',
+                      left: `${x * PUYANG_TILE_SIZE}px`,
+                      top: `${y * PUYANG_TILE_SIZE}px`,
+                      width: `${PUYANG_TILE_SIZE}px`,
+                      height: `${PUYANG_TILE_SIZE}px`,
+                    }}
+                  >
+                    {cellNode}
+                  </div>
+                );
+              }
+              return cellNode;
           })}
 
           {/* BOARD-WIDE ATTACK TRAJECTORIES (ARROW VOLLEYS, CAVALRY WAKES, SPEAR LANCES, BLADE WAVES, ARCANE BEAMS) */}
@@ -13052,6 +13307,89 @@ export const BattleView: React.FC<BattleViewProps> = ({
           )}
 
           {/* Center phase curtain, tactic popup banner, actor ribbon, troop cut-in, horse cut-in, and skill dialogue cut-in removed per user request & lag optimization */}
+
+          {/* Top-Left 110×82px Antique Bronze Puyang Minimap (replaces 지도 button slot) */}
+          {openWorldBiome === 'PUYANG' && (
+            showPuyangMinimap ? (
+              <div className="pointer-events-auto absolute top-1.5 left-1.5 z-[30]">
+                <BattlePuyangMinimap
+                  meta={puyangMeta}
+                  tiles={tiles}
+                  units={units}
+                  battleTitle={mission.title?.includes('복양') ? '복양' : mission.region || '복양'}
+                  selectedUid={selectedUid}
+                  allySpawnRemaining={allySpawnRemaining}
+                  enemySpawnRemaining={enemySpawnRemaining}
+                  viewportRect={
+                    boardCameraLayout.ready && boardCameraLayout.visualW > 0 && boardCameraLayout.visualH > 0
+                      ? {
+                          xPct: Math.max(0, Math.min(1, -boardCameraLayout.panX / boardCameraLayout.visualW)),
+                          yPct: Math.max(0, Math.min(1, -boardCameraLayout.panY / boardCameraLayout.visualH)),
+                          wPct: Math.min(1, boardViewportSize.w / boardCameraLayout.visualW),
+                          hPct: Math.min(1, boardViewportSize.h / boardCameraLayout.visualH),
+                        }
+                      : null
+                  }
+                  onJumpToNormalized={(normX, normY) => {
+                    if (!boardCameraLayout.ready) return;
+                    const targetPanX = boardViewportSize.w / 2 - normX * boardCameraLayout.visualW;
+                    const targetPanY = boardViewportSize.h / 2 - normY * boardCameraLayout.visualH;
+                    setBoardPan({
+                      x: Math.max(boardCameraLayout.minPanX, Math.min(boardCameraLayout.maxPanX, targetPanX)),
+                      y: Math.max(boardCameraLayout.minPanY, Math.min(boardCameraLayout.maxPanY, targetPanY)),
+                    });
+                  }}
+                  onToggleCollapse={() => setShowPuyangMinimap(false)}
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowPuyangMinimap(true)}
+                className="pointer-events-auto absolute top-1.5 left-1.5 z-[30] px-2 py-1 rounded bg-[#2A2014]/92 border border-[#A88652] text-[10px] font-bold text-[#F2D591] hover:bg-[#3B2D1C] cursor-pointer shadow"
+              >
+                지도
+              </button>
+            )
+          )}
+
+          {/* Subtle Unboxed Terrain Legend Strip along bottom center (desktop only to keep mobile landscape open) */}
+          {openWorldBiome === 'PUYANG' && !compact && !compactLandscape && (
+            <div
+              aria-label="지형 범례"
+              className="pointer-events-auto absolute bottom-1.5 left-1/2 -translate-x-1/2 z-[26] flex items-center gap-2.5 px-3 py-1 rounded bg-[#14110C]/82 border border-[#6E5632]/65 text-[10px] text-[#EDE2C8] whitespace-nowrap shadow"
+            >
+              <span title="이동 소모 1 · 기병 공격 +10% · 궁병 +5%" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#7C943B] border border-black/40" />평지</span>
+              <span title="방어 +12% · 회피 +15% · 창/궁 +8% · 책사 +6% · 기병 -12%/이동2" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#366424] border border-black/40" />숲</span>
+              <span title="방어 +4% · 수(水)/전선 +12%/이동1 · 책사 +8% · 기병 -5%/이동2" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#1EB5AF] border border-black/40" />물가</span>
+              <span title="이동3 · 기병 -20%/돌격불가 · 일반 -10% · 책사 +4% · 수(水)/전선 +6%/이동2" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#A898AF] border border-black/40" />늪(안개)</span>
+              <span title="방어 +18% · 이동2 · 궁/창 +12% · 기병 -15%" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#8E8462] border border-black/40" />산</span>
+              <span title="방어 +25% · 턴 회복 +6% · 궁병 사거리 +1" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#24529B] border border-[#FACC15]" />성채</span>
+              <span title="평지 판정 · 이동 소모 1" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#A67A44] border border-[#4F3315]" />다리</span>
+              <span title="6×3 리스폰 구역 (전원 등장 시 자동 소멸)" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#DC3220]/35 border border-[#FF5A36]" />리스폰</span>
+            </div>
+          )}
+
+          {/* Fixed 56×56px Circular Dark-Emerald Retreat Button matching "떠나다" in IMG_8931 & IMG_8934 */}
+          {openWorldBiome === 'PUYANG' && (
+            <button
+              type="button"
+              data-testid="puyang-retreat-circle-btn"
+              onClick={() => {
+                endedRef.current = true;
+                clearAllBattleTimers();
+                onRetreat();
+              }}
+              title="전장 이탈(퇴각)"
+              className="pointer-events-auto absolute bottom-2 right-2 z-[30] w-[56px] h-[56px] rounded-full border-2 border-[#6BB25B] flex items-center justify-center text-[11px] font-bold text-[#F1F8EC] cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.75),inset_0_2px_6px_rgba(140,220,120,0.3)] transition-transform hover:scale-105 active:scale-95"
+              style={{
+                background: 'radial-gradient(circle at 35% 30%, #3F6F31 0%, #1F3E19 65%, #11240E 100%)',
+                textShadow: '0 1px 2px #000',
+              }}
+            >
+              떠나다
+            </button>
+          )}
           </div>
 
           {/* Persistent Classic Right-Side Unit Inspector Card (Desktop >= xl, collapsible for wider battlefield) */}

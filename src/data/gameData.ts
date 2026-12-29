@@ -3149,7 +3149,7 @@ export const TERRAIN_INFO: Record<
     defBonus: 0,
     evadeBonus: 0,
     moveCost: 1,
-    desc: '장애물이 없는 개활지입니다. 기병 병종 공격력·돌격 +10%.',
+    desc: '이동 소모 1. 기병 공격·돌격 +10%, 궁병 공격 +5%.',
     tileBg: 'rgba(28, 24, 18, 0.16)',
   },
   FOREST: {
@@ -3157,7 +3157,7 @@ export const TERRAIN_INFO: Record<
     defBonus: 12,
     evadeBonus: 15,
     moveCost: 1,
-    desc: '방어 +12%, 회피 +15%, 궁병 사거리 +1. 화공(火) 피격 시 피해 +25% 증폭.',
+    desc: '방어 +12%, 회피 +15%. 창·궁 +8%, 책사 +6%, 보병 +4% / 기병 공격 -12%·이동 소모 2.',
     tileBg: 'rgba(18, 66, 38, 0.30)',
   },
   MOUNTAIN: {
@@ -3173,7 +3173,7 @@ export const TERRAIN_INFO: Record<
     defBonus: -5,
     evadeBonus: 0,
     moveCost: 2,
-    desc: '이동 소모 2. 수(水) 속성 책략 피해가 +15% 상승합니다.',
+    desc: '수(水)/전선 공격 +15%·이동 소모 1, 책사 +10% / 기병 -12%·이동 3, 일반 -5%·이동 2.',
     tileBg: 'rgba(18, 72, 118, 0.34)',
   },
   WATERSIDE: {
@@ -3181,7 +3181,7 @@ export const TERRAIN_INFO: Record<
     defBonus: 4,
     evadeBonus: 8,
     moveCost: 1,
-    desc: '방어 +4%, 회피 +8%. 수(水) 위력 +12% · 화공 피해 -15% · 수속성/전선 턴 회복 +3%.',
+    desc: '방어 +4%, 회피 +8%. 수(水)/전선 공격 +12%·이동 1, 책사 +8% / 기병 -5%·이동 2.',
     tileBg: 'rgba(34, 116, 134, 0.28)',
   },
   SWAMP: {
@@ -3189,7 +3189,7 @@ export const TERRAIN_INFO: Record<
     defBonus: -8,
     evadeBonus: -5,
     moveCost: 3,
-    desc: '이동 소모 3(험지). 기병 공격 -20%·돌격 불가·턴 종료 둔화 · 화공 -20% · 비수속성 병력 -3%.',
+    desc: '안개낀 늪지(이동 소모 3). 기병 공격 -20%·돌격 불가, 일반 -10%, 책사 +4%, 수(水)/전선 +6%·이동 2.',
     tileBg: 'rgba(54, 72, 42, 0.42)',
   },
   FORTRESS: {
