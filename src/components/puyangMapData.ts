@@ -1,4 +1,4 @@
-import { MissionDef, TerrainType } from '../types/game';
+import { BattleUnit, MissionDef, TerrainType } from '../types/game';
 
 /** Canonical Puyang (복양) world dimensions — 40×30 logical tiles of 60×60 px each */
 export const PUYANG_WORLD_W = 2400;
@@ -7,6 +7,12 @@ export const PUYANG_TILE_SIZE = 60;
 export const PUYANG_COLS = 40;
 export const PUYANG_ROWS = 30;
 
+export const PUYANG_SPAWN_GRID_COLS = 6;
+export const PUYANG_SPAWN_GRID_ROWS = 3;
+
+/** Minimum separation in world pixels (15 logical tiles) required between Wave 2 spawn and any living ally */
+export const PUYANG_WAVE2_MIN_ALLY_DIST_PX = 900;
+
 export interface WorldRect {
   x: number;
   y: number;
@@ -14,47 +20,64 @@ export interface WorldRect {
   h: number;
 }
 
-/** Exact landmark & spawn rectangles specified for the Puyang battlefield */
-export const PUYANG_NORTH_FORT_RECT: WorldRect = {
-  x: 920,
-  y: 120,
-  w: 160,
-  h: 120,
+/**
+ * Diagonal-corner 6×3 red respawn zones (exact coordinates from spec):
+ * - Ally base (top-left extreme corner): x 60~420, y 60~240
+ * - Enemy Wave 1 base (bottom-right extreme corner): x 1980~2340, y 1560~1740
+ */
+export const PUYANG_ALLY_SPAWN_RECT: WorldRect = {
+  x: 60,
+  y: 60,
+  w: 360,
+  h: 180,
 };
 
 export const PUYANG_ENEMY_SPAWN_RECT: WorldRect = {
-  x: 1120,
-  y: 260,
-  w: 600,
-  h: 300,
+  x: 1980,
+  y: 1560,
+  w: 360,
+  h: 180,
 };
 
-export const PUYANG_ALLY_SPAWN_RECT: WorldRect = {
-  x: 780,
-  y: 1220,
-  w: 600,
-  h: 300,
-};
+/**
+ * Outer perimeter candidate 6×3 spawn zones (360×180 each) for Enemy Wave 2 reinforcements.
+ * At trigger time, only candidates strictly >= 900px (15 logical tiles) from EVERY living ally unit are eligible.
+ */
+export const PUYANG_WAVE2_CANDIDATE_RECTS: WorldRect[] = [
+  // Top-right corner
+  { x: 1960, y: 80, w: 360, h: 180 },
+  // Mid-east outer flank
+  { x: 1980, y: 660, w: 360, h: 180 },
+  // Bottom-right outer base (classic reinforcement lane)
+  { x: 1980, y: 1560, w: 360, h: 180 },
+  // South-center outer flank
+  { x: 1220, y: 1560, w: 360, h: 180 },
+  // Bottom-left outer corner
+  { x: 80, y: 1540, w: 360, h: 180 },
+  // North-center-east outer edge
+  { x: 1320, y: 60, w: 360, h: 180 },
+];
 
-export const PUYANG_SPAWN_GRID_COLS = 6;
-export const PUYANG_SPAWN_GRID_ROWS = 3;
-
-/** Wooden plank bridge spanning the diagonal southern river */
+/** Wooden plank bridge spanning the diagonal central river */
 export const PUYANG_BRIDGE_RECT: WorldRect = {
-  x: 1020,
-  y: 840,
-  w: 120,
-  h: 255,
+  x: 1120,
+  y: 785,
+  w: 130,
+  h: 235,
 };
 
-/** Initial camera focus shows southern ally spawn zone + wooden bridge (NOT map center) */
+/**
+ * Initial camera focus on battle start at 100% zoom:
+ * Highlights the top-left Ally Citadel and the ally soldier-cluster formation marching out.
+ */
 export const PUYANG_INITIAL_CAMERA_CENTER = {
-  x: 1080,
-  y: 1160,
+  x: 345,
+  y: 235,
 };
 
 export interface PuyangFortressDef {
   id: string;
+  faction: 'ALLY' | 'ENEMY';
   x: number;
   y: number;
   w: number;
@@ -71,6 +94,36 @@ export interface PuyangSwampDef {
   ry: number;
   rotation: number;
 }
+
+/**
+ * EXACTLY TWO citadels facing each other across the entire map diagonal:
+ * - Ally Citadel: nestled directly inside the top-left base next to the ally 6×3 spawn (x:60~420, y:60~240)
+ * - Enemy Citadel: nestled directly inside the bottom-right base next to the enemy 6×3 spawn (x:1980~2340, y:1560~1740)
+ */
+export const PUYANG_FORTRESSES: PuyangFortressDef[] = [
+  {
+    id: 'puyang_ally_citadel',
+    faction: 'ALLY',
+    x: 438,
+    y: 76,
+    w: 156,
+    h: 120,
+    tileX: Math.floor((438 + 78) / PUYANG_TILE_SIZE),
+    tileY: Math.floor((76 + 60) / PUYANG_TILE_SIZE),
+    isPrimaryNorth: true,
+  },
+  {
+    id: 'puyang_enemy_citadel',
+    faction: 'ENEMY',
+    x: 1806,
+    y: 1604,
+    w: 156,
+    h: 120,
+    tileX: Math.floor((1806 + 78) / PUYANG_TILE_SIZE),
+    tileY: Math.floor((1604 + 60) / PUYANG_TILE_SIZE),
+    isPrimaryNorth: false,
+  },
+];
 
 export interface PuyangMapMeta {
   worldW: number;
@@ -90,6 +143,7 @@ export interface PuyangMapMeta {
   enemySpawnKeys: Set<string>;
   allySpawnCoords: { x: number; y: number }[];
   allySpawnKeys: Set<string>;
+  wave2CandidateRects: WorldRect[];
   swampClusters: PuyangSwampDef[];
   northRiverCenterPts: { x: number; y: number }[];
   southRiverCenterPts: { x: number; y: number }[];
@@ -121,105 +175,95 @@ export function puyangValueNoise(x: number, y: number): number {
 }
 
 /**
- * Diagonal turquoise southern river centerline Y for any world X in [0..2400].
- * Runs diagonally from lower-left (near y=1090) across the wooden bridge at (1080, 965)
- * and curves upward toward the right edge (near y=730), matching IMG_8931 & IMG_8934.
+ * Diagonal turquoise/deep-jade central river dividing the top-left ally half from the bottom-right enemy half.
+ * Sweeps from lower-left (near y=1260) through the wooden bridge (1185, 902) up toward the upper-right (near y=540).
  */
 export function getPuyangSouthRiverY(wx: number): number {
   const t = Math.max(0, Math.min(1, wx / PUYANG_WORLD_W));
-  const diag = 1105 - t * 355;
-  const bend1 = Math.sin(t * Math.PI * 2.1 - 0.55) * 62;
-  const bend2 = Math.cos(t * Math.PI * 4.2 + 0.9) * 18;
+  const diag = 1265 - t * 725;
+  const bend1 = Math.sin(t * Math.PI * 2.1 - 0.35) * 64;
+  const bend2 = Math.cos(t * Math.PI * 4.0 + 0.8) * 20;
   return diag + bend1 + bend2;
 }
 
-/** Half-width of the southern diagonal river in world pixels */
+/** Half-width of the central diagonal river in world pixels */
 export function getPuyangSouthRiverHalfWidth(wx: number): number {
   const t = Math.max(0, Math.min(1, wx / PUYANG_WORLD_W));
-  return 92 + Math.sin(t * Math.PI * 3.0 + 0.4) * 18;
+  return 88 + Math.sin(t * Math.PI * 3.0 + 0.3) * 18;
 }
 
 /**
- * Northern diagonal river & bay centerline Y for any world X in [0..2400].
- * Sweeps from top-right diagonal toward the northern fortress edge (x=920..1080, y=120..240)
- * and widens into a turquoise bay at the top-left/top-center edge matching IMG_8934.
+ * Secondary outer northern tributary bending far out around the upper-right edge
+ * (keeps the top-left ally citadel & 6×3 spawn 100% dry and open!).
  */
 export function getPuyangNorthRiverY(wx: number): number {
   const t = Math.max(0, Math.min(1, wx / PUYANG_WORLD_W));
-  // Lower on the far left (near y=310), curves tightly under the north fortress edge (y≈100) then bends down-right
-  const base = 240 - Math.sin(t * Math.PI * 1.15) * 155 + t * 255;
-  const bend = Math.sin(t * Math.PI * 3.1 + 1.1) * 38;
-  return Math.max(40, Math.min(620, base + bend));
+  // Far north/northeast bay only dipping below y=0 around x > 1400
+  const base = -140 + Math.pow(Math.max(0, t - 0.35) / 0.65, 1.35) * 510;
+  const bend = Math.sin(t * Math.PI * 3.2 + 0.8) * 32;
+  return base + bend;
 }
 
 export function getPuyangNorthRiverHalfWidth(wx: number): number {
   const t = Math.max(0, Math.min(1, wx / PUYANG_WORLD_W));
-  // Slightly wider turquoise cove in the upper-right & upper-left corners (matching IMG_8934)
-  return 88 + Math.cos(t * Math.PI * 2.3) * 24;
+  return 74 + Math.cos(t * Math.PI * 2.2) * 18;
 }
 
 /**
- * Checks whether a world coordinate lies inside the lower-left or lower-right
- * rocky mountain cliffs flanking the southern plain (matching IMG_8931).
+ * Rocky mountain ridges placed along outer non-spawn flanks (south-west corner edge & north-east upper crest)
+ * so BOTH diagonal spawn zones (top-left & bottom-right) stay completely clear and spacious.
  */
 export function isInPuyangRockyCliff(wx: number, wy: number): boolean {
-  // South-west jagged cliff ridge
-  const swEdgeX = 560 - Math.max(0, (1800 - wy) * 0.72) + Math.sin(wy * 0.015) * 36;
-  const swEdgeY = 1235 + Math.max(0, (wx - 110) * 0.65) + Math.cos(wx * 0.014) * 32;
-  if (wx < swEdgeX && wy > swEdgeY && wy > 1200) return true;
+  // West-southwest jagged cliff shoulder (above bottom-left wave2 candidate)
+  const wEdge = Math.hypot((wx - 110) / 170, (wy - 960) / 210);
+  if (wEdge < 0.92 + Math.sin(wy * 0.025) * 0.14) return true;
 
-  // South-east jagged cliff ridge
-  const seEdgeX = 1835 + Math.max(0, (1800 - wy) * 0.56) + Math.sin(wy * 0.013 + 1.2) * 34;
-  const seEdgeY = 1175 + Math.max(0, (2260 - wx) * 0.55) + Math.cos(wx * 0.015 + 0.7) * 30;
-  if (wx > seEdgeX && wy > seEdgeY && wy > 1160) return true;
+  // East-upper rocky outcrop flanking river bend
+  const eEdge = Math.hypot((wx - 2290) / 165, (wy - 1160) / 190);
+  if (eEdge < 0.92 + Math.cos(wy * 0.022) * 0.14) return true;
 
   return false;
 }
 
-/** Main winding ochre dirt road polylines in world coordinates */
+/** Main winding ochre dirt road polylines connecting Ally Citadel → Central Bridge → Enemy Citadel */
 export const PUYANG_ROAD_POLYLINES: { x: number; y: number }[][] = [
-  // Winding main road: South ally spawn -> Bridge -> Central bend -> North enemy spawn -> North fortress gate
+  // Primary diagonal campaign highway: Ally Spawn/Citadel -> Central Meadow -> Wooden Bridge -> Enemy Meadow -> Enemy Citadel/Spawn
   [
-    { x: 1080, y: 1800 },
-    { x: 1075, y: 1520 },
-    { x: 1082, y: 1220 },
-    { x: 1080, y: 1090 },
-    { x: 1080, y: 840 },
-    { x: 1125, y: 710 },
-    { x: 1290, y: 635 },
-    { x: 1380, y: 550 },
-    { x: 1320, y: 425 },
-    { x: 1140, y: 315 },
-    { x: 1000, y: 235 },
+    { x: 240, y: 150 },
+    { x: 516, y: 205 },
+    { x: 740, y: 390 },
+    { x: 965, y: 615 },
+    { x: 1185, y: 785 },
+    { x: 1185, y: 1020 },
+    { x: 1365, y: 1215 },
+    { x: 1625, y: 1425 },
+    { x: 1884, y: 1664 },
+    { x: 2160, y: 1650 },
   ],
-  // Southern east-west supply road matching IMG_8931
+  // Northern western flank supply trail
   [
-    { x: 380, y: 1245 },
-    { x: 640, y: 1195 },
-    { x: 900, y: 1185 },
-    { x: 1080, y: 1195 },
-    { x: 1360, y: 1215 },
-    { x: 1680, y: 1175 },
-    { x: 2040, y: 1065 },
-    { x: 2390, y: 970 },
+    { x: 516, y: 205 },
+    { x: 420, y: 520 },
+    { x: 560, y: 740 },
+    { x: 965, y: 615 },
   ],
-  // Northern east branch toward eastern waterside outpost
+  // Southern eastern flank supply trail
   [
-    { x: 1290, y: 635 },
-    { x: 1560, y: 615 },
-    { x: 1820, y: 525 },
-    { x: 1960, y: 430 },
+    { x: 1185, y: 1020 },
+    { x: 1590, y: 1060 },
+    { x: 1860, y: 1290 },
+    { x: 1884, y: 1664 },
   ],
 ];
 
-/** Pale purple-gray misty swamp zones matching IMG_8934 */
+/** Muted gray-lavender muddy marshlands hugging inner river bends (matching reference screenshot) */
 export const PUYANG_SWAMP_CLUSTERS: PuyangSwampDef[] = [
-  // Prominent northeast river-bend misty marsh right beside enemy spawn & north river
-  { cx: 1825, cy: 365, rx: 245, ry: 135, rotation: -0.22 },
-  // Northwest misty shore near the primary north fortress
-  { cx: 610, cy: 365, rx: 235, ry: 115, rotation: 0.16 },
-  // Soft central-west marsh edge just above the diagonal southern river
-  { cx: 520, cy: 840, rx: 190, ry: 100, rotation: -0.18 },
+  // Prominent river-bend misty mudflat west-south of the bridge
+  { cx: 880, cy: 1045, rx: 220, ry: 118, rotation: -0.28 },
+  // Muddy gray-purple bank curving east-north of the bridge
+  { cx: 1520, cy: 760, rx: 235, ry: 125, rotation: -0.22 },
+  // Subtle northwest river-edge marsh bend
+  { cx: 1935, cy: 485, rx: 180, ry: 96, rotation: 0.14 },
 ];
 
 /** Computes minimum distance from world point (px, py) to any road polyline */
@@ -262,49 +306,30 @@ export function isInPuyangBridge(wx: number, wy: number): boolean {
   );
 }
 
-/** Strategic walled citadels matching the minimap yellow dots & IMG_8934 */
-export const PUYANG_FORTRESSES: PuyangFortressDef[] = [
-  {
-    id: 'puyang_north_citadel',
-    ...PUYANG_NORTH_FORT_RECT,
-    tileX: Math.floor((PUYANG_NORTH_FORT_RECT.x + PUYANG_NORTH_FORT_RECT.w / 2) / PUYANG_TILE_SIZE),
-    tileY: Math.floor((PUYANG_NORTH_FORT_RECT.y + PUYANG_NORTH_FORT_RECT.h / 2) / PUYANG_TILE_SIZE),
-    isPrimaryNorth: true,
-  },
-  {
-    id: 'puyang_center_citadel',
-    x: 1320,
-    y: 620,
-    w: 130,
-    h: 100,
-    tileX: 23,
-    tileY: 11,
-  },
-  {
-    id: 'puyang_east_citadel',
-    x: 1850,
-    y: 440,
-    w: 120,
-    h: 96,
-    tileX: 31,
-    tileY: 8,
-  },
-  {
-    id: 'puyang_sw_citadel',
-    x: 490,
-    y: 1230,
-    w: 126,
-    h: 98,
-    tileX: 9,
-    tileY: 21,
-  },
-];
+/** Checks if point is within a padded fortress footprint */
+export function isNearAnyPuyangFortress(wx: number, wy: number, pad = 28): boolean {
+  for (const f of PUYANG_FORTRESSES) {
+    if (wx >= f.x - pad && wx <= f.x + f.w + pad && wy >= f.y - pad && wy <= f.y + f.h + pad) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Checks if point is inside either corner spawn rect */
+export function isInRect(wx: number, wy: number, rect: WorldRect, pad = 0): boolean {
+  return (
+    wx >= rect.x - pad &&
+    wx <= rect.x + rect.w + pad &&
+    wy >= rect.y - pad &&
+    wy <= rect.y + rect.h + pad
+  );
+}
 
 /**
  * Generates the exact 40×30 (2400×1800, 60×60 tiles) Puyang (복양) tactical world metadata.
  */
 export function buildPuyangMapMeta(colsInput?: number, rowsInput?: number): PuyangMapMeta {
-  // Always honor canonical 40×30 Puyang logical grid when called without custom small-test overrides
   const useCanonical = !colsInput || !rowsInput || (colsInput >= 20 && rowsInput >= 12);
   const cols = useCanonical ? PUYANG_COLS : Math.max(8, Math.floor(colsInput));
   const rows = useCanonical ? PUYANG_ROWS : Math.max(6, Math.floor(rowsInput));
@@ -325,20 +350,20 @@ export function buildPuyangMapMeta(colsInput?: number, rowsInput?: number): Puya
       const wy = ((ty + 0.5) / rows) * worldH;
 
       // 1) Forests scattered naturally using multi-octave noise
-      const forestN = puyangValueNoise(wx * 0.0042, wy * 0.0042);
+      const forestN = puyangValueNoise(wx * 0.0044, wy * 0.0044);
       const roadDist = distanceToPuyangRoad(wx, wy);
-      if (forestN > 0.58 && roadDist > 72) {
+      if (forestN > 0.56 && roadDist > 76) {
         tiles[ty][tx] = 'FOREST';
       }
 
-      // 2) Misty purple-gray swamps (SWAMP)
+      // 2) Muted gray-lavender muddy swamps along river bends
       for (const sc of PUYANG_SWAMP_CLUSTERS) {
-        if (isInEllipse(wx, wy, sc, 0.96) && roadDist > 58) {
+        if (isInEllipse(wx, wy, sc, 0.96) && roadDist > 60) {
           tiles[ty][tx] = 'SWAMP';
         }
       }
 
-      // 3) Diagonal southern river & shallow waterside bank
+      // 3) Diagonal central river & shallow waterside bank
       const srY = getPuyangSouthRiverY(wx);
       const srHalf = getPuyangSouthRiverHalfWidth(wx);
       const srDist = Math.abs(wy - srY);
@@ -351,39 +376,55 @@ export function buildPuyangMapMeta(colsInput?: number, rowsInput?: number): Puya
         tiles[ty][tx] = 'WATERSIDE';
       }
 
-      // 4) Northern diagonal river & bay (keeps north fortress footprint dry/walkable)
-      const nrY = getPuyangNorthRiverY(wx);
-      const nrHalf = getPuyangNorthRiverHalfWidth(wx);
-      const nrDist = Math.abs(wy - nrY);
-      const insideNorthFort =
-        wx >= PUYANG_NORTH_FORT_RECT.x - 16 &&
-        wx <= PUYANG_NORTH_FORT_RECT.x + PUYANG_NORTH_FORT_RECT.w + 16 &&
-        wy >= PUYANG_NORTH_FORT_RECT.y - 16 &&
-        wy <= PUYANG_NORTH_FORT_RECT.y + PUYANG_NORTH_FORT_RECT.h + 16;
-      if (!insideNorthFort) {
-        if (nrDist < nrHalf * 0.68 || (wy < nrY - 12 && wx > 1700 && wy < 250)) {
-          tiles[ty][tx] = 'RIVER';
-        } else if (nrDist < nrHalf * 1.14) {
-          if (tiles[ty][tx] !== 'RIVER') tiles[ty][tx] = 'WATERSIDE';
+      // 4) Far northeast secondary tributary (strictly away from both spawn zones)
+      if (wx > 1420) {
+        const nrY = getPuyangNorthRiverY(wx);
+        if (nrY > -60) {
+          const nrHalf = getPuyangNorthRiverHalfWidth(wx);
+          const nrDist = Math.abs(wy - nrY);
+          if (nrDist < nrHalf * 0.68 || (wy < nrY - 12 && wx > 1950 && wy < 220)) {
+            tiles[ty][tx] = 'RIVER';
+          } else if (nrDist < nrHalf * 1.14) {
+            if (tiles[ty][tx] !== 'RIVER') tiles[ty][tx] = 'WATERSIDE';
+          }
         }
       }
 
       // 5) Winding ochre dirt roads stay clear & fast (moveCost = 1)
-      if (roadDist <= 54) {
+      if (roadDist <= 56) {
         roadKeys.add(keyOf(tx, ty));
         if (tiles[ty][tx] === 'FOREST' || tiles[ty][tx] === 'SWAMP') {
           tiles[ty][tx] = 'PLAIN';
         }
       }
 
-      // 6) Rugged southern flank rocky mountain cliffs
-      if (isInPuyangRockyCliff(wx, wy)) {
+      // 6) Rugged side cliff outcrops (away from spawns & citadels)
+      if (
+        isInPuyangRockyCliff(wx, wy) &&
+        !isInRect(wx, wy, PUYANG_ALLY_SPAWN_RECT, 60) &&
+        !isInRect(wx, wy, PUYANG_ENEMY_SPAWN_RECT, 60)
+      ) {
         tiles[ty][tx] = 'MOUNTAIN';
       }
     }
   }
 
-  // 7) Fortress tiles (북쪽 성 거점 x 920~1080, y 120~240 + 3 tactical citadels)
+  // 7) Ensure all candidate Wave 2 outer spawn rectangles stay dry/walkable
+  for (const cand of PUYANG_WAVE2_CANDIDATE_RECTS) {
+    const minTx = Math.max(0, Math.floor((cand.x / worldW) * cols));
+    const maxTx = Math.min(cols - 1, Math.floor(((cand.x + cand.w) / worldW) * cols));
+    const minTy = Math.max(0, Math.floor((cand.y / worldH) * rows));
+    const maxTy = Math.min(rows - 1, Math.floor(((cand.y + cand.h) / worldH) * rows));
+    for (let ty = minTy; ty <= maxTy; ty++) {
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        if (tiles[ty][tx] === 'RIVER' || tiles[ty][tx] === 'MOUNTAIN') {
+          tiles[ty][tx] = 'PLAIN';
+        }
+      }
+    }
+  }
+
+  // 8) Strictly TWO citadels (Ally top-left, Enemy bottom-right)
   const fortressCoords: { x: number; y: number }[] = [];
   for (const f of PUYANG_FORTRESSES) {
     const tx = Math.max(0, Math.min(cols - 1, Math.floor(((f.x + f.w / 2) / worldW) * cols)));
@@ -394,10 +435,10 @@ export function buildPuyangMapMeta(colsInput?: number, rowsInput?: number): Puya
     }
   }
 
-  // 8) Map the exact 6×3 red spawn cells onto unique logical tiles (strictly diagonal separated >16 tiles!)
+  // 9) Map the exact 6×3 red spawn rectangles onto unique walkable logical tiles
   const mapSpawnGridToTiles = (
     rect: WorldRect,
-    sortOrder: 'ENEMY_SOUTHWARD' | 'ALLY_PURSUIT_WEDGE'
+    sortOrder: 'ALLY_DIAGONAL_FRONT' | 'ENEMY_DIAGONAL_FRONT'
   ): { x: number; y: number }[] => {
     const cw = rect.w / PUYANG_SPAWN_GRID_COLS;
     const ch = rect.h / PUYANG_SPAWN_GRID_ROWS;
@@ -409,7 +450,6 @@ export function buildPuyangMapMeta(colsInput?: number, rowsInput?: number): Puya
         const cy = rect.y + (gy + 0.5) * ch;
         let tx = Math.max(0, Math.min(cols - 1, Math.floor((cx / worldW) * cols)));
         let ty = Math.max(0, Math.min(rows - 1, Math.floor((cy / worldH) * rows)));
-        // Resolve any tile collision cleanly to nearest neighbor inside rect
         if (used.has(keyOf(tx, ty))) {
           outer: for (let r = 1; r <= 2; r++) {
             for (let dy = -r; dy <= r; dy++) {
@@ -426,34 +466,37 @@ export function buildPuyangMapMeta(colsInput?: number, rowsInput?: number): Puya
           }
         }
         used.add(keyOf(tx, ty));
-        // Keep spawn tiles walkable dry ground/forest (never underwater/impassable cliff)
         if (tiles[ty][tx] === 'RIVER' || tiles[ty][tx] === 'MOUNTAIN') {
-          tiles[ty][tx] = puyangNoise(tx * 1.7, ty * 2.3) < 0.35 ? 'FOREST' : 'PLAIN';
+          tiles[ty][tx] = puyangNoise(tx * 1.7, ty * 2.3) < 0.25 ? 'FOREST' : 'PLAIN';
         }
         cells.push({ x: tx, y: ty, gx, gy });
       }
     }
 
-    if (sortOrder === 'ENEMY_SOUTHWARD') {
-      cells.sort((a, b) => b.gy - a.gy || Math.abs(a.gx - 2.5) - Math.abs(b.gx - 2.5));
-    } else {
-      // 추행진 (PURSUIT) arrowhead pointing north toward the wooden bridge
+    if (sortOrder === 'ALLY_DIAGONAL_FRONT') {
+      // Leaders / frontline closest to the diagonal center (bottom-right edge of top-left 6×3)
       cells.sort((a, b) => {
-        const scoreA = a.gy * 1.15 + Math.abs(a.gx - 2.5) * 0.9;
-        const scoreB = b.gy * 1.15 + Math.abs(b.gx - 2.5) * 0.9;
+        const scoreA = (PUYANG_SPAWN_GRID_COLS - 1 - a.gx) * 1.0 + (PUYANG_SPAWN_GRID_ROWS - 1 - a.gy) * 1.15;
+        const scoreB = (PUYANG_SPAWN_GRID_COLS - 1 - b.gx) * 1.0 + (PUYANG_SPAWN_GRID_ROWS - 1 - b.gy) * 1.15;
+        return scoreA - scoreB || b.gy - a.gy || b.gx - a.gx;
+      });
+    } else {
+      // Enemy Wave 1 faces back up-left toward the bridge (top-left edge of bottom-right 6×3)
+      cells.sort((a, b) => {
+        const scoreA = a.gx * 1.0 + a.gy * 1.15;
+        const scoreB = b.gx * 1.0 + b.gy * 1.15;
         return scoreA - scoreB || a.gy - b.gy || a.gx - b.gx;
       });
     }
     return cells.map(({ x, y }) => ({ x, y }));
   };
 
-  const enemySpawnCoords = mapSpawnGridToTiles(PUYANG_ENEMY_SPAWN_RECT, 'ENEMY_SOUTHWARD');
-  const enemySpawnKeys = new Set(enemySpawnCoords.map((c) => keyOf(c.x, c.y)));
-
-  const allySpawnCoords = mapSpawnGridToTiles(PUYANG_ALLY_SPAWN_RECT, 'ALLY_PURSUIT_WEDGE');
+  const allySpawnCoords = mapSpawnGridToTiles(PUYANG_ALLY_SPAWN_RECT, 'ALLY_DIAGONAL_FRONT');
   const allySpawnKeys = new Set(allySpawnCoords.map((c) => keyOf(c.x, c.y)));
 
-  // Precompute sampled river centerlines for smooth Canvas/minimap strokes
+  const enemySpawnCoords = mapSpawnGridToTiles(PUYANG_ENEMY_SPAWN_RECT, 'ENEMY_DIAGONAL_FRONT');
+  const enemySpawnKeys = new Set(enemySpawnCoords.map((c) => keyOf(c.x, c.y)));
+
   const southRiverCenterPts: { x: number; y: number }[] = [];
   const northRiverCenterPts: { x: number; y: number }[] = [];
   for (let wx = -60; wx <= worldW + 60; wx += 40) {
@@ -486,21 +529,22 @@ export function buildPuyangMapMeta(colsInput?: number, rowsInput?: number): Puya
     enemySpawnKeys,
     allySpawnCoords,
     allySpawnKeys,
+    wave2CandidateRects: PUYANG_WAVE2_CANDIDATE_RECTS,
     swampClusters: PUYANG_SWAMP_CLUSTERS,
     northRiverCenterPts,
     southRiverCenterPts,
     roadPolylines: PUYANG_ROAD_POLYLINES,
     northernRiverY,
     southernRiverY,
-    mainRoadX: Math.floor(1080 / tileSize),
+    mainRoadX: Math.floor(1185 / tileSize),
   };
 }
 
 /**
- * Computes strictly non-overlapping spawn positions on the 40×30 Puyang battlefield:
- * - Allies deploy in the southern 6×3 red spawn zone (x 780~1380, y 1220~1520)
- * - Enemies deploy in the northern 6×3 red spawn zone (x 1120~1720, y 260~560)
- * - Diagonal separation between centers > 1000px (> 16 logical tiles)
+ * Computes strictly non-overlapping spawn positions at opposite diagonal corners:
+ * - Allies deploy strictly inside top-left 6×3 spawn (x 60~420, y 60~240)
+ * - Enemy Wave 1 deploys strictly inside bottom-right 6×3 spawn (x 1980~2340, y 1560~1740)
+ * - Diagonal separation between centers > 2400px (> 32 tiles!)
  */
 export function resolvePuyangSpawnPositions(params: {
   meta: PuyangMapMeta;
@@ -515,7 +559,7 @@ export function resolvePuyangSpawnPositions(params: {
   const occupied = new Set<string>();
   const keyOf = (x: number, y: number) => `${x},${y}`;
 
-  const pickNextFree = (preferred: { x: number; y: number }[], fallbackSort: 'NORTH' | 'SOUTH'): { x: number; y: number } => {
+  const pickNextFree = (preferred: { x: number; y: number }[], fallbackCorner: 'TOP_LEFT' | 'BOTTOM_RIGHT'): { x: number; y: number } => {
     for (const c of preferred) {
       if (c.x >= 0 && c.x < cols && c.y >= 0 && c.y < rows && !occupied.has(keyOf(c.x, c.y))) {
         return c;
@@ -528,31 +572,109 @@ export function resolvePuyangSpawnPositions(params: {
       }
     }
     all.sort((a, b) =>
-      fallbackSort === 'NORTH'
-        ? a.y - b.y || Math.abs(a.x - 23) - Math.abs(b.x - 23)
-        : b.y - a.y || Math.abs(a.x - 18) - Math.abs(b.x - 18)
+      fallbackCorner === 'TOP_LEFT'
+        ? a.x + a.y - (b.x + b.y)
+        : b.x + b.y - (a.x + a.y)
     );
     return all[0] ?? { x: 0, y: 0 };
   };
 
-  const maxEnemyY = Math.max(...meta.enemySpawnCoords.map((c) => c.y), 1);
+  const minEnemyX = Math.min(...meta.enemySpawnCoords.map((c) => c.x), 33);
   const enemyCoords: { x: number; y: number; row: 'FRONT' | 'BACK' }[] = [];
   for (let i = 0; i < enemies.length; i++) {
-    const chosen = pickNextFree(meta.enemySpawnCoords, 'NORTH');
+    const chosen = pickNextFree(meta.enemySpawnCoords, 'BOTTOM_RIGHT');
     occupied.add(keyOf(chosen.x, chosen.y));
     enemyCoords.push({
       x: chosen.x,
       y: chosen.y,
-      row: chosen.y >= maxEnemyY ? 'FRONT' : 'BACK',
+      row: chosen.x <= minEnemyX + 1 ? 'FRONT' : 'BACK',
     });
   }
 
   const allyCoords: { x: number; y: number }[] = [];
   for (let i = 0; i < allyCount; i++) {
-    const chosen = pickNextFree(meta.allySpawnCoords, 'SOUTH');
+    const chosen = pickNextFree(meta.allySpawnCoords, 'TOP_LEFT');
     occupied.add(keyOf(chosen.x, chosen.y));
     allyCoords.push(chosen);
   }
 
   return { allyCoords, enemyCoords };
+}
+
+/**
+ * Selects a random outer 6×3 candidate zone for Enemy Wave 2 reinforcements.
+ * Strictly passes ONLY candidates whose center is >= 900px (15 logical tiles) away from EVERY living ally unit.
+ * If somehow all candidates are closer than 900px, falls back to the candidate farthest from allies.
+ */
+export function selectWave2SpawnRect(
+  meta: PuyangMapMeta,
+  livingAllies: Pick<BattleUnit, 'x' | 'y'>[],
+  rng: () => number = Math.random
+): WorldRect {
+  const scored = meta.wave2CandidateRects.map((rect) => {
+    const cx = rect.x + rect.w / 2;
+    const cy = rect.y + rect.h / 2;
+    let minDist = Infinity;
+    for (const a of livingAllies) {
+      const ax = (a.x + 0.5) * meta.tileSize;
+      const ay = (a.y + 0.5) * meta.tileSize;
+      const d = Math.hypot(cx - ax, cy - ay);
+      if (d < minDist) minDist = d;
+    }
+    return { rect, minDist };
+  });
+
+  const safeCandidates = scored.filter((s) => s.minDist >= PUYANG_WAVE2_MIN_ALLY_DIST_PX);
+  if (safeCandidates.length > 0) {
+    const idx = Math.floor(rng() * safeCandidates.length) % safeCandidates.length;
+    return safeCandidates[idx].rect;
+  }
+
+  // Fallback: pick farthest candidate from all living allies
+  scored.sort((a, b) => b.minDist - a.minDist);
+  return scored[0]?.rect ?? meta.enemySpawnRect;
+}
+
+/** Maps a WorldRect (6×3) onto unique unoccupied logical tile coordinates */
+export function mapWorldRectToFreeTiles(
+  meta: PuyangMapMeta,
+  rect: WorldRect,
+  occupiedKeys: Set<string>,
+  needed: number
+): { x: number; y: number }[] {
+  const cw = rect.w / PUYANG_SPAWN_GRID_COLS;
+  const ch = rect.h / PUYANG_SPAWN_GRID_ROWS;
+  const out: { x: number; y: number }[] = [];
+  const used = new Set(occupiedKeys);
+  const keyOf = (x: number, y: number) => `${x},${y}`;
+
+  for (let gy = 0; gy < PUYANG_SPAWN_GRID_ROWS && out.length < needed; gy++) {
+    for (let gx = 0; gx < PUYANG_SPAWN_GRID_COLS && out.length < needed; gx++) {
+      const cx = rect.x + (gx + 0.5) * cw;
+      const cy = rect.y + (gy + 0.5) * ch;
+      let tx = Math.max(0, Math.min(meta.cols - 1, Math.floor((cx / meta.worldW) * meta.cols)));
+      let ty = Math.max(0, Math.min(meta.rows - 1, Math.floor((cy / meta.worldH) * meta.rows)));
+      if (used.has(keyOf(tx, ty)) || meta.tiles[ty]?.[tx] === 'RIVER' || meta.tiles[ty]?.[tx] === 'MOUNTAIN') {
+        outer: for (let r = 1; r <= 3; r++) {
+          for (let dy = -r; dy <= r; dy++) {
+            for (let dx = -r; dx <= r; dx++) {
+              const nx = Math.max(0, Math.min(meta.cols - 1, tx + dx));
+              const ny = Math.max(0, Math.min(meta.rows - 1, ty + dy));
+              const t = meta.tiles[ny]?.[nx];
+              if (!used.has(keyOf(nx, ny)) && t !== 'RIVER' && t !== 'MOUNTAIN') {
+                tx = nx;
+                ty = ny;
+                break outer;
+              }
+            }
+          }
+        }
+      }
+      if (!used.has(keyOf(tx, ty))) {
+        used.add(keyOf(tx, ty));
+        out.push({ x: tx, y: ty });
+      }
+    }
+  }
+  return out;
 }

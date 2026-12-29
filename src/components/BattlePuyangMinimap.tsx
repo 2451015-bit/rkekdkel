@@ -5,6 +5,7 @@ import {
   PUYANG_SPAWN_GRID_COLS,
   PUYANG_SPAWN_GRID_ROWS,
   PuyangMapMeta,
+  WorldRect,
 } from './puyangMapData';
 
 interface BattlePuyangMinimapProps {
@@ -23,6 +24,10 @@ interface BattlePuyangMinimapProps {
   /** Red 6×3 spawn outlines stay visible only while remaining > 0 */
   allySpawnRemaining?: number;
   enemySpawnRemaining?: number;
+  wave2SpawnRect?: WorldRect | null;
+  wave2SpawnRemaining?: number;
+  /** Optional turn / remaining days label rendered cleanly on bottom plaque */
+  daysRemainingText?: string;
   onJumpToNormalized?: (normX: number, normY: number) => void;
   onToggleCollapse?: () => void;
 }
@@ -31,13 +36,12 @@ const MM_W = 110;
 const MM_H = 82;
 
 /**
- * Fixed 110×82px antique-bronze tactical minimap matching IMG_8931 & IMG_8934:
- * - Pre-baked bitmap from the exact 2400×1800 Puyang painted terrain
- * - Yellow squares marking strategic citadels (성채)
- * - Red 6×3 spawn zone outlines while spawnRemaining > 0
- * - Live ally (cyan) & enemy (red/gold) unit pips
+ * Fixed 110×82px classic antique-bronze tactical minimap matching the reference screenshot:
+ * - Pre-baked bitmap from the 2400×1800 Puyang pixel-art terrain
+ * - STRICTLY 2 diagonal citadels (Ally blue-gold square top-left, Enemy crimson-gold square bottom-right)
+ * - Active red 6×3 spawn outlines while remaining > 0 (including Wave 2 reinforcement zone)
+ * - Live ally (navy-cyan) & enemy (crimson/gold) unit pips
  * - Bright green camera viewport rectangle (#22C55E) synced with world pan/zoom
- * - Instant touch/pointer click & drag jump to any world coordinate
  */
 export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.memo(({
   meta,
@@ -47,6 +51,9 @@ export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.mem
   viewportRect,
   allySpawnRemaining = 0,
   enemySpawnRemaining = 0,
+  wave2SpawnRect = null,
+  wave2SpawnRemaining = 0,
+  daysRemainingText,
   onJumpToNormalized,
   onToggleCollapse,
 }) => {
@@ -74,10 +81,10 @@ export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.mem
   const shortTitle = React.useMemo(() => {
     if (!battleTitle) return '복양';
     const trimmed = battleTitle.trim();
-    return trimmed.length <= 6 ? trimmed : trimmed.slice(0, 6);
+    return trimmed.length <= 5 ? trimmed : trimmed.slice(0, 5);
   }, [battleTitle]);
 
-  const drawSpawnGrid = (rect: { x: number; y: number; w: number; h: number }, keyPrefix: string) => {
+  const drawSpawnGrid = (rect: WorldRect, keyPrefix: string) => {
     const sx = (rect.x / meta.worldW) * MM_W;
     const sy = (rect.y / meta.worldH) * MM_H;
     const sw = (rect.w / meta.worldW) * MM_W;
@@ -94,7 +101,7 @@ export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.mem
             y={sy + r * ch}
             width={cw}
             height={ch}
-            fill="rgba(239, 68, 68, 0.14)"
+            fill="rgba(239, 68, 68, 0.2)"
             stroke="#FF5A36"
             strokeWidth="0.6"
           />
@@ -107,22 +114,21 @@ export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.mem
   return (
     <div
       data-testid="battle-puyang-minimap"
-      className="select-none rounded-[4px] border-2 border-[#7E6338] bg-gradient-to-b from-[#4E3D26] via-[#3B2E1C] to-[#261D12] p-[2px] shadow-[0_6px_18px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(246,214,148,0.32)]"
+      className="select-none rounded-[4px] border-2 border-[#7E6338] bg-gradient-to-b from-[#453520] via-[#312516] to-[#1F170E] p-[2px] shadow-[0_6px_18px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(246,214,148,0.28)]"
       style={{ width: `${MM_W + 8}px` }}
     >
       <div
-        className="relative rounded-[2px] overflow-hidden border border-[#221A10] bg-[#4B5E26]"
+        className="relative rounded-[2px] overflow-hidden border border-[#221A10] bg-[#36441C]"
         style={{ width: `${MM_W}px`, height: `${MM_H}px` }}
       >
-        {/* Crisp pre-baked 110×82 terrain canvas */}
         <canvas
           ref={baseCanvasRef}
           width={MM_W}
           height={MM_H}
           className="block w-[110px] h-[82px]"
+          style={{ imageRendering: 'auto' }}
         />
 
-        {/* Interactive SVG overlay: fortresses, spawn borders, unit pips, green viewport rect */}
         <svg
           viewBox={`0 0 ${MM_W} ${MM_H}`}
           role="img"
@@ -147,15 +153,17 @@ export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.mem
           }}
           className="absolute inset-0 w-full h-full cursor-pointer touch-none"
         >
-          {/* Red 6×3 spawn zone outlines while remaining > 0 */}
-          {enemySpawnRemaining > 0 && drawSpawnGrid(meta.enemySpawnRect, 'pm_es')}
+          {/* Active red 6×3 spawn grids */}
           {allySpawnRemaining > 0 && drawSpawnGrid(meta.allySpawnRect, 'pm_as')}
+          {enemySpawnRemaining > 0 && drawSpawnGrid(meta.enemySpawnRect, 'pm_es')}
+          {wave2SpawnRect && wave2SpawnRemaining > 0 && drawSpawnGrid(wave2SpawnRect, 'pm_w2')}
 
-          {/* Fortress yellow square markers */}
+          {/* Strictly TWO faction citadels */}
           {meta.fortresses.map((f) => {
             const fx = ((f.x + f.w / 2) / meta.worldW) * MM_W;
             const fy = ((f.y + f.h / 2) / meta.worldH) * MM_H;
-            const size = f.isPrimaryNorth ? 5.2 : 4.2;
+            const size = 6.2;
+            const isAllyCit = f.faction === 'ALLY';
             return (
               <rect
                 key={f.id}
@@ -163,9 +171,9 @@ export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.mem
                 y={fy - size / 2}
                 width={size}
                 height={size}
-                fill="#FACC15"
-                stroke="#451A03"
-                strokeWidth="0.7"
+                fill={isAllyCit ? '#3B82F6' : '#DC2626'}
+                stroke="#FACC15"
+                strokeWidth="0.9"
               />
             );
           })}
@@ -176,21 +184,21 @@ export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.mem
             const cx = ((u.x + 0.5) / meta.cols) * MM_W;
             const cy = ((u.y + 0.5) / meta.rows) * MM_H;
             const isSel = u.uid === selectedUid;
-            const r = isSel ? 2.5 : u.isBoss ? 2.2 : 1.6;
+            const r = isSel ? 2.6 : u.isBoss ? 2.2 : 1.7;
             return (
               <circle
                 key={`pm_u_${u.uid}`}
                 cx={cx}
                 cy={cy}
                 r={r}
-                fill={u.team === 'ALLY' ? '#38BDF8' : u.isBoss ? '#FDE047' : '#EF4444'}
-                stroke={isSel ? '#FFFFFF' : '#111317'}
-                strokeWidth={isSel ? 0.75 : 0.4}
+                fill={u.team === 'ALLY' ? '#60A5FA' : u.isBoss ? '#FDE047' : '#EF4444'}
+                stroke={isSel ? '#FFFFFF' : '#0B0B0D'}
+                strokeWidth={isSel ? 0.8 : 0.45}
               />
             );
           })}
 
-          {/* Bright green camera viewport rectangle */}
+          {/* Bright green live camera viewport rectangle */}
           {viewportRect && (
             <rect
               x={viewportRect.xPct * MM_W}
@@ -199,7 +207,7 @@ export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.mem
               height={Math.max(6, Math.min(MM_H, viewportRect.hPct * MM_H))}
               fill="rgba(34, 197, 94, 0.08)"
               stroke="#22C55E"
-              strokeWidth="1.5"
+              strokeWidth="1.6"
             />
           )}
         </svg>
@@ -220,14 +228,22 @@ export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.mem
         )}
       </div>
 
-      {/* Bottom ornate title plaque */}
-      <div className="pt-[2px] pb-[0.5px] text-center leading-none">
+      {/* Bottom ornate plaque matching screenshot: region name + remaining days */}
+      <div className="pt-[2px] pb-[0.5px] px-1 flex items-center justify-between gap-1 leading-none">
         <span
-          className="font-display text-[10px] font-bold tracking-[0.16em] text-[#F2D591]"
+          className="font-display text-[9.5px] font-bold tracking-[0.06em] text-[#F2D591] truncate"
           style={{ textShadow: '0 1px 2px #000' }}
         >
           {shortTitle}
         </span>
+        {daysRemainingText && (
+          <span
+            className="font-mono-num text-[9px] font-bold text-[#FDE68A] shrink-0"
+            style={{ textShadow: '0 1px 2px #000' }}
+          >
+            {daysRemainingText}
+          </span>
+        )}
       </div>
     </div>
   );

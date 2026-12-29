@@ -349,6 +349,7 @@ import {
 import { BattlePuyangMinimap } from './BattlePuyangMinimap';
 import { BattlePuyangCanvas } from './BattlePuyangCanvas';
 import { BattleMountedUnitToken } from './BattleMountedUnitToken';
+import { HighResGeneralPortrait } from './HighResGeneralPortrait';
 import {
   PUYANG_COLS,
   PUYANG_INITIAL_CAMERA_CENTER,
@@ -357,8 +358,11 @@ import {
   PUYANG_WORLD_H,
   PUYANG_WORLD_W,
   PuyangMapMeta,
+  WorldRect,
   buildPuyangMapMeta,
+  mapWorldRectToFreeTiles,
   resolvePuyangSpawnPositions,
+  selectWave2SpawnRect,
 } from './puyangMapData';
 import {
   BattleAuraLegendModal,
@@ -1682,20 +1686,21 @@ const BattleGridCell: React.FC<BattleGridCellProps> = React.memo(({
 
   const isCoopLinkedUnit = Boolean(unit && coopRole && coopTone);
 
-  let borderClass = isHoveredCell ? 'border-[#E6C782]/75' : 'border-transparent';
+  const isEmptyFortress = terrain === 'FORTRESS' && !unit;
+  let borderClass = isHoveredCell && !isEmptyFortress ? 'border-[#E6C782]/75' : 'border-transparent';
   if (isSelected) borderClass = 'border-[#6EE7B7] ring-1 ring-[#A7F3D0]/90';
   else if (isInspectedEnemyTile) borderClass = 'border-[#F06856] ring-1 ring-[#FCA5A5]/85';
   else if (isAoePreview) borderClass = 'border-[#FB923C]/95 ring-1 ring-[#FDBA74]/85';
   else if (isAttackable) borderClass = 'border-[#EF4444] ring-1 ring-[#FCA5A5]/85';
   else if (coopTone) {
     borderClass = 'border-[#5EEAD4] ring-1 ring-[#6EE7B7]/75';
-  } else if (isSkillRange) borderClass = 'border-[#F59E0B]/75';
+  } else if (isSkillRange && !isEmptyFortress) borderClass = 'border-[#F59E0B]/75';
   else if (isEnemyDirectRange) borderClass = 'border-[#DC2626]/85 ring-1 ring-[#F87171]/65';
-  else if (isEnemyMoveThreat) borderClass = 'border-dashed border-[#F59E0B]/80';
+  else if (isEnemyMoveThreat && !isEmptyFortress) borderClass = 'border-dashed border-[#F59E0B]/80';
   else if (isEnemyMoveOnly) borderClass = 'border-[#94A3B8]/55';
   else if (isReachable) borderClass = 'border-[#86EFAC]/90';
   else if (isGlobalThreat) borderClass = 'border-[#E05A47]/65';
-  else if (isBossDangerTile) borderClass = 'border-[#F97316]/75';
+  else if (isBossDangerTile && !isEmptyFortress) borderClass = 'border-[#F97316]/75';
 
   const isCriticalLow = Boolean(unit && unit.hp > 0 && unit.hp <= unit.stats.maxHp * 0.35);
 
@@ -2703,6 +2708,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [enemySpawnRemaining, setEnemySpawnRemaining] = useState<number>(() =>
     openWorldBiome === 'PUYANG' ? Math.max(1, mission.enemies.length || 6) : 0
   );
+  // Wave 2 random outer enemy reinforcement timing (4~8 days/turns) & state
+  const [wave2DaysLeft, setWave2DaysLeft] = useState<number>(() =>
+    openWorldBiome === 'PUYANG' ? 4 + Math.floor(Math.random() * 5) : 0
+  );
+  const [wave2SpawnRect, setWave2SpawnRect] = useState<WorldRect | null>(null);
+  const [wave2SpawnRemaining, setWave2SpawnRemaining] = useState<number>(0);
+  const [wave2Spawned, setWave2Spawned] = useState<boolean>(false);
+  const [activeSkillBanner, setActiveSkillBanner] = useState<string | null>(null);
+  const skillBannerTimerRef = useRef<number | null>(null);
+  const triggerSkillActiveBanner = useCallback((label = '스킬 발동중...') => {
+    setActiveSkillBanner(label);
+    if (skillBannerTimerRef.current !== null) {
+      window.clearTimeout(skillBannerTimerRef.current);
+    }
+    skillBannerTimerRef.current = window.setTimeout(() => {
+      skillBannerTimerRef.current = null;
+      setActiveSkillBanner(null);
+    }, 1700);
+  }, []);
   const [tiles, setTiles] = useState<TerrainType[][]>(() =>
     openWorldBiome === 'PUYANG'
       ? puyangMeta.tiles.map((row) => [...row])
@@ -3690,7 +3714,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
   const [showRightInspector, setShowRightInspector] = useState(true);
   const [boardZoom, setBoardZoom] = useState<number>(() => {
     if (openWorldBiome === 'PUYANG') {
-      return compact || compactLandscape ? 0.68 : 0.88;
+      return 1.0;
     }
     return compact || compactLandscape ? INITIAL_COMPACT_ZOOM : INITIAL_TACTICAL_ZOOM;
   });
@@ -3800,6 +3824,16 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }, 110);
     return () => window.clearTimeout(timer);
   }, [openWorldBiome, allySpawnRemaining, enemySpawnRemaining]);
+
+  // Fade out Wave 2 red 6×3 border automatically over 0.3s once reinforcement units finish emerging
+  useEffect(() => {
+    if (openWorldBiome !== 'PUYANG' || !wave2Spawned) return;
+    if (wave2SpawnRemaining <= 0) return;
+    const timer = window.setTimeout(() => {
+      setWave2SpawnRemaining((v) => (v > 0 ? v - 1 : 0));
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [openWorldBiome, wave2Spawned, wave2SpawnRemaining]);
 
   const boardCameraLayout = useMemo(() => {
     if (openWorldBiome === 'PUYANG') {
@@ -6347,6 +6381,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       }
     }
     setUndoMove(null);
+    triggerSkillActiveBanner('스킬 발동중...');
     const nextUnits = snapshotUnits.map((u) => ({ ...u }));
     const nextTiles = snapshotTiles.map((r) => [...r]);
     const casterRef = nextUnits.find((u) => u.uid === caster.uid)!;
@@ -8272,6 +8307,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setShowRingSkills(false);
     setCommanderPoints((cp) => Math.max(0, cp - def.cpCost));
     commanderTacticsUsedRef.current += 1;
+    triggerSkillActiveBanner('스킬 발동중...');
     playSfx('war_drum');
 
     const nextUnits = units.map((u) => ({ ...u, statuses: [...u.statuses] }));
@@ -9244,10 +9280,62 @@ export const BattleView: React.FC<BattleViewProps> = ({
           }
         }
 
-        setUnits(workingUnits);
+        // Puyang Enemy Wave 2 random outer reinforcement system (>=900px away from every living ally!)
+        let unitsAfterWave2 = workingUnits;
+        if (openWorldBiome === 'PUYANG' && !wave2Spawned) {
+          const nextW2Days = Math.max(0, wave2DaysLeft - 1);
+          setWave2DaysLeft(nextW2Days);
+          if (nextW2Days === 1) {
+            const livingAllies = workingUnits.filter((u) => u.team === 'ALLY' && u.hp > 0);
+            const chosenRect = selectWave2SpawnRect(puyangMeta, livingAllies);
+            setWave2SpawnRect(chosenRect);
+            setWave2SpawnRemaining(3);
+            addLog(`[정찰 보고] 적 2차 증원군이 다음 날 외곽에서 등장할 조짐입니다!`, 'WARN', nextTurn);
+          } else if (nextW2Days === 0) {
+            const livingAllies = workingUnits.filter((u) => u.team === 'ALLY' && u.hp > 0);
+            const chosenRect = wave2SpawnRect ?? selectWave2SpawnRect(puyangMeta, livingAllies);
+            const occupied = new Set(
+              workingUnits.filter((u) => u.hp > 0).map((u) => `${u.x},${u.y}`)
+            );
+            const wave2Count = Math.min(3, Math.max(2, Math.floor(mission.enemies.length / 2) || 2));
+            const spawnCoords = mapWorldRectToFreeTiles(puyangMeta, chosenRect, occupied, wave2Count);
+            const templatePool = workingUnits.filter((u) => u.team === 'ENEMY');
+            const spawnedUnits: BattleUnit[] = [];
+            for (let i = 0; i < spawnCoords.length; i++) {
+              const baseEnemy = templatePool[i % Math.max(1, templatePool.length)];
+              if (!baseEnemy) break;
+              const sc = spawnCoords[i];
+              spawnedUnits.push({
+                ...baseEnemy,
+                uid: `enemy_wave2_${nextTurn}_${i}_${baseEnemy.heroId}`,
+                name: baseEnemy.isBoss ? `${baseEnemy.name} 증원` : `증원 ${baseEnemy.name}`,
+                hp: Math.round(baseEnemy.stats.maxHp * 0.92),
+                sp: Math.min(baseEnemy.stats.maxSp, 60),
+                x: sc.x,
+                y: sc.y,
+                hasMoved: false,
+                hasActed: false,
+                isGuarding: false,
+                cooldowns: {},
+                statuses: [],
+              });
+            }
+            if (spawnedUnits.length > 0) {
+              unitsAfterWave2 = [...workingUnits, ...spawnedUnits];
+              setWave2SpawnRect(chosenRect);
+              setWave2SpawnRemaining(spawnedUnits.length);
+              setWave2Spawned(true);
+              playSfx('war_drum');
+              triggerSkillActiveBanner('적 증원군 등장!');
+              addLog(`[적 2차 증원] 적 증원군 ${spawnedUnits.length}개 부대가 외곽에서 합류했습니다!`, 'WARN', nextTurn);
+            }
+          }
+        }
+
+        setUnits(unitsAfterWave2);
         setTurn(nextTurn);
 
-        if (!endedRef.current && !checkBattleEnd(workingUnits, workingKills, nextTurn)) {
+        if (!endedRef.current && !checkBattleEnd(unitsAfterWave2, workingKills, nextTurn)) {
           const rolledWeather = rollNextTurnWeather(currentWeatherRef.current);
           currentWeatherRef.current = rolledWeather.weather;
           setCurrentWeather(rolledWeather.weather);
@@ -11777,7 +11865,56 @@ export const BattleView: React.FC<BattleViewProps> = ({
             const isCompactBar = compact || compactLandscape;
             const btnPad = isCompactBar ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-[11px]';
 
-            const factionCluster = (
+            const factionCluster = openWorldBiome === 'PUYANG' ? (
+              <div className="flex items-center gap-1.5 shrink-0 min-w-0 font-mono-num">
+                <div className="flex items-center gap-1.5 px-2 py-[2px] rounded-sm bg-gradient-to-r from-[#1A3552] via-[#1B2B3F] to-[#1D1610] border border-[#9E7E4C] leading-none">
+                  <span className="font-sans font-black text-[#DCEEFF] text-[10px] whitespace-nowrap">아군</span>
+                  <span className="text-[8.5px] text-[#C8B288] font-sans">총병력</span>
+                  <strong className="text-[10.5px] font-black text-[#FFF5E2] tabular-nums">{battleFactionTotals.allyTotalHp.toLocaleString()}</strong>
+                  <span className="text-[8.5px] text-[#C8B288] font-sans">부대</span>
+                  <strong className="text-[10px] font-bold text-[#E6F2FF] tabular-nums">{battleFactionTotals.allyCount}</strong>
+                  <span className="text-[8.5px] text-[#C8B288] font-sans">군량</span>
+                  <strong className="text-[10px] font-bold text-[#FDE68A] tabular-nums">{Math.max(0, food).toLocaleString()}</strong>
+                  <span className="text-[8.5px] text-[#C8B288] font-sans">원군</span>
+                  <strong className="text-[10px] font-bold text-[#86EFAC] tabular-nums">{Math.max(1, 3 - (turn % 3))}일</strong>
+                </div>
+                <div className="flex items-center gap-1.5 px-2 py-[2px] rounded-sm bg-gradient-to-r from-[#5A1E1B] via-[#401815] to-[#1D1410] border border-[#A66A52] leading-none">
+                  <span className="font-sans font-black text-[#FFE0D6] text-[10px] whitespace-nowrap">적군</span>
+                  <span className="text-[8.5px] text-[#D8B498] font-sans">총병력</span>
+                  <strong className="text-[10.5px] font-black text-[#FFF5E2] tabular-nums">{battleFactionTotals.enemyTotalHp.toLocaleString()}</strong>
+                  <span className="text-[8.5px] text-[#D8B498] font-sans">부대</span>
+                  <strong className="text-[10px] font-bold text-[#FFE8E2] tabular-nums">{battleFactionTotals.enemyCount}</strong>
+                  <span className="text-[8.5px] text-[#D8B498] font-sans">원군</span>
+                  <strong className="text-[10px] font-bold text-[#FCA5A5] tabular-nums">
+                    {wave2Spawned ? '합류' : `${wave2DaysLeft}일`}
+                  </strong>
+                  <button
+                    type="button"
+                    data-testid="battle-commander-points"
+                    onClick={() => {
+                      if (phase === 'ALLY' && !autoRunning && !endedRef.current) {
+                        setShowCommanderTacticsModal((v) => !v);
+                      }
+                    }}
+                    title="군주 책략 사용 (클릭)"
+                    className={`relative ml-0.5 overflow-hidden rounded-sm border px-1.5 py-[1.5px] inline-flex items-center gap-0.5 text-[9.5px] leading-none transition-colors whitespace-nowrap shrink-0 ${
+                      phase === 'ALLY' && !autoRunning && !endedRef.current
+                        ? 'bg-[#3A2B16] hover:brightness-110 border-[#D9AE5B] text-[#FFF3CE] cursor-pointer'
+                        : 'bg-[#1D1812] border-[#59472E] text-[#9E8E78] cursor-default'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-0 left-0 bg-[#D4A853]/35 pointer-events-none"
+                      style={{ width: `${Math.min(100, Math.max(0, commanderPoints))}%` }}
+                    />
+                    <Sparkles className="relative z-10 w-2.5 h-2.5 text-[#FDE047] shrink-0" />
+                    <span className="relative z-10 font-sans font-bold">군략</span>
+                    <span className="relative z-10 font-black tabular-nums">{commanderPoints}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
               <div className="flex items-center gap-1 shrink-0 min-w-0">
                 <div className="flex items-center gap-1 px-1.5 py-[2px] rounded-sm bg-gradient-to-r from-[#6B231E] via-[#4A1A16] to-[#2B1210] border border-[#B86852]/85 leading-none font-mono-num">
                   <span className="font-sans font-black text-[#FFE2D6] text-[10px] whitespace-nowrap">적</span>
@@ -12117,23 +12254,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   {isCompactBar && <span>도감</span>}
                 </button>
 
-                {openWorldBiome === 'PUYANG' && (
-                  <button
-                    type="button"
-                    data-testid="toggle-mounted-token-style"
-                    onClick={() => setUseMountedTokenStyle((v) => !v)}
-                    title="진형 기마 말토큰 / 초상화 카드 전환"
-                    className={`inline-flex items-center gap-0.5 ${btnPad} rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                      useMountedTokenStyle
-                        ? 'bg-[#4E2A1A] border-[#D9B15E] text-[#FFF3D1]'
-                        : 'bg-[#20252E] border-transparent text-[#C8BEB0] hover:bg-[#2C3340]'
-                    }`}
-                  >
-                    <Compass className="w-3 h-3" />
-                    {useMountedTokenStyle ? '진형토큰' : '카드'}
-                  </button>
-                )}
-
                 <div className="inline-flex items-center gap-0.5 rounded border border-[#4E3B28] bg-[#19140E] px-1 py-[1px] shrink-0">
                   <button
                     type="button"
@@ -12160,14 +12280,24 @@ export const BattleView: React.FC<BattleViewProps> = ({
                     type="button"
                     data-testid="battle-zoom-reset"
                     onClick={() => {
-                      setBoardZoom(DEFAULT_BATTLE_ZOOM);
-                      setBoardPan({ x: 0, y: 0 });
+                      if (openWorldBiome === 'PUYANG') {
+                        setBoardZoom(1.0);
+                        const fx = boardViewportSize.w / 2 - PUYANG_INITIAL_CAMERA_CENTER.x;
+                        const fy = boardViewportSize.h / 2 - PUYANG_INITIAL_CAMERA_CENTER.y;
+                        setBoardPan({
+                          x: Math.max(boardCameraLayout.minPanX, Math.min(0, fx)),
+                          y: Math.max(boardCameraLayout.minPanY, Math.min(0, fy)),
+                        });
+                      } else {
+                        setBoardZoom(DEFAULT_BATTLE_ZOOM);
+                        setBoardPan({ x: 0, y: 0 });
+                      }
                     }}
-                    title="전체 맞춤 (45%)"
+                    title={openWorldBiome === 'PUYANG' ? '기본 확대 (100%)' : '전체 맞춤 (45%)'}
                     className="inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-[#262018] hover:bg-[#362C20] text-[9.5px] font-bold text-[#E5BC66] cursor-pointer whitespace-nowrap"
                   >
                     <Maximize2 className="w-2.5 h-2.5" />
-                    맞춤
+                    {openWorldBiome === 'PUYANG' ? '100%' : '맞춤'}
                   </button>
                 </div>
               </div>
@@ -12611,6 +12741,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 vpH={boardViewportSize.h}
                 allySpawnRemaining={allySpawnRemaining}
                 enemySpawnRemaining={enemySpawnRemaining}
+                wave2SpawnRect={wave2SpawnRect}
+                wave2SpawnRemaining={wave2SpawnRemaining}
               />
             )}
 
@@ -12898,7 +13030,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   moveDir={moveDir}
                   isEnemySpawnZone={false}
                   isAllySpawnZone={false}
-                  useMountedTokenStyle={openWorldBiome === 'PUYANG' && useMountedTokenStyle}
+                  useMountedTokenStyle={openWorldBiome === 'PUYANG'}
                   onCellClick={stableCellClick}
                   onCellHover={stableCellHover}
                   onCellLeave={stableCellLeave}
@@ -13308,10 +13440,51 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           {/* Center phase curtain, tactic popup banner, actor ribbon, troop cut-in, horse cut-in, and skill dialogue cut-in removed per user request & lag optimization */}
 
-          {/* Top-Left 110×82px Antique Bronze Puyang Minimap (replaces 지도 button slot) */}
+          {/* Top-Center Red Brush-Stroke Skill Activation Banner matching reference screenshot */}
+          {activeSkillBanner && (
+            <div
+              data-testid="skill-active-brush-banner"
+              className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-[40] flex items-center justify-center"
+            >
+              <div className="relative px-8 py-2">
+                <svg
+                  viewBox="0 0 260 54"
+                  aria-hidden="true"
+                  className="absolute inset-0 w-full h-full drop-shadow-[0_6px_12px_rgba(0,0,0,0.75)]"
+                  preserveAspectRatio="none"
+                >
+                  <path
+                    d="M8,16 Q42,6 130,8 Q218,5 252,18 L244,27 L256,36 Q204,48 128,46 Q52,48 10,36 L16,25 Z"
+                    fill="#7C261A"
+                    opacity="0.93"
+                  />
+                  <path
+                    d="M2,24 Q65,14 132,16 Q198,13 258,24 L250,33 Q192,40 128,39 Q62,41 8,33 Z"
+                    fill="#9C2E20"
+                    opacity="0.88"
+                  />
+                  <path
+                    d="M14,19 Q128,11 244,20"
+                    fill="none"
+                    stroke="#F5B27A"
+                    strokeWidth="1.2"
+                    opacity="0.45"
+                  />
+                </svg>
+                <span
+                  className="relative z-10 font-display text-[17px] md:text-[20px] font-black tracking-[0.08em] text-[#FFF7E6] whitespace-nowrap"
+                  style={{ textShadow: '0 2px 4px rgba(0,0,0,0.9), 0 0 8px rgba(40,8,4,0.85)' }}
+                >
+                  {activeSkillBanner}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Top-Left 110×82px Antique Bronze Puyang Minimap + Enemy Wave 2 Countdown Card */}
           {openWorldBiome === 'PUYANG' && (
             showPuyangMinimap ? (
-              <div className="pointer-events-auto absolute top-1.5 left-1.5 z-[30]">
+              <div className="pointer-events-auto absolute top-1.5 left-1.5 z-[30] flex flex-col gap-1.5 items-start">
                 <BattlePuyangMinimap
                   meta={puyangMeta}
                   tiles={tiles}
@@ -13320,6 +13493,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   selectedUid={selectedUid}
                   allySpawnRemaining={allySpawnRemaining}
                   enemySpawnRemaining={enemySpawnRemaining}
+                  wave2SpawnRect={wave2SpawnRect}
+                  wave2SpawnRemaining={wave2SpawnRemaining}
+                  daysRemainingText={`${Math.max(1, 61 - turn)}일 남음`}
                   viewportRect={
                     boardCameraLayout.ready && boardCameraLayout.visualW > 0 && boardCameraLayout.visualH > 0
                       ? {
@@ -13341,6 +13517,46 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   }}
                   onToggleCollapse={() => setShowPuyangMinimap(false)}
                 />
+
+                {/* Enemy Wave 2 Reinforcement Countdown Card ("N일 후 등장합니다") */}
+                {(() => {
+                  const bossUnit = units.find((u) => u.team === 'ENEMY' && u.isBoss) ?? units.find((u) => u.team === 'ENEMY');
+                  return (
+                    <div
+                      data-testid="wave2-countdown-card"
+                      className="flex flex-col items-start gap-1"
+                    >
+                      <div className="px-1.5 py-[2px] rounded-sm bg-[#2A1F14]/90 border border-[#7E6338] text-[9.5px] font-mono-num font-bold text-[#F5D689]">
+                        전공: <span className="text-[#86EFAC]">{meritScore}</span>
+                      </div>
+                      <div className="flex flex-col items-center rounded-[4px] border-2 border-[#8E6C3E] bg-[#1E160F]/92 p-1 shadow-[0_6px_14px_rgba(0,0,0,0.75)]">
+                        {bossUnit && (
+                          <div className="w-[46px] h-[46px] rounded-[3px] border border-[#C9A668] overflow-hidden bg-[#120E0A] mb-1">
+                            <HighResGeneralPortrait
+                              heroId={bossUnit.heroId || bossUnit.uid}
+                              name={bossUnit.name}
+                              team="ENEMY"
+                              isBoss={bossUnit.isBoss}
+                              portraitUrl={bossUnit.portraitUrl}
+                              className="w-full h-full object-cover"
+                              imgStyle={getPortraitImgStyle(bossUnit.portraitUrl, 'square')}
+                            />
+                          </div>
+                        )}
+                        <div className="text-[9.5px] font-bold leading-tight whitespace-nowrap text-[#F4EAD2]" style={{ textShadow: '0 1px 2px #000' }}>
+                          {wave2Spawned ? (
+                            <span className="text-[#FCA5A5]">증원군 등장 완료</span>
+                          ) : (
+                            <>
+                              <span className="font-mono-num font-black text-[#F87171] mr-0.5">{wave2DaysLeft}</span>
+                              <span>일 후 등장합니다</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             ) : (
               <button
@@ -13353,24 +13569,33 @@ export const BattleView: React.FC<BattleViewProps> = ({
             )
           )}
 
-          {/* Subtle Unboxed Terrain Legend Strip along bottom center (desktop only to keep mobile landscape open) */}
-          {openWorldBiome === 'PUYANG' && !compact && !compactLandscape && (
-            <div
-              aria-label="지형 범례"
-              className="pointer-events-auto absolute bottom-1.5 left-1/2 -translate-x-1/2 z-[26] flex items-center gap-2.5 px-3 py-1 rounded bg-[#14110C]/82 border border-[#6E5632]/65 text-[10px] text-[#EDE2C8] whitespace-nowrap shadow"
-            >
-              <span title="이동 소모 1 · 기병 공격 +10% · 궁병 +5%" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#7C943B] border border-black/40" />평지</span>
-              <span title="방어 +12% · 회피 +15% · 창/궁 +8% · 책사 +6% · 기병 -12%/이동2" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#366424] border border-black/40" />숲</span>
-              <span title="방어 +4% · 수(水)/전선 +12%/이동1 · 책사 +8% · 기병 -5%/이동2" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#1EB5AF] border border-black/40" />물가</span>
-              <span title="이동3 · 기병 -20%/돌격불가 · 일반 -10% · 책사 +4% · 수(水)/전선 +6%/이동2" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#A898AF] border border-black/40" />늪(안개)</span>
-              <span title="방어 +18% · 이동2 · 궁/창 +12% · 기병 -15%" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#8E8462] border border-black/40" />산</span>
-              <span title="방어 +25% · 턴 회복 +6% · 궁병 사거리 +1" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#24529B] border border-[#FACC15]" />성채</span>
-              <span title="평지 판정 · 이동 소모 1" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#A67A44] border border-[#4F3315]" />다리</span>
-              <span title="6×3 리스폰 구역 (전원 등장 시 자동 소멸)" className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-[2px] bg-[#DC3220]/35 border border-[#FF5A36]" />리스폰</span>
-            </div>
-          )}
+          {/* Bottom-Center Selected Unit Terrain Guidance Strip matching screenshot ("나무(산악진형에 적합합니다.)") */}
+          {openWorldBiome === 'PUYANG' && selectedUnit && (() => {
+            const st = tiles[selectedUnit.y]?.[selectedUnit.x] ?? 'PLAIN';
+            const terrainHintMap: Record<TerrainType, string> = {
+              PLAIN: '평지(기병 돌격과 평야진형에 적합합니다.)',
+              FOREST: '나무(산악진형에 적합합니다.)',
+              MOUNTAIN: '산악(방어와 원거리 진형에 유리합니다.)',
+              RIVER: '강(수군과 수공 계략에 적합합니다.)',
+              WATERSIDE: '물가(수공 계략에 유리합니다.)',
+              SWAMP: '늪(기병 이동이 제한됩니다.)',
+              FORTRESS: '성채(방어력과 병력 회복이 상승합니다.)',
+              SCORCHED: '화지(화계 피해 구역입니다.)',
+            };
+            return (
+              <div
+                data-testid="selected-unit-terrain-hint"
+                className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-[28] px-3 py-1 rounded-sm bg-[#10110F]/82 border border-[#5B523F]/65 text-[11px] font-bold text-[#F5EFE0] whitespace-nowrap shadow-[0_4px_12px_rgba(0,0,0,0.65)]"
+                style={{ textShadow: '0 1px 2px #000' }}
+              >
+                {terrainHintMap[st] ?? TERRAIN_INFO[st]?.desc}
+              </div>
+            );
+          })()}
 
-          {/* Fixed 56×56px Circular Dark-Emerald Retreat Button matching "떠나다" in IMG_8931 & IMG_8934 */}
+          </div>
+
+          {/* Fixed 56×56px Circular Dark-Emerald Retreat Button — auto-shifts outside left of the right inspector panel when open */}
           {openWorldBiome === 'PUYANG' && (
             <button
               type="button"
@@ -13381,7 +13606,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 onRetreat();
               }}
               title="전장 이탈(퇴각)"
-              className="pointer-events-auto absolute bottom-2 right-2 z-[30] w-[56px] h-[56px] rounded-full border-2 border-[#6BB25B] flex items-center justify-center text-[11px] font-bold text-[#F1F8EC] cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.75),inset_0_2px_6px_rgba(140,220,120,0.3)] transition-transform hover:scale-105 active:scale-95"
+              className={`pointer-events-auto absolute bottom-2 z-[30] w-[56px] h-[56px] rounded-full border-2 border-[#6BB25B] flex items-center justify-center text-[11px] font-bold text-[#F1F8EC] cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.75),inset_0_2px_6px_rgba(140,220,120,0.3)] transition-[right,transform] duration-200 hover:scale-105 active:scale-95 ${
+                displayUnit && !compact && showRightInspector
+                  ? 'right-2 md:right-[218px] xl:right-[230px]'
+                  : 'right-2'
+              }`}
               style={{
                 background: 'radial-gradient(circle at 35% 30%, #3F6F31 0%, #1F3E19 65%, #11240E 100%)',
                 textShadow: '0 1px 2px #000',
@@ -13390,7 +13619,6 @@ export const BattleView: React.FC<BattleViewProps> = ({
               떠나다
             </button>
           )}
-          </div>
 
           {/* Persistent Classic Right-Side Unit Inspector Card (Desktop >= xl, collapsible for wider battlefield) */}
           {displayUnit && !compact && showRightInspector && (() => {
@@ -13427,7 +13655,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             const isCutout = Boolean(u.portraitUrl && u.portraitUrl.endsWith('.png'));
 
             return (
-              <aside className="hidden xl:flex flex-col w-[216px] shrink-0 rounded-md bg-gradient-to-b from-[#2A2118] to-[#1A140F] border-2 border-[#A88652] p-1.5 gap-1.5 overflow-y-auto shadow-xl text-xs">
+              <aside className="hidden md:flex flex-col w-[204px] xl:w-[216px] shrink-0 rounded-md bg-gradient-to-b from-[#2A2118] to-[#1A140F] border-2 border-[#A88652] p-1.5 gap-1.5 overflow-y-auto shadow-xl text-xs">
                 {/* Compact Header Bar with Collapse Toggle */}
                 <div className="flex items-center justify-between border-b border-[#4D3D29]/75 pb-1">
                   <span className="text-[10.5px] font-black text-[#E8C984] tracking-wide">
@@ -13455,11 +13683,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           : '#18120D',
                       }}
                     >
-                      <SmartImg
-                        src={u.portraitUrl}
-                        alt={u.name}
+                      <HighResGeneralPortrait
+                        heroId={u.heroId || u.uid}
+                        name={u.name}
+                        team={u.team}
+                        isBoss={u.isBoss}
+                        portraitUrl={u.portraitUrl}
                         className={isCutout ? 'w-full h-full object-contain object-bottom' : 'w-full h-full object-cover'}
-                        style={isCutout ? undefined : getPortraitImgStyle(u.portraitUrl, 'square')}
+                        imgStyle={isCutout ? undefined : getPortraitImgStyle(u.portraitUrl, 'square')}
                       />
                     </div>
                     <span className="font-bold text-[12.5px] text-[#FAF0DC] truncate max-w-full">
@@ -13542,6 +13773,15 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1 font-mono-num text-[9.5px]">
+                        {(() => {
+                          const uMod = unitTerrainModByUid.get(u.uid);
+                          if (!uMod) return null;
+                          return uMod.atkModPct !== 0 ? (
+                            <span className={`px-1 py-[1px] rounded border ${uMod.atkModPct > 0 ? 'bg-[#0F2F28] border-[#34D399]/75 text-[#A7F3D0]' : 'bg-[#361414] border-[#F87171]/75 text-[#FECACA]'}`}>
+                              {curTileInfo.name} 공{uMod.atkModPct > 0 ? `+${uMod.atkModPct}` : uMod.atkModPct}%
+                            </span>
+                          ) : null;
+                        })()}
                         <span className="px-1 py-[1px] rounded bg-black/45 border border-white/10 text-[#FDE68A]">
                           방어 {curTileInfo.defBonus >= 0 ? `+${curTileInfo.defBonus}` : curTileInfo.defBonus}%
                         </span>
