@@ -1,6 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import { BattleUnit, FormationId } from '../types/game';
-import { FORMATIONS, HERO_TEMPLATES } from '../data/gameData';
+import { FORMATIONS } from '../data/gameData';
+import {
+  getHeroPrestigeBadge,
+  getRegimentBannerLabel,
+  getSpecialRegimentBannerTheme,
+  resolveSquadFormationPoints,
+} from '../utils/battleUnitVisuals';
+import { resolveOptimizedAssetUrl } from '../utils/assetUrl';
 
 export interface TokenTerrainSummary {
   atkModPct: number;
@@ -8,10 +15,8 @@ export interface TokenTerrainSummary {
   terrainName: string;
 }
 
-export type BannerColorKey = 'GREEN' | 'RED' | 'NAVY' | 'PURPLE' | 'GOLD';
-
 interface BannerTheme {
-  key: BannerColorKey;
+  key: string;
   dark: string;
   main: string;
   light: string;
@@ -20,105 +25,38 @@ interface BannerTheme {
   crest: string;
 }
 
-const BANNER_THEMES: Record<BannerColorKey, BannerTheme> = {
-  GREEN: {
-    key: 'GREEN',
-    dark: '#0E4223',
-    main: '#1E7A42',
-    light: '#44B56C',
-    trim: '#9EEAB8',
-    text: '#F2FFF6',
-    crest: '蜀',
-  },
-  RED: {
-    key: 'RED',
-    dark: '#5C110E',
-    main: '#B3241E',
-    light: '#E34E42',
-    trim: '#FFB4A6',
-    text: '#FFF4F2',
-    crest: '吳',
-  },
-  NAVY: {
-    key: 'NAVY',
-    dark: '#0E244D',
-    main: '#1D4691',
-    light: '#4A7BD4',
-    trim: '#A8CBFF',
-    text: '#F2F7FF',
-    crest: '魏',
-  },
-  PURPLE: {
-    key: 'PURPLE',
-    dark: '#311047',
-    main: '#662491',
-    light: '#9D4ED4',
-    trim: '#E3B8FF',
-    text: '#FAF2FF',
-    crest: '覇',
-  },
-  GOLD: {
-    key: 'GOLD',
-    dark: '#5C3905',
-    main: '#BA7E12',
-    light: '#EBBE44',
-    trim: '#FFF0A6',
-    text: '#2E1A02',
-    crest: '將',
-  },
-};
-
 /**
- * Resolves the prominent vertical war banner color scheme by faction & general lineage:
- * Green (촉/목), Red (오/적군 기본), Navy (위/수), Purple (여포·원소·동탁·정예), Gold (전설·보스·황건·명장).
+ * Resolves a banner ONLY when strictly earned/assigned:
+ * - Allies: ONLY when a barracks/special regiment (병영/병종) is equipped! Color matches the regiment theme.
+ * - Enemies: ONLY via the independent Enemy System corps colors/crest (separate from player regiments).
+ * Returns `null` when an ally has NO special regiment equipped (no default flag!).
  */
-export function resolveUnitBannerTheme(unit: BattleUnit): BannerTheme {
-  const hero = HERO_TEMPLATES[unit.heroId];
-  const faction = hero?.faction;
-  const rawName = unit.name || '';
-
-  let key: BannerColorKey;
-  let crest: string | null = null;
-
-  if (unit.isBoss || unit.era === 'ANCIENT_LEGEND' || unit.legendAwakened) {
-    key = 'GOLD';
-    crest = unit.isBoss ? '王' : '神';
-  } else if (unit.heroId.includes('lubu') || unit.heroId.includes('lvlingqi') || rawName.includes('여포') || rawName.includes('여령기')) {
-    key = 'PURPLE';
-    crest = '呂';
-  } else if (rawName.includes('위나라') || faction === 'WEI') {
-    key = 'NAVY';
-    crest = '魏';
-  } else if (rawName.includes('강동') || rawName.includes('오나라') || faction === 'WU') {
-    key = 'RED';
-    crest = '吳';
-  } else if (rawName.includes('촉한') || rawName.includes('익주') || faction === 'SHU') {
-    key = 'GREEN';
-    crest = '蜀';
-  } else if (rawName.includes('황건') || rawName.includes('원술') || rawName.includes('공손')) {
-    key = 'GOLD';
-    crest = '黃';
-  } else if (rawName.includes('서량') || rawName.includes('원소') || rawName.includes('동탁') || rawName.includes('정예')) {
-    key = unit.team === 'ENEMY' ? 'PURPLE' : 'GOLD';
-    crest = rawName.includes('서량') ? '涼' : rawName.includes('원소') ? '袁' : rawName.includes('동탁') ? '董' : '精';
-  } else if (faction === 'WARLORD') {
-    key = unit.team === 'ALLY' ? (unit.element === 'WOOD' ? 'GREEN' : 'GOLD') : 'PURPLE';
-    crest = '帥';
-  } else if (unit.team === 'ALLY') {
-    key = unit.element === 'FIRE' ? 'RED' : unit.element === 'WOOD' ? 'GREEN' : unit.element === 'EARTH' ? 'GOLD' : 'NAVY';
-  } else {
-    // Distinct enemy banner hues (Crimson / Purple / Navy / Gold) so dense enemy squads stand out cleanly
-    const mod = (unit.heroId.length + rawName.length) % 4;
-    key = mod === 0 ? 'RED' : mod === 1 ? 'PURPLE' : mod === 2 ? 'NAVY' : 'GOLD';
+export function resolveUnitBannerTheme(unit: BattleUnit): BannerTheme | null {
+  if (unit.team === 'ALLY') {
+    const regTheme = getSpecialRegimentBannerTheme(unit.specialRegimentId);
+    if (!regTheme) return null;
+    return {
+      key: regTheme.key,
+      dark: regTheme.dark,
+      main: regTheme.main,
+      light: regTheme.light,
+      trim: regTheme.trim,
+      text: regTheme.text,
+      crest: regTheme.crest,
+    };
   }
-
-  const base = BANNER_THEMES[key];
-  const shortLabel = formatBattleShortUnitLabel(unit);
-  const firstChar = shortLabel.replace(/^★/, '').trim().charAt(0);
-  return {
-    ...base,
-    crest: crest ?? (firstChar || base.crest),
-  };
+  if (unit.enemyCorpsColor && unit.enemyCorpsCrest) {
+    return {
+      key: `ENEMY_${unit.enemyCorpsId ?? 'CORPS'}`,
+      dark: unit.enemyCorpsDarkColor ?? '#3F1111',
+      main: unit.enemyCorpsColor,
+      light: unit.enemyCorpsLightColor ?? '#DC2626',
+      trim: unit.enemyCorpsTrimColor ?? '#FECACA',
+      text: unit.enemyCorpsTextColor ?? '#FFF5F5',
+      crest: unit.enemyCorpsCrest,
+    };
+  }
+  return null;
 }
 
 /**
@@ -265,8 +203,21 @@ function soldierOffset(seed: number, r: number, c: number): { dx: number; dy: nu
   };
 }
 
-/** Cache 2× supersampled offscreen squad canvases */
+/** LRU-capped cache of 2× supersampled offscreen squad canvases */
 const squadSpriteCache = new Map<string, HTMLCanvasElement>();
+const MAX_SQUAD_SPRITE_CACHE = 120;
+
+export function clearSquadSpriteCache(): void {
+  squadSpriteCache.clear();
+}
+
+function setSquadCache(key: string, canvas: HTMLCanvasElement): void {
+  if (squadSpriteCache.size >= MAX_SQUAD_SPRITE_CACHE) {
+    const oldest = squadSpriteCache.keys().next().value;
+    if (oldest) squadSpriteCache.delete(oldest);
+  }
+  squadSpriteCache.set(key, canvas);
+}
 
 /**
  * Draws a single painterly soldier at 2× resolution (drawn in logical coordinates while ctx is scaled 2×):
@@ -281,8 +232,6 @@ function drawPainterlySoldier(
   sy: number,
   pal: SpritePalette,
   isLeader: boolean,
-  hasSmallFlag: boolean,
-  waveFrame: number,
   facingRight: boolean,
   hScale: number
 ): void {
@@ -437,32 +386,6 @@ function drawPainterlySoldier(
   ctx.lineTo(spearX - dir * 0.6, spearTop + 7.2);
   ctx.closePath();
   ctx.fill();
-
-  // 9) Small fluttering back pennant flag
-  if (hasSmallFlag) {
-    const wave = waveFrame === 0 ? 0 : 1.1;
-    const fx = sx - dir * 2.8;
-    const fTop = sy - 22.0 * hScale;
-    ctx.fillStyle = '#2A1A0D';
-    ctx.fillRect(fx - 0.45, fTop, 0.9, sy - fTop - 2);
-
-    const flGrad = ctx.createLinearGradient(fx, fTop, fx - dir * 6.5, fTop + 5.5);
-    flGrad.addColorStop(0, pal.flagEdge);
-    flGrad.addColorStop(0.45, pal.flagMain);
-    flGrad.addColorStop(1, pal.flagDark);
-    ctx.fillStyle = flGrad;
-    ctx.beginPath();
-    ctx.moveTo(fx, fTop + 0.4);
-    ctx.quadraticCurveTo(fx - dir * 3.4, fTop - 0.5 + wave, fx - dir * 6.4, fTop + 0.8 + wave * 0.7);
-    ctx.lineTo(fx - dir * 5.2, fTop + 3.0 + wave * 0.5);
-    ctx.lineTo(fx - dir * 6.4, fTop + 5.0 + wave * 0.8);
-    ctx.quadraticCurveTo(fx - dir * 3.2, fTop + 4.4 + wave * 0.3, fx, fTop + 4.8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = pal.flagEdge;
-    ctx.lineWidth = 0.35;
-    ctx.stroke();
-  }
 }
 
 /**
@@ -522,6 +445,11 @@ function drawLargeVerticalBanner(
   ctx.strokeStyle = '#2B1A06';
   ctx.lineWidth = 0.5;
   ctx.stroke();
+  // Gilded collar orb below spear finial
+  ctx.fillStyle = '#FCD34D';
+  ctx.beginPath();
+  ctx.arc(bx, barY, 1.5, 0, Math.PI * 2);
+  ctx.fill();
 
   // Tall vertical billowing cloth banner (notched swallowtail base)
   const leftX = bx - clothW / 2;
@@ -545,13 +473,21 @@ function drawLargeVerticalBanner(
   ctx.closePath();
   ctx.fill();
 
-  // Subtle fabric vertical fold sheen down left edge
+  // Subtle fabric vertical fold sheen down left edge & shadow fold on right
   ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
   ctx.beginPath();
   ctx.moveTo(leftX + 1.4, barY + 1.8);
   ctx.lineTo(leftX + 4.2, barY + 1.8);
   ctx.lineTo(leftX + 4.2 + sway * 0.4, botY - 3.6);
   ctx.lineTo(leftX + 1.4 + sway * 0.4, botY - 2.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  ctx.beginPath();
+  ctx.moveTo(rightX - 3.6, barY + 2.0);
+  ctx.lineTo(rightX - 1.2, barY + 2.0);
+  ctx.lineTo(rightX - 1.2 + sway * 0.7, botY - 3.2);
+  ctx.lineTo(rightX - 3.6 + sway * 0.65, botY - 2.6);
   ctx.closePath();
   ctx.fill();
 
@@ -574,26 +510,79 @@ function drawLargeVerticalBanner(
 }
 
 /**
- * Renders (and caches) a 2× supersampled (128×136 physical px → 64×68 logical px)
- * painterly soldier-cluster squad with ONE prominent tall vertical war banner behind center-back.
+ * Draws a distinct compact enemy-system triangular swallowtail pennant (visually separate from player vertical regiment banners).
+ */
+function drawEnemyCorpsPennant(
+  ctx: CanvasRenderingContext2D,
+  anchorX: number,
+  anchorY: number,
+  banner: BannerTheme
+): void {
+  const poleX = anchorX;
+  const poleTopY = anchorY - 26;
+  ctx.strokeStyle = '#332920';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(poleX, anchorY);
+  ctx.lineTo(poleX, poleTopY);
+  ctx.stroke();
+
+  const grad = ctx.createLinearGradient(poleX, poleTopY, poleX - 15, poleTopY + 11);
+  grad.addColorStop(0, banner.light);
+  grad.addColorStop(1, banner.dark);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(poleX, poleTopY + 1);
+  ctx.lineTo(poleX - 16, poleTopY + 6.5);
+  ctx.lineTo(poleX - 11.5, poleTopY + 9);
+  ctx.lineTo(poleX - 16, poleTopY + 12.5);
+  ctx.lineTo(poleX, poleTopY + 13.5);
+  ctx.closePath();
+  ctx.fill();
+  // Dark outer keyline for high contrast over sunlit grass
+  ctx.strokeStyle = 'rgba(10, 8, 6, 0.78)';
+  ctx.lineWidth = 1.75;
+  ctx.stroke();
+  ctx.strokeStyle = banner.trim;
+  ctx.lineWidth = 0.85;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.font = 'bold 7.2px "Noto Serif KR", "Noto Sans KR", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = banner.text;
+  ctx.fillText(banner.crest, poleX - 6.8, poleTopY + 7.6);
+  ctx.restore();
+}
+
+/**
+ * Renders (and LRU-caches) a 2× supersampled (128×136 physical px → 64×68 logical px)
+ * painterly soldier-cluster squad using the EXACT formation shape for all 15 formations.
  */
 function getOrCreateSquadCanvas(params: {
   isAlly: boolean;
   isLeader: boolean;
-  isFullSquad: boolean;
-  waveFrame: number;
+  formationId: FormationId;
+  hpBucket: number;
   isSelected: boolean;
   variantSeed: number;
-  banner: BannerTheme;
+  banner: BannerTheme | null;
+  prestigeKind: 'MASTER' | 'SHINGI' | null;
 }): HTMLCanvasElement {
-  const { isAlly, isLeader, isFullSquad, waveFrame, isSelected, variantSeed, banner } = params;
-  const key = `v3_${isAlly ? 'A' : 'E'}_${isLeader ? 'L' : 'S'}_${isFullSquad ? '12' : '9'}_${waveFrame}_${isSelected ? '1' : '0'}_${variantSeed}_${banner.key}_${banner.crest}`;
+  const { isAlly, isLeader, formationId, hpBucket, isSelected, variantSeed, banner, prestigeKind } = params;
+  const key = `v5_${isAlly ? 'A' : 'E'}_${isLeader ? 'L' : 'S'}_${formationId}_${hpBucket}_${isSelected ? '1' : '0'}_${variantSeed}_${banner ? `${banner.key}_${banner.crest}` : 'NOBANNER'}_${prestigeKind ?? 'N'}`;
   const cached = squadSpriteCache.get(key);
-  if (cached) return cached;
+  if (cached) {
+    // True LRU recency promotion on cache hit
+    squadSpriteCache.delete(key);
+    squadSpriteCache.set(key, cached);
+    return cached;
+  }
 
   const logicalW = 64;
   const logicalH = 68;
-  const scale = 2; // 2× supersampling for razor-clean painterly quality
+  const scale = 2;
   const canvas = document.createElement('canvas');
   canvas.width = logicalW * scale;
   canvas.height = logicalH * scale;
@@ -605,74 +594,110 @@ function getOrCreateSquadCanvas(params: {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
 
-  // Shift soldier formation down by +8px so the tall vertical banner fits cleanly overhead with zero clipping
-  ctx.translate(0, 8);
+  ctx.translate(0, 6);
 
   const pal = isAlly ? ALLY_PALETTE : ENEMY_PALETTE;
-  const rows = 3;
-  const cols = isFullSquad ? 4 : 3;
   const facingRight = isAlly;
 
-  // Unified soft grounded ambient occlusion shadow tying the entire cluster to the grass
-  const aoGrad = ctx.createRadialGradient(34, 49, 4, 34, 49, 28);
+  // Unified soft grounded ambient occlusion shadow
+  const aoGrad = ctx.createRadialGradient(32, 48, 4, 32, 48, 28);
   aoGrad.addColorStop(0, 'rgba(6, 10, 5, 0.56)');
   aoGrad.addColorStop(0.68, 'rgba(6, 10, 5, 0.30)');
   aoGrad.addColorStop(1, 'rgba(6, 10, 5, 0)');
   ctx.fillStyle = aoGrad;
   ctx.beginPath();
-  ctx.ellipse(34, 49.5, 27.5, 9.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(32, 48.5, 27.5, 10.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle selection or leader ground halo
+  // Prestige / selection / leader ground ring
   if (isSelected) {
     ctx.fillStyle = 'rgba(94, 234, 212, 0.16)';
     ctx.strokeStyle = '#6EE7B7';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.ellipse(32, 48.2, 25.5, 8.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(32, 47.8, 25.5, 9.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (prestigeKind === 'SHINGI') {
+    ctx.fillStyle = 'rgba(45, 212, 191, 0.13)';
+    ctx.strokeStyle = 'rgba(94, 234, 212, 0.85)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.ellipse(32, 47.8, 24.5, 8.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (prestigeKind === 'MASTER') {
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.12)';
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.82)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.ellipse(32, 47.8, 24.5, 8.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (!isAlly && banner?.key === 'ENEMY_ec_overlord_legion') {
+    // Mythic enemy corps double gold ground ring
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(32, 47.8, 25.0, 9.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.52)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.ellipse(32, 47.8, 22.0, 7.8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (!isAlly && banner?.key === 'ENEMY_ec_imperial_guard') {
+    // Imperial enemy corps violet ground ring
+    ctx.fillStyle = 'rgba(189, 70, 164, 0.12)';
+    ctx.strokeStyle = 'rgba(245, 208, 254, 0.78)';
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.ellipse(32, 47.8, 24.5, 8.8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   } else if (isLeader) {
-    ctx.strokeStyle = 'rgba(245, 206, 98, 0.58)';
-    ctx.lineWidth = 1.0;
+    ctx.strokeStyle = 'rgba(245, 206, 98, 0.42)';
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.ellipse(32, 48.2, 24.5, 8.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(32, 47.8, 23.5, 8.2, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
-  // ONE large prominent tall vertical war banner standing right behind the center-back of every squad
-  drawLargeVerticalBanner(ctx, 32, 40, banner, isLeader && banner.key === 'GOLD', waveFrame);
-
-  // Painterly staggered rows back-to-front with organic micro-offsets
-  const startX = cols === 4 ? 14.5 : 18.5;
-  const stepX = cols === 4 ? 11.6 : 13.5;
-  const startY = 39;
-  const stepY = 6.7;
-
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const stagger = r % 2 === 1 ? 1.4 : -1.2;
-      const jitter = soldierOffset(variantSeed, r, c);
-      const sx = startX + c * stepX + stagger + jitter.dx;
-      const sy = startY + r * stepY + jitter.dy;
-      const isUnitLeader = isLeader && r === 1 && c === Math.floor(cols / 2);
-      const showSmallFlag = !isLeader && r === 0 && c === (isAlly ? 0 : cols - 1);
-      drawPainterlySoldier(
-        ctx,
-        sx,
-        sy,
-        pal,
-        isUnitLeader,
-        showSmallFlag,
-        (waveFrame + c) % 2,
-        facingRight,
-        jitter.hScale
-      );
+  // Flag rule:
+  // - Allies: draw vertical regiment banner ONLY when a special regiment is equipped.
+  // - Enemies: draw distinct enemy-system swallowtail pennant when enemy corps metadata exists.
+  if (banner) {
+    if (isAlly) {
+      drawLargeVerticalBanner(ctx, 45, 42, banner, isLeader && banner.key === 'REG_HWANGGEON', 0);
+    } else {
+      drawEnemyCorpsPennant(ctx, 20, 41, banner);
     }
   }
 
+  // Render exact formation silhouette (all 15 FormationIds!)
+  const hpRatioForShape = hpBucket === 0 ? 0.2 : hpBucket === 1 ? 0.45 : 1;
+  const pts = resolveSquadFormationPoints(formationId, facingRight, hpRatioForShape);
+  const centerIdx = Math.floor(pts.length / 2);
+
+  for (let i = 0; i < pts.length; i++) {
+    const pt = pts[i];
+    const jitter = soldierOffset(variantSeed, Math.floor(i / 3), i % 3);
+    const sx = pt.x + jitter.dx * 0.28;
+    const sy = pt.y + jitter.dy * 0.28;
+    const isUnitLeader = isLeader && i === centerIdx;
+    drawPainterlySoldier(
+      ctx,
+      sx,
+      sy,
+      pal,
+      isUnitLeader,
+      facingRight,
+      jitter.hScale
+    );
+  }
+
   ctx.restore();
-  squadSpriteCache.set(key, canvas);
+  setSquadCache(key, canvas);
   return canvas;
 }
 
@@ -693,10 +718,12 @@ interface BattleSquadSpriteProps {
 }
 
 /**
- * Remastered 2× supersampled painterly Three Kingdoms soldier-cluster unit sprite.
- * - ONE prominent tall vertical war banner behind center-back (Green / Red / Navy / Purple / Gold).
- * - Organic 9 (3×3) or 12 (3×4) soldier arrays with strong elliptical ground contact shadows.
- * - Shortened max 4–5 char label & troop count (or delegated to BattleView's topmost strokeText overlay).
+ * Optimized 2× supersampled painterly soldier-cluster unit sprite:
+ * - Renders ALL 15 distinct formation shapes live (including horizontal mirroring for enemies).
+ * - Shows a war banner ONLY for allies with an equipped regiment (using that regiment's unique color).
+ * - Enemies display a separate Enemy System pennant.
+ * - Renders designated hero portraits for BOTH allies and enemies + Master (명장) / Shingi (신기) badges.
+ * - Zero per-unit setInterval timers (huge performance improvement on dense battles).
  */
 export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
   unit,
@@ -711,14 +738,34 @@ export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
   suppressOverlayLabel = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [animPhase, setAnimPhase] = React.useState(0);
+  const [portraitFailed, setPortraitFailed] = React.useState(false);
 
   const isAlly = unit.team === 'ALLY';
   const hpRatio = Math.max(0, Math.min(1, unit.hp / Math.max(1, unit.stats.maxHp)));
   const spRatio = Math.max(0, Math.min(1, unit.sp / Math.max(1, unit.stats.maxSp || 100)));
+  const hpBucket = hpRatio <= 0.25 ? 0 : hpRatio <= 0.5 ? 1 : 2;
   const isLeader = Boolean(unit.isBoss || isAlly || unit.era === 'ANCIENT_LEGEND' || unit.legendAwakened);
-  const isFullSquad = isLeader || hpRatio > 0.55;
-  const banner = React.useMemo(() => resolveUnitBannerTheme(unit), [unit.heroId, unit.name, unit.team, unit.element, unit.isBoss, unit.era, unit.legendAwakened]);
+  const prestige = React.useMemo(() => getHeroPrestigeBadge(unit.heroId, unit.team), [unit.heroId, unit.team]);
+  const resolvedPortrait = React.useMemo(() => resolveOptimizedAssetUrl(unit.portraitUrl || ''), [unit.portraitUrl]);
+
+  useEffect(() => {
+    setPortraitFailed(false);
+  }, [resolvedPortrait]);
+
+  const banner = React.useMemo(
+    () => resolveUnitBannerTheme(unit),
+    [
+      unit.team,
+      unit.specialRegimentId,
+      unit.enemyCorpsId,
+      unit.enemyCorpsColor,
+      unit.enemyCorpsDarkColor,
+      unit.enemyCorpsLightColor,
+      unit.enemyCorpsTrimColor,
+      unit.enemyCorpsTextColor,
+      unit.enemyCorpsCrest,
+    ]
+  );
   const shortLabel = React.useMemo(() => formatBattleShortUnitLabel(unit), [unit.name, unit.isBoss]);
   const variantSeed = React.useMemo(() => {
     let h = 0;
@@ -728,18 +775,6 @@ export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
     return h % 6;
   }, [unit.uid]);
 
-  // Gentle wind flutter + subtle breathing cadence
-  useEffect(() => {
-    const seedOffset = (variantSeed % 4) * 140;
-    const t = window.setInterval(() => {
-      setAnimPhase((v) => (v + 1) % 4);
-    }, 480 + seedOffset);
-    return () => window.clearInterval(t);
-  }, [variantSeed]);
-
-  const waveFrame = animPhase % 2;
-  const breathOffsetPx = hasActed ? 0 : animPhase === 1 || animPhase === 2 ? -0.9 : 0;
-
   useEffect(() => {
     const c = canvasRef.current;
     if (!c) return;
@@ -748,21 +783,23 @@ export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
     const spr = getOrCreateSquadCanvas({
       isAlly,
       isLeader,
-      isFullSquad,
-      waveFrame,
+      formationId,
+      hpBucket,
       isSelected,
       variantSeed,
       banner,
+      prestigeKind: prestige?.kind ?? null,
     });
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.drawImage(spr, 0, 0, c.width, c.height);
-  }, [isAlly, isLeader, isFullSquad, waveFrame, isSelected, variantSeed, banner]);
+  }, [isAlly, isLeader, formationId, hpBucket, isSelected, variantSeed, banner, prestige]);
 
   const formName = FORMATIONS[formationId]?.name ?? '';
   const displayW = isVeryDenseBoard ? 44 : isDenseBoard ? 54 : 64;
   const displayH = isVeryDenseBoard ? 47 : isDenseBoard ? 57 : 68;
+  const portraitSize = isVeryDenseBoard ? 18 : isDenseBoard ? 21 : 24;
 
   const hpFill = isAlly
     ? hpRatio > 0.35
@@ -772,25 +809,31 @@ export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
     ? '#F87171'
     : '#F59E0B';
 
+  const regLabel = isAlly ? getRegimentBannerLabel(unit.specialRegimentId) : null;
+  const regTooltip = regLabel ? ` · ${regLabel}` : !isAlly && unit.enemyCorpsName ? ` · ${unit.enemyCorpsName}` : '';
+  const unitAriaLabel = `${isAlly ? '아군' : '적군'} ${unit.name}${prestige ? ` ${prestige.label}` : ''}, ${formName}${regTooltip}, 병력 ${unit.hp.toLocaleString()}`;
+
   return (
     <div
       data-testid={isSelected ? 'clicked-unit-name-badge' : 'squad-unit-sprite'}
       data-battle-style="PAINTERLY_SQUAD"
       data-formation={formationId}
       data-team={unit.team}
-      title={`${unit.name} · ${formName} · 병력 ${unit.hp.toLocaleString()}`}
+      data-has-banner={banner ? '1' : '0'}
+      data-prestige={prestige?.kind ?? 'NONE'}
+      aria-label={unitAriaLabel}
+      title={`${unit.name}${prestige ? ` [${prestige.label}]` : ''} · ${formName}${regTooltip} · 병력 ${unit.hp.toLocaleString()}`}
       className={`relative z-[6] w-full h-full flex flex-col items-center justify-end pointer-events-none select-none transition-opacity duration-150 ${
         hasActed ? 'opacity-68 grayscale-[0.22]' : ''
       } ${unitAnimClass}`}
     >
-      {/* 2× supersampled painterly soldier cluster with tall vertical war banner */}
+      {/* 2× supersampled painterly soldier cluster forming the unit's live FormationId */}
       <div
-        className="relative flex items-center justify-center shrink-0 transition-transform duration-500 ease-in-out"
+        className="relative flex items-center justify-center shrink-0"
         style={{
           width: displayW,
           height: displayH,
           marginBottom: suppressOverlayLabel ? 2 : -9,
-          transform: breathOffsetPx !== 0 ? `translateY(${breathOffsetPx}px)` : undefined,
         }}
       >
         <canvas
@@ -807,9 +850,60 @@ export const BattleSquadSprite: React.FC<BattleSquadSpriteProps> = React.memo(({
               : undefined,
           }}
         />
+
+        {/* Crisp framed portrait medallion for BOTH allies and enemies */}
+        <div
+          data-testid="battle-unit-portrait"
+          className="absolute left-0.5 top-1 z-[16] rounded-full overflow-hidden shadow-[0_2px_6px_rgba(0,0,0,0.85)] flex items-center justify-center"
+          style={{
+            width: portraitSize,
+            height: portraitSize,
+            border: `1.8px solid ${
+              prestige
+                ? prestige.border
+                : isAlly
+                ? '#7DD3FC'
+                : unit.enemyCorpsTrimColor ?? '#FCA5A5'
+            }`,
+            background: isAlly ? '#162436' : '#351414',
+          }}
+        >
+          {resolvedPortrait && !portraitFailed ? (
+            <img
+              src={resolvedPortrait}
+              alt={unit.name}
+              decoding="async"
+              draggable={false}
+              onError={() => setPortraitFailed(true)}
+              className="w-full h-full object-cover object-top"
+            />
+          ) : (
+            <span className="text-[8px] font-black text-[#FFF7E6] leading-none">
+              {shortLabel.replace(/^★/, '').slice(0, 1)}
+            </span>
+          )}
+        </div>
+
+        {/* Master (명장) / Shingi (신기) badge crest */}
+        {prestige && (
+          <span
+            data-testid={`unit-prestige-badge-${prestige.kind.toLowerCase()}`}
+            className="absolute right-0.5 top-0.5 z-[22] px-1 py-[0.5px] rounded-[3px] text-[7.5px] font-black leading-tight shadow-[0_1px_4px_rgba(0,0,0,0.85)]"
+            style={{
+              backgroundColor: prestige.bg,
+              color: prestige.color,
+              border: `1px solid ${prestige.border}`,
+            }}
+          >
+            {prestige.label}
+          </span>
+        )}
+
         {isAttackable && (
           <span
-            className="absolute top-0 left-1/2 -translate-x-1/2 z-[28] px-1 py-[0.5px] rounded-[2px] bg-[#991B1B]/95 border border-[#FCA5A5] text-[8px] font-black text-white leading-none shadow"
+            className={`absolute left-1/2 -translate-x-1/2 z-[28] px-1 py-[0.5px] rounded-[2px] bg-[#991B1B]/95 border border-[#FCA5A5] text-[8px] font-black text-white leading-none shadow ${
+              prestige ? 'top-3.5' : 'top-0'
+            }`}
           >
             공격
           </span>

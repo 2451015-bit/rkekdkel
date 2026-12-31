@@ -1126,28 +1126,25 @@ export const BattleFormationSprite: React.FC<BattleFormationSpriteProps> = React
               </g>
             )}
 
-            {/* Depth-Sorted 2.5D Isometric Armored Soldier Ranks (thins dynamically with HP state!) */}
-            {(compact
-              ? [
-                  { x: 46, y: 39.5, d: 0.86 },
-                  { x: 36.5, y: 43, d: 0.92 }, { x: 55.5, y: 43, d: 0.92 },
-                  { x: 28, y: 47.5, d: 0.98 }, { x: 46, y: 47.5, d: 1.0 }, { x: 64, y: 47.5, d: 0.98 },
-                  { x: 35.5, y: 53, d: 1.05 }, { x: 56.5, y: 53, d: 1.05 },
-                  { x: 46, y: 57.5, d: 1.09 },
-                ]
-              : [
-                  { x: 46, y: 36.5, d: 0.82 },
-                  { x: 37.5, y: 40, d: 0.87 }, { x: 54.5, y: 40, d: 0.87 },
-                  { x: 29, y: 44, d: 0.92 }, { x: 46, y: 44, d: 0.94 }, { x: 63, y: 44, d: 0.92 },
-                  { x: 24, y: 48.5, d: 0.98 }, { x: 36.5, y: 48.5, d: 1.0 }, { x: 55.5, y: 48.5, d: 1.0 }, { x: 68, y: 48.5, d: 0.98 },
-                  { x: 31, y: 54, d: 1.05 }, { x: 46, y: 54, d: 1.06 }, { x: 61, y: 54, d: 1.05 },
-                  { x: 38.5, y: 59, d: 1.1 }, { x: 53.5, y: 59, d: 1.1 },
-                ]
-            ).filter((_, idx, arr) => {
-              if (hpRatio >= 0.72) return true;
-              if (hpRatio >= 0.4) return idx < Math.max(4, Math.ceil(arr.length * 0.72));
-              return idx < Math.max(3, Math.ceil(arr.length * 0.48));
-            }).map((pt, sIdx) => {
+            {/* Depth-Sorted 2.5D Isometric Armored Soldier Ranks matching formationId (mirrored for enemies) */}
+            {(FORMATION_CLUSTERS[formationId]?.soldiers ?? FORMATION_CLUSTERS.PURSUIT.soldiers)
+              .map((s) => {
+                const nx = (s.x - 18) / 52;
+                const ny = (s.y - 19) / 46;
+                const fx = team === 'ALLY' ? nx : 1 - nx;
+                return {
+                  x: 22 + fx * 48,
+                  y: 36.5 + ny * 22.5,
+                  d: 0.84 + ny * 0.24,
+                };
+              })
+              .sort((a, b) => a.y - b.y || a.x - b.x)
+              .filter((_, idx, arr) => {
+                if (hpRatio >= 0.72) return true;
+                if (hpRatio >= 0.4) return idx < Math.max(4, Math.ceil(arr.length * 0.72));
+                return idx < Math.max(3, Math.ceil(arr.length * 0.48));
+              })
+              .map((pt, sIdx) => {
               const isMounted = isMountedClass;
               const useLightHorse = team === 'ALLY' && troopClass !== 'heavy_cavalry';
               return (

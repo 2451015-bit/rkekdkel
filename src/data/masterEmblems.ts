@@ -15,7 +15,8 @@ export function isMasterEligibleHeroId(heroId?: string | null): boolean {
     heroId === 'zhangliang' ||
     heroId === 'guojia' ||
     heroId === 'suyeonhwa' ||
-    heroId === 'lyujun'
+    heroId === 'lyujun' ||
+    heroId === 'caoxing'
   );
 }
 

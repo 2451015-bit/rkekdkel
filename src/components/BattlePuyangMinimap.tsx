@@ -14,7 +14,7 @@ interface BattlePuyangMinimapProps {
   units: BattleUnit[];
   battleTitle: string;
   selectedUid: string | null;
-  /** Real-time camera viewport normalized to [0..1] in 2400×1800 world space */
+  /** Real-time camera viewport normalized to [0..1] in 1800×1320 world space */
   viewportRect?: {
     xPct: number;
     yPct: number;
@@ -37,7 +37,7 @@ const MM_H = 82;
 
 /**
  * Fixed 110×82px classic antique-bronze tactical minimap matching the reference screenshot:
- * - Pre-baked bitmap from the 2400×1800 Puyang pixel-art terrain
+ * - Pre-baked bitmap from the 1800×1320 Puyang pixel-art terrain
  * - STRICTLY 2 diagonal citadels (Ally blue-gold square top-left, Enemy crimson-gold square bottom-right)
  * - Active red 6×3 spawn outlines while remaining > 0 (including Wave 2 reinforcement zone)
  * - Live ally (navy-cyan) & enemy (crimson/gold) unit pips
@@ -174,7 +174,9 @@ export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.mem
                 fill={isAllyCit ? '#3B82F6' : '#DC2626'}
                 stroke="#FACC15"
                 strokeWidth="0.9"
-              />
+              >
+                <title>{isAllyCit ? '아군 본성' : '적군 본성'}</title>
+              </rect>
             );
           })}
 
@@ -194,22 +196,30 @@ export const BattlePuyangMinimap: React.FC<BattlePuyangMinimapProps> = React.mem
                 fill={u.team === 'ALLY' ? '#60A5FA' : u.isBoss ? '#FDE047' : '#EF4444'}
                 stroke={isSel ? '#FFFFFF' : '#0B0B0D'}
                 strokeWidth={isSel ? 0.8 : 0.45}
-              />
+              >
+                <title>{`${u.name} (${u.hp.toLocaleString()})`}</title>
+              </circle>
             );
           })}
 
-          {/* Bright green live camera viewport rectangle */}
-          {viewportRect && (
-            <rect
-              x={viewportRect.xPct * MM_W}
-              y={viewportRect.yPct * MM_H}
-              width={Math.max(8, Math.min(MM_W, viewportRect.wPct * MM_W))}
-              height={Math.max(6, Math.min(MM_H, viewportRect.hPct * MM_H))}
-              fill="rgba(34, 197, 94, 0.08)"
-              stroke="#22C55E"
-              strokeWidth="1.6"
-            />
-          )}
+          {/* Bright green live camera viewport rectangle strictly clamped to minimap bounds */}
+          {viewportRect && (() => {
+            const rw = Math.max(8, Math.min(MM_W, viewportRect.wPct * MM_W));
+            const rh = Math.max(6, Math.min(MM_H, viewportRect.hPct * MM_H));
+            const rx = Math.max(0, Math.min(MM_W - rw, viewportRect.xPct * MM_W));
+            const ry = Math.max(0, Math.min(MM_H - rh, viewportRect.yPct * MM_H));
+            return (
+              <rect
+                x={rx}
+                y={ry}
+                width={rw}
+                height={rh}
+                fill="rgba(34, 197, 94, 0.08)"
+                stroke="#22C55E"
+                strokeWidth="1.6"
+              />
+            );
+          })()}
         </svg>
 
         {onToggleCollapse && (

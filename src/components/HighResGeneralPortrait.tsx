@@ -42,22 +42,18 @@ export const HighResGeneralPortrait: React.FC<HighResGeneralPortraitProps> = Rea
   className = 'w-full h-full object-cover',
   imgStyle,
 }) => {
-  // 0 = try /assets/portraits/{heroId}.webp, 1 = try portraitUrl, 2 = render 256×256 SVG
+  // 1 = try designated portraitUrl first (avoids unnecessary 404 probes), 0 = fallback /assets/portraits/{heroId}.webp, 2 = SVG
   const cleanId = heroId.trim().replace(/[^a-zA-Z0-9_-]/g, '');
   const externalUrl = cleanId ? `/assets/portraits/${cleanId}.webp` : '';
-  const [stage, setStage] = useState<0 | 1 | 2>(() => {
-    if (externalUrl) return 0;
-    if (portraitUrl) return 1;
-    return 2;
-  });
+  const initialStage = portraitUrl ? 1 : externalUrl ? 0 : 2;
+  const [stage, setStage] = useState<0 | 1 | 2>(initialStage);
 
   // Reset stage when target hero changes
   const activeKey = `${cleanId}|${portraitUrl ?? ''}`;
   const [lastKey, setLastKey] = useState(activeKey);
   if (lastKey !== activeKey) {
     setLastKey(activeKey);
-    const nextStage: 0 | 1 | 2 = externalUrl ? 0 : portraitUrl ? 1 : 2;
-    setStage(nextStage);
+    setStage(portraitUrl ? 1 : externalUrl ? 0 : 2);
   }
 
   const traits = useMemo(() => {
@@ -99,24 +95,24 @@ export const HighResGeneralPortrait: React.FC<HighResGeneralPortraitProps> = Rea
     };
   }, [cleanId, name, team, isBoss]);
 
-  if (stage === 0 && externalUrl) {
+  if (stage === 1 && portraitUrl) {
     return (
       <img
-        src={externalUrl}
+        src={portraitUrl}
         alt={name}
         className={className}
         style={{ imageRendering: 'auto', ...imgStyle }}
         loading="eager"
         decoding="async"
-        onError={() => setStage(portraitUrl ? 1 : 2)}
+        onError={() => setStage(externalUrl ? 0 : 2)}
       />
     );
   }
 
-  if (stage === 1 && portraitUrl) {
+  if (stage === 0 && externalUrl) {
     return (
       <img
-        src={portraitUrl}
+        src={externalUrl}
         alt={name}
         className={className}
         style={{ imageRendering: 'auto', ...imgStyle }}

@@ -62,6 +62,7 @@ import {
   TRAINING_GROUND_SKILLS,
 } from './skillExpansionData';
 import { enrichSkillsRecord } from './skillTaxonomy';
+import { pickEnemyFormationForDifficulty } from './enemySystemData';
 
 export const BACKDROP_WAR_MAP = '/src/assets/images/battle_arena_2026_hd_1797838946419.jpg';
 export const BACKDROP_CITADEL = '/src/assets/images/battle_citadel_2026_hd_1797838946888.jpg';
@@ -16384,22 +16385,20 @@ export function generateSandboxMissions(avgPartyLevel: number, seed: number): Mi
       doctrine = (seed + idx) % 2 === 0 ? DOCTRINES[1] : DOCTRINES[3];
     }
 
-    const enemyFormationId: FormationId =
-      cfg.diff <= 1 ? 'CRANE' : cfg.diff === 2 && idx % 2 === 0 ? 'FISH' : doctrine.formationId;
+    const enemyFormPick = pickEnemyFormationForDifficulty(cfg.diff, seed + idx * 7, idx, cfg.diff >= 4);
+    const enemyFormationId: FormationId = enemyFormPick.formationId;
 
     const tacticalDoctrine =
       cfg.diff === 1
-        ? '초입 정찰 전열'
-        : cfg.diff === 2
-        ? '정규 공방 전열'
-        : cfg.diff >= 6
-        ? `악몽 · ${doctrine.name}`
-        : doctrine.name;
+        ? `초입 정찰 · ${FORMATIONS[enemyFormationId].name}`
+        : enemyFormPick.isSpecial
+        ? `${enemyFormPick.tierLabel} · ${FORMATIONS[enemyFormationId].name}`
+        : `${doctrine.name} · ${FORMATIONS[enemyFormationId].name}`;
     const tacticalDoctrineDesc =
       cfg.diff === 1
         ? '선봉 보병과 후방 궁병이 기본 진열을 갖춘 입문 편제'
-        : cfg.diff === 2
-        ? '전위 방패와 후위 사격·책략이 균형을 맞춘 정규 편제'
+        : enemyFormPick.isSpecial
+        ? `${enemyFormPick.note} — ${FORMATIONS[enemyFormationId].description}`
         : doctrine.desc;
 
     const tiles: TerrainType[][] = Array.from({ length: gridRows }, (_, y) =>

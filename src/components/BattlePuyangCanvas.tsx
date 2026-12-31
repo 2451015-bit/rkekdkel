@@ -28,7 +28,7 @@ interface BattlePuyangCanvasProps {
 const FADE_DURATION_MS = 300;
 
 /**
- * DPR-aware viewport-only Canvas2D renderer for the 2400×1800 classic 2.5D Puyang battlefield.
+ * DPR-aware viewport-only Canvas2D renderer for the 1800×1320 classic 2.5D Puyang battlefield.
  * Draw order:
  *   1. Offscreen-baked painterly terrain (imageSmoothingEnabled = true, high quality)
  *   2. Active 6×3 red semi-transparent spawn borders (auto fade-out 0.3s when remaining hits 0)
@@ -80,7 +80,7 @@ export const BattlePuyangCanvas: React.FC<BattlePuyangCanvasProps> = React.memo(
     const canvas = canvasRef.current;
     if (!canvas || vpW <= 0 || vpH <= 0 || zoom <= 0) return;
 
-    const dpr = Math.max(1, Math.min(2.5, window.devicePixelRatio || 1));
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
     const targetW = Math.round(vpW * dpr);
     const targetH = Math.round(vpH * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -116,7 +116,7 @@ export const BattlePuyangCanvas: React.FC<BattlePuyangCanvasProps> = React.memo(
       ctx.fillStyle = '#38461C';
       ctx.fillRect(0, 0, vpW, vpH);
 
-      // LAYER 1: Crisp viewport-cropped blit from cached 2400×1800 pixel-art terrain
+      // LAYER 1: Crisp viewport-cropped blit from cached 1800×1320 pixel-art terrain
       const srcX = Math.max(0, camX);
       const srcY = Math.max(0, camY);
       const srcW = Math.min(meta.worldW - srcX, vpW / zoom + (camX < 0 ? camX / zoom : 0));

@@ -350,6 +350,15 @@ import { BattlePuyangMinimap } from './BattlePuyangMinimap';
 import { BattlePuyangCanvas } from './BattlePuyangCanvas';
 import { BattleMountedUnitToken } from './BattleMountedUnitToken';
 import { PuyangUnitLabelOverlay } from './PuyangUnitLabelOverlay';
+import { clearPuyangRendererCache } from './PuyangCanvasRenderer';
+import { clearSquadSpriteCache } from './BattleSquadSprite';
+import {
+  getEnemyCorpsDamageReductionPct,
+  isSpecialFormation,
+  pickEnemyFormationForDifficulty,
+  resolveEnemyCorps,
+} from '../data/enemySystemData';
+import { getHeroPrestigeBadge, getSpecialRegimentBannerTheme } from '../utils/battleUnitVisuals';
 import { HighResGeneralPortrait } from './HighResGeneralPortrait';
 import {
   PUYANG_COLS,
@@ -3427,8 +3436,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
         y: Math.min(initRows - 1, Math.max(0, e.y + 1)),
         row: (e.x <= Math.floor(initCols / 2) + 2 ? 'FRONT' : 'BACK') as 'FRONT' | 'BACK',
       };
+      const unitEnemyFormPick = pickEnemyFormationForDifficulty(
+        mission.difficulty,
+        mission.difficulty * 31 + idx * 17 + (e.name?.length ?? 0) * 7,
+        idx,
+        Boolean(e.isBoss)
+      );
+      const unitEnemyFormationId = unitEnemyFormPick.formationId;
+      const enemyCorps = resolveEnemyCorps({
+        difficulty: mission.difficulty,
+        troopFamily: TROOP_CLASSES[e.troopClass].family,
+        isBoss: Boolean(e.isBoss),
+        era: e.era ?? tpl.era,
+        seed: mission.difficulty * 19 + idx * 13,
+      });
       const baseDerived = calculateEnemyDerived(tpl.id, e.troopClass, e.level, e.isBoss, mission.difficulty, {
-        formationId: enemyFormationId,
+        formationId: unitEnemyFormationId,
         row: spawnPos.row,
       });
       const eqSkills = e.equippedSkillIds ?? tpl.equippedSkillIds ?? [];
@@ -3452,7 +3475,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
         ? resolveEnemyBossMechanicId(mission, e, bossOrderCounter++)
         : undefined;
       const enemyStatsRaw = applyEnemyArchetypeToStats(baseDerived, archetypeId);
-      const preMilitiaMaxHp = Math.max(1, Math.round(enemyStatsRaw.maxHp * campaignMods.enemyHpMult));
+      const corpsHpMult = 1 + enemyCorps.statBonus.hpPct / 100;
+      const corpsAtkMult = 1 + enemyCorps.statBonus.atkPct / 100;
+      const corpsDefMult = 1 + enemyCorps.statBonus.defPct / 100;
+      const corpsMagMult = 1 + enemyCorps.statBonus.magPct / 100;
+      const preMilitiaMaxHp = Math.max(1, Math.round(enemyStatsRaw.maxHp * campaignMods.enemyHpMult * corpsHpMult));
       const enemyMilitiaSpec = getEnemyDifficultyMilitiaInfo(mission.difficulty, Boolean(e.isBoss));
       const enemyMilitiaHp =
         enemyMilitiaSpec.pct > 0
@@ -3466,10 +3493,13 @@ export const BattleView: React.FC<BattleViewProps> = ({
           Math.round(
             enemyStatsRaw.atk *
               campaignMods.enemyAtkMult *
+              corpsAtkMult *
               (e.isBoss ? campaignMods.bossAtkMult : 1)
           )
         ),
-        def: Math.max(1, Math.round(enemyStatsRaw.def * campaignMods.enemyDefMult)),
+        def: Math.max(1, Math.round(enemyStatsRaw.def * campaignMods.enemyDefMult * corpsDefMult)),
+        mag: Math.max(1, Math.round(enemyStatsRaw.mag * corpsMagMult)),
+        critRate: Math.min(95, Math.round((enemyStatsRaw.critRate ?? 10) + enemyCorps.statBonus.critBonus)),
       };
       const enemyStatuses: BattleUnit['statuses'] = [];
       let enemyHp = enemyStats.maxHp;
@@ -3523,13 +3553,30 @@ export const BattleView: React.FC<BattleViewProps> = ({
         portraitUrl: assignedPortraitUrl,
         team: 'ENEMY',
         row: spawnPos.row,
-        formationId: enemyFormationId,
+        formationId: unitEnemyFormationId,
         formationRowApplied: true,
         isBoss: e.isBoss,
         specialEnemyArchetypeId: archetypeId,
         bossSkillMechanicId: bossMechanicId,
         enemyMilitiaHp: enemyMilitiaHp > 0 ? enemyMilitiaHp : undefined,
         enemyMilitiaLabel: enemyMilitiaHp > 0 ? enemyMilitiaSpec.label : undefined,
+        enemyCorpsId: enemyCorps.id,
+        enemyCorpsName: enemyCorps.name,
+        enemyCorpsHanja: enemyCorps.hanja,
+        enemyCorpsTier: enemyCorps.tier,
+        enemyCorpsTierLabel: enemyCorps.tierLabel,
+        enemyCorpsColor: enemyCorps.color,
+        enemyCorpsDarkColor: enemyCorps.darkColor,
+        enemyCorpsLightColor: enemyCorps.lightColor,
+        enemyCorpsTrimColor: enemyCorps.trimColor,
+        enemyCorpsTextColor: enemyCorps.textColor,
+        enemyCorpsCrest: enemyCorps.crest,
+        enemyDoctrineTag: enemyCorps.doctrineTag,
+        enemyDoctrineSummary: enemyCorps.summary,
+        enemyDoctrineTraits: enemyCorps.traits,
+        enemyFormationTierLabel: unitEnemyFormPick.tierLabel,
+        enemySpecialFormation: unitEnemyFormPick.isSpecial,
+        enemyFormationNote: unitEnemyFormPick.note,
         level: e.level,
         troopClass: e.troopClass,
         element: e.element,
@@ -3830,6 +3877,14 @@ export const BattleView: React.FC<BattleViewProps> = ({
     return () => window.clearTimeout(timer);
   }, [openWorldBiome, wave2Spawned, wave2SpawnRemaining]);
 
+  // Free offscreen battlefield canvas caches when leaving battle to reduce memory footprint
+  useEffect(() => {
+    return () => {
+      clearPuyangRendererCache();
+      clearSquadSpriteCache();
+    };
+  }, []);
+
   const boardCameraLayout = useMemo(() => {
     if (openWorldBiome === 'PUYANG') {
       const vpW = Math.max(0, Math.floor(boardViewportSize.w));
@@ -3851,7 +3906,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           panY: 0,
         };
       }
-      // Ensure zoom never exposes blank margins outside 2400×1800 world
+      // Ensure zoom never exposes blank margins outside 1800×1320 world
       const minCoverZoom = Math.max(0.45, vpW / PUYANG_WORLD_W, vpH / PUYANG_WORLD_H);
       const safeZoom = Math.max(minCoverZoom, Math.min(2.2, boardZoom));
       const visualW = PUYANG_WORLD_W * safeZoom;
@@ -4433,6 +4488,22 @@ export const BattleView: React.FC<BattleViewProps> = ({
       setFloatingPopups((prev) => prev.filter((p) => p.id !== id));
     }, 1050);
     popupTimersRef.current.set(id, tId);
+  };
+
+  // Live in-battle formation switch: immediately updates unit formation & battlefield squad shape
+  const handleSwitchUnitFormation = (targetUid: string, nextFormationId: FormationId) => {
+    setUnits((prev) => {
+      const target = prev.find((u) => u.uid === targetUid);
+      if (!target || target.team !== 'ALLY' || target.hp <= 0) return prev;
+      if ((target.formationId ?? formationId) === nextFormationId) return prev;
+      const formName = FORMATIONS[nextFormationId]?.name ?? nextFormationId;
+      playSfx('select');
+      addLog(`[진형 전환] ${target.name} 부대가 [${formName}] 진형으로 재편성했습니다.`, 'INFO');
+      spawnPopup(target.x, target.y, `${formName.replace('진', '')}진!`, 'INFO');
+      return prev.map((u) =>
+        u.uid === targetUid ? { ...u, formationId: nextFormationId } : u
+      );
+    });
   };
 
   const triggerActingAnim = (uid: string, kind: ActingAnimKind) => {
@@ -5623,8 +5694,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
     setUndoMove(null);
     const targetTerrain = tiles[defender.y]?.[defender.x] ?? 'PLAIN';
     const attackerTerrain = tiles[attacker.y]?.[attacker.x] ?? 'PLAIN';
-    const attFormation: FormationId = attacker.team === 'ALLY' ? (attacker.formationId ?? formationId) : enemyFormationId;
-    const defFormation: FormationId = defender.team === 'ALLY' ? (defender.formationId ?? formationId) : enemyFormationId;
+    const attFormation: FormationId = attacker.formationId ?? (attacker.team === 'ALLY' ? formationId : enemyFormationId);
+    const defFormation: FormationId = defender.formationId ?? (defender.team === 'ALLY' ? formationId : enemyFormationId);
     const preview = previewAttackDamage({
       attacker,
       defender,
@@ -5709,6 +5780,12 @@ export const BattleView: React.FC<BattleViewProps> = ({
     }
     const troopVfxProfile = triggerTroopStrikeVfx(attRef, defRef, isCrit);
 
+    const enemyCorpsMitigationPct =
+      defRef.team === 'ENEMY' ? getEnemyCorpsDamageReductionPct(defRef.enemyCorpsId) : 0;
+    const finalDmg =
+      enemyCorpsMitigationPct > 0
+        ? Math.max(1, Math.round(dmg * (1 - enemyCorpsMitigationPct / 100)))
+        : dmg;
     if (isCrit) {
       triggerBoardShake('SUPER_QUAKE');
       triggerScreenFlash('CRIT');
@@ -5716,7 +5793,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       triggerCritSkillBurst(defRef.x, defRef.y, troopVfxProfile.accentColor, false);
       triggerImpactBanner(
         simgongRes ? `심공 ${simgongRes.hits.length}연격 치명!` : troopVfxProfile.calloutText ?? '치명 일격!',
-        `${attRef.name} → ${defRef.name} (${dmg} 피해)`,
+        `${attRef.name} → ${defRef.name} (${finalDmg} 피해)`,
         troopVfxProfile.accentColor
       );
     } else if (!isRangedShot) {
@@ -5729,26 +5806,27 @@ export const BattleView: React.FC<BattleViewProps> = ({
       defRef.x,
       defRef.y,
       simgongRes
-        ? `심공 ${simgongRes.hits.length}연격 ↓${dmg}`
+        ? `심공 ${simgongRes.hits.length}연격 ↓${finalDmg}`
         : isCrit
-        ? `치명타 ↓${dmg}`
-        : `사병 ↓${dmg}`,
+        ? `치명타 ↓${finalDmg}`
+        : `사병 ↓${finalDmg}`,
       isCrit ? 'CRIT' : 'DAMAGE'
     );
 
     const prevDefHp = defRef.hp;
-    defRef.hp = Math.max(0, defRef.hp - dmg);
+    defRef.hp = Math.max(0, defRef.hp - finalDmg);
     attRef.hasActed = true;
     attRef.hasMoved = true;
     attRef.sp = Math.min(attRef.stats.maxSp, attRef.sp + spReward);
 
     const momLabel = preview.momentumPct > 0 ? ` [돌격 +${preview.momentumPct}%]` : preview.cavalryIntercepted ? ' [창진 저지]' : '';
+    const corpMitLabel = enemyCorpsMitigationPct > 0 ? ` [적편제 -${enemyCorpsMitigationPct}%]` : '';
     const critTag = isCrit
       ? liveCrit.critRate === 80
         ? '치명타[월아천충 80%] '
         : '치명타 '
       : '';
-    addLog(`${attRef.name} → ${defRef.name} ${critTag}${dmg} 피해${momLabel}`, isCrit ? 'CRIT' : 'DAMAGE');
+    addLog(`${attRef.name} → ${defRef.name} ${critTag}${finalDmg} 피해${momLabel}${corpMitLabel}`, isCrit ? 'CRIT' : 'DAMAGE');
 
     if (simgongRes) {
       if (simgongRes.totalHeal > 0 && attRef.hp > 0) {
@@ -6782,7 +6860,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     // Offensive Skill (PHYSICAL or STRATAGEM)
     playSfx('skill');
     const nextKills = { ...snapshotKills };
-    const castFormation: FormationId = casterRef.team === 'ALLY' ? (casterRef.formationId ?? formationId) : enemyFormationId;
+    const castFormation: FormationId = casterRef.formationId ?? (casterRef.team === 'ALLY' ? formationId : enemyFormationId);
     const casterTerrain = nextTiles[casterRef.y][casterRef.x];
 
     const enemies = affected.filter((u) => u.team !== casterRef.team);
@@ -6839,7 +6917,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         hitUids.add(targetUnit.uid);
         const targetTerrain = nextTiles[targetUnit.y][targetUnit.x];
         const defFormation: FormationId =
-          targetUnit.team === 'ALLY' ? (targetUnit.formationId ?? formationId) : enemyFormationId;
+          targetUnit.formationId ?? (targetUnit.team === 'ALLY' ? formationId : enemyFormationId);
         const preview = previewAttackDamage({
           attacker: casterRef,
           defender: targetUnit,
@@ -6956,7 +7034,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         const shotLabel = isCrossbowBurst ? '연발노' : isMythicVolley ? '만연주' : '연주';
         const targetTerrain = nextTiles[targetEnemy.y][targetEnemy.x];
         const defFormation: FormationId =
-          targetEnemy.team === 'ALLY' ? (targetEnemy.formationId ?? formationId) : enemyFormationId;
+          targetEnemy.formationId ?? (targetEnemy.team === 'ALLY' ? formationId : enemyFormationId);
         let volleyTotal = 0;
         let volleyCrits = 0;
         let arrowsFired = 0;
@@ -7050,7 +7128,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         hitUids.add(enemy.uid);
         const wasGuarding = enemy.isGuarding;
         const targetTerrain = nextTiles[enemy.y][enemy.x];
-        const defFormation: FormationId = enemy.team === 'ALLY' ? (enemy.formationId ?? formationId) : enemyFormationId;
+        const defFormation: FormationId = enemy.formationId ?? (enemy.team === 'ALLY' ? formationId : enemyFormationId);
         const preview = previewAttackDamage({
           attacker: casterRef,
           defender: enemy,
@@ -7655,7 +7733,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             'SYNERGY'
           );
           waveTargets.forEach((wt) => {
-            const defForm: FormationId = enemyFormationId;
+            const defForm: FormationId = wt.formationId ?? enemyFormationId;
             const wPrev = previewAttackDamage({
               attacker: casterRef,
               defender: wt,
@@ -7760,7 +7838,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 skill,
                 formationId: castFormation,
                 attackerFormationId: castFormation,
-                defenderFormationId: enemyFormationId,
+                defenderFormationId: sw.formationId ?? enemyFormationId,
                 formationLevel: getDocLv(castFormation),
                 formationLevels,
                 formationGrades,
@@ -7812,7 +7890,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 skill,
                 formationId: castFormation,
                 attackerFormationId: castFormation,
-                defenderFormationId: enemyFormationId,
+                defenderFormationId: sw.formationId ?? enemyFormationId,
                 formationLevel: getDocLv(castFormation),
                 formationLevels,
                 formationGrades,
@@ -7897,8 +7975,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
               weather: currentWeatherRef.current,
               targetTerrain: casterTerrain,
               attackerTerrain: nextTiles[survivingPrimary.y][survivingPrimary.x],
-              formationId: enemyFormationId,
-              attackerFormationId: enemyFormationId,
+              formationId: survivingPrimary.formationId ?? enemyFormationId,
+              attackerFormationId: survivingPrimary.formationId ?? enemyFormationId,
               defenderFormationId: castFormation,
               formationLevel: enemyFormationLv,
               formationLevels,
@@ -9300,10 +9378,41 @@ export const BattleView: React.FC<BattleViewProps> = ({
               const baseEnemy = templatePool[i % Math.max(1, templatePool.length)];
               if (!baseEnemy) break;
               const sc = spawnCoords[i];
+              const w2FormPick = pickEnemyFormationForDifficulty(
+                mission.difficulty,
+                nextTurn * 53 + i * 29 + mission.difficulty * 11,
+                i,
+                Boolean(baseEnemy.isBoss)
+              );
+              const w2Corps = resolveEnemyCorps({
+                difficulty: mission.difficulty,
+                troopFamily: TROOP_CLASSES[baseEnemy.troopClass].family,
+                isBoss: Boolean(baseEnemy.isBoss),
+                era: baseEnemy.era,
+                seed: nextTurn * 17 + i * 23,
+              });
               spawnedUnits.push({
                 ...baseEnemy,
                 uid: `enemy_wave2_${nextTurn}_${i}_${baseEnemy.heroId}`,
                 name: baseEnemy.isBoss ? `${baseEnemy.name} 증원` : `증원 ${baseEnemy.name}`,
+                formationId: w2FormPick.formationId,
+                enemyCorpsId: w2Corps.id,
+                enemyCorpsName: w2Corps.name,
+                enemyCorpsHanja: w2Corps.hanja,
+                enemyCorpsTier: w2Corps.tier,
+                enemyCorpsTierLabel: w2Corps.tierLabel,
+                enemyCorpsColor: w2Corps.color,
+                enemyCorpsDarkColor: w2Corps.darkColor,
+                enemyCorpsLightColor: w2Corps.lightColor,
+                enemyCorpsTrimColor: w2Corps.trimColor,
+                enemyCorpsTextColor: w2Corps.textColor,
+                enemyCorpsCrest: w2Corps.crest,
+                enemyDoctrineTag: w2Corps.doctrineTag,
+                enemyDoctrineSummary: w2Corps.summary,
+                enemyDoctrineTraits: w2Corps.traits,
+                enemyFormationTierLabel: w2FormPick.tierLabel,
+                enemySpecialFormation: w2FormPick.isSpecial,
+                enemyFormationNote: w2FormPick.note,
                 hp: Math.round(baseEnemy.stats.maxHp * 0.92),
                 sp: Math.min(baseEnemy.stats.maxSp, 60),
                 x: sc.x,
@@ -9855,7 +9964,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             attackerTerrain: workingTiles[bestAlly.y]?.[bestAlly.x] ?? 'PLAIN',
             formationId: bestAllyForm,
             attackerFormationId: bestAllyForm,
-            defenderFormationId: enemyFormationId,
+            defenderFormationId: enemy.formationId ?? enemyFormationId,
             formationLevel: getDocLv(bestAllyForm),
             formationLevels,
             formationGrades,
@@ -9884,8 +9993,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
             weather: currentWeatherRef.current,
             targetTerrain: workingTiles[bestAlly.y]?.[bestAlly.x] ?? 'PLAIN',
             attackerTerrain: workingTiles[enemy.y]?.[enemy.x] ?? 'PLAIN',
-            formationId: enemyFormationId,
-            attackerFormationId: enemyFormationId,
+            formationId: enemy.formationId ?? enemyFormationId,
+            attackerFormationId: enemy.formationId ?? enemyFormationId,
             defenderFormationId: bestAllyForm,
             formationLevel: enemyFormationLv,
             formationLevels,
@@ -10044,7 +10153,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
               attackerTerrain: workingTiles[bestAlly.y][bestAlly.x],
               formationId: bestAllyForm,
               attackerFormationId: bestAllyForm,
-              defenderFormationId: enemyFormationId,
+              defenderFormationId: enemy.formationId ?? enemyFormationId,
               formationLevel: getDocLv(bestAllyForm),
               formationLevels,
               formationGrades,
@@ -10744,7 +10853,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       attackerTerrain: tiles[selectedUnit.y]?.[selectedUnit.x] ?? 'PLAIN',
       formationId: attForm,
       attackerFormationId: attForm,
-      defenderFormationId: enemyFormationId,
+      defenderFormationId: target.formationId ?? enemyFormationId,
       formationLevel: getDocLv(attForm),
       formationLevels,
       formationGrades,
@@ -10757,7 +10866,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
       bonds,
       weather: currentWeather,
       formationId: attForm,
-      enemyFormationId,
+      enemyFormationId: target.formationId ?? enemyFormationId,
       formationLevel: getDocLv(attForm),
       formationLevels,
       primaryEstimatedDamage: preview.estimatedDamage,
@@ -10913,7 +11022,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
         skill: sk,
         formationId: attForm,
         attackerFormationId: attForm,
-        defenderFormationId: enemyFormationId,
+        defenderFormationId: enemy.formationId ?? enemyFormationId,
         formationLevel: getDocLv(attForm),
         formationLevels,
         formationGrades,
@@ -10954,6 +11063,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     currentWeather,
     enemyFormationId,
     formationLevels,
+    formationGrades,
     castleBuffs.skillDmgPct,
   ]);
 
@@ -10980,9 +11090,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
     return getAllEnemyThreatTiles({ units, tiles, cols, rows, weather: currentWeather });
   }, [showAllEnemyThreat, units, tiles, cols, rows, currentWeather]);
 
+  const comparedEnemyFormationId: FormationId = inspectedEnemy?.formationId ?? enemyFormationId;
   const formationMatchup = useMemo(
-    () => getFormationMatchup(selectedUnit?.formationId ?? formationId, enemyFormationId),
-    [selectedUnit, formationId, enemyFormationId]
+    () => getFormationMatchup(selectedUnit?.formationId ?? formationId, comparedEnemyFormationId),
+    [selectedUnit, formationId, comparedEnemyFormationId]
   );
 
   const activeTileCoords = pinnedTileCoords
@@ -11154,9 +11265,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
     const unitElementInfo = unit ? ELEMENT_INFO[unit.element] : null;
     const unitTroopDef = unit ? TROOP_CLASSES[unit.troopClass] : null;
     const unitFormId: FormationId | null = unit
-      ? unit.team === 'ALLY'
-        ? unit.formationId ?? formationId
-        : enemyFormationId
+      ? unit.formationId ?? (unit.team === 'ALLY' ? formationId : enemyFormationId)
       : null;
 
     const previewMod = hoveredMoveTerrainMod ?? displayUnitTerrainMod;
@@ -11817,7 +11926,9 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   : 'text-[#C7B390]'
               }`}
             >
-              {FORMATIONS[selectedUnit?.formationId ?? formationId].name} vs {FORMATIONS[enemyFormationId].name} (
+              {FORMATIONS[selectedUnit?.formationId ?? formationId].name} vs{' '}
+              {isSpecialFormation(comparedEnemyFormationId) ? '[특수] ' : ''}
+              {FORMATIONS[comparedEnemyFormationId].name} (
               {formationMatchup.relation === 'ADVANTAGE'
                 ? '유리'
                 : formationMatchup.relation === 'DISADVANTAGE'
@@ -12725,7 +12836,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
             }}
             className="relative flex-1 min-w-0 min-h-0 overflow-hidden touch-none select-none rounded-md border-2 border-[#A88652] bg-[#1F261A]"
           >
-            {/* Viewport-only DPR Canvas2D renderer for 2400×1800 Puyang world (Terrain -> 6×3 Respawn -> Fortresses) */}
+            {/* Viewport-only DPR Canvas2D renderer for 1800×1320 Puyang world (Terrain -> 6×3 Respawn -> Fortresses) */}
             {openWorldBiome === 'PUYANG' && boardCameraLayout.ready && (
               <BattlePuyangCanvas
                 meta={puyangMeta}
@@ -12738,6 +12849,21 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 enemySpawnRemaining={enemySpawnRemaining}
                 wave2SpawnRect={wave2SpawnRect}
                 wave2SpawnRemaining={wave2SpawnRemaining}
+              />
+            )}
+            {/* Low-memory viewport-sized topmost unit label layer (skips offscreen units) */}
+            {openWorldBiome === 'PUYANG' && boardCameraLayout.ready && (
+              <PuyangUnitLabelOverlay
+                units={units}
+                worldW={PUYANG_WORLD_W}
+                worldH={PUYANG_WORLD_H}
+                tileSize={PUYANG_TILE_SIZE}
+                selectedUid={selectedUid}
+                camX={-boardCameraLayout.panX / boardCameraLayout.renderScale}
+                camY={-boardCameraLayout.panY / boardCameraLayout.renderScale}
+                zoom={boardCameraLayout.renderScale}
+                vpW={boardViewportSize.w}
+                vpH={boardViewportSize.h}
               />
             )}
 
@@ -12782,17 +12908,25 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   puyangMeta={null}
                 />
               )}
-          {gridCells.map(({ x, y, tileKey }) => {
-              // Viewport-cull 40×30 Puyang DOM tiles for buttery 60fps mobile panning
-              if (openWorldBiome === 'PUYANG' && boardCameraLayout.ready) {
+          {(() => {
+              // Hoist viewport-cull bounds outside gridCells.map for smooth 30×22 panning
+              const cullPuyang = openWorldBiome === 'PUYANG' && boardCameraLayout.ready;
+              let minCol = 0;
+              let maxCol = cols - 1;
+              let minRow = 0;
+              let maxRow = rows - 1;
+              if (cullPuyang) {
                 const camX = -boardCameraLayout.panX / boardCameraLayout.renderScale;
                 const camY = -boardCameraLayout.panY / boardCameraLayout.renderScale;
                 const visW = boardViewportSize.w / boardCameraLayout.renderScale;
                 const visH = boardViewportSize.h / boardCameraLayout.renderScale;
-                const minCol = Math.max(0, Math.floor(camX / PUYANG_TILE_SIZE) - 1);
-                const maxCol = Math.min(cols - 1, Math.ceil((camX + visW) / PUYANG_TILE_SIZE) + 1);
-                const minRow = Math.max(0, Math.floor(camY / PUYANG_TILE_SIZE) - 1);
-                const maxRow = Math.min(rows - 1, Math.ceil((camY + visH) / PUYANG_TILE_SIZE) + 1);
+                minCol = Math.max(0, Math.floor(camX / PUYANG_TILE_SIZE) - 1);
+                maxCol = Math.min(cols - 1, Math.ceil((camX + visW) / PUYANG_TILE_SIZE) + 1);
+                minRow = Math.max(0, Math.floor(camY / PUYANG_TILE_SIZE) - 1);
+                maxRow = Math.min(rows - 1, Math.ceil((camY + visH) / PUYANG_TILE_SIZE) + 1);
+              }
+              return gridCells.map(({ x, y, tileKey }) => {
+              if (cullPuyang) {
                 const hasUnitHere = aliveUnitByCoord.has(tileKey);
                 if (!hasUnitHere && (x < minCol || x > maxCol || y < minRow || y > maxRow)) {
                   return null;
@@ -12937,7 +13071,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   attackerTerrain: tiles[selectedUnit.y]?.[selectedUnit.x] ?? 'PLAIN',
                   formationId: attForm,
                   attackerFormationId: attForm,
-                  defenderFormationId: enemyFormationId,
+                  defenderFormationId: unit.formationId ?? enemyFormationId,
                   formationLevel: getDocLv(attForm),
                   formationLevels,
                   formationGrades,
@@ -13048,18 +13182,10 @@ export const BattleView: React.FC<BattleViewProps> = ({
                 );
               }
               return cellNode;
-          })}
+          });
+          })()}
 
-          {/* TOPMOST UNIT LABELS & HP/SP BARS (strokeText canvas strictly above ALL spears & banners) */}
-          {openWorldBiome === 'PUYANG' && (
-            <PuyangUnitLabelOverlay
-              units={units}
-              worldW={PUYANG_WORLD_W}
-              worldH={PUYANG_WORLD_H}
-              tileSize={PUYANG_TILE_SIZE}
-              selectedUid={selectedUid}
-            />
-          )}
+          {/* Unit labels are rendered on the viewport-sized PuyangUnitLabelOverlay layer above */}
 
           {/* BOARD-WIDE ATTACK TRAJECTORIES (ARROW VOLLEYS, CAVALRY WAKES, SPEAR LANCES, BLADE WAVES, ARCANE BEAMS) */}
           <BoardTrajectoryOverlay trajectories={trajectories} cols={cols} rows={rows} />
@@ -13811,7 +13937,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
           {displayUnit && !compact && showRightInspector && (() => {
             const u = displayUnit;
             const isEnemyCard = u.team === 'ENEMY';
-            const uFormId: FormationId = isEnemyCard ? enemyFormationId : u.formationId ?? formationId;
+            const uFormId: FormationId = u.formationId ?? (isEnemyCard ? enemyFormationId : formationId);
             const uRange = getEffectiveAttackRange(u, tiles[u.y]?.[u.x] ?? 'PLAIN');
             const gradeOf = (val: number, s: number, a: number, b: number, c: number, d: number) =>
               val >= s
@@ -13880,8 +14006,19 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         imgStyle={isCutout ? undefined : getPortraitImgStyle(u.portraitUrl, 'square')}
                       />
                     </div>
-                    <span className="font-bold text-[12.5px] text-[#FAF0DC] truncate max-w-full">
-                      {u.isBoss ? `♛${u.name}` : u.name}
+                    <span className="font-bold text-[12.5px] text-[#FAF0DC] truncate max-w-full flex items-center gap-1 justify-center">
+                      {(() => {
+                        const pb = getHeroPrestigeBadge(u.heroId, u.team);
+                        return pb ? (
+                          <span
+                            className="px-1 py-[0.5px] rounded-[2px] text-[8.5px] font-black shrink-0"
+                            style={{ backgroundColor: pb.bg, color: pb.color, border: `1px solid ${pb.border}` }}
+                          >
+                            {pb.label}
+                          </span>
+                        ) : null;
+                      })()}
+                      <span className="truncate">{u.isBoss ? `♛${u.name}` : u.name}</span>
                     </span>
                   </div>
                   <div className="flex-1 min-w-0 space-y-1.5 pt-0.5 font-mono-num text-[11px]">
@@ -13934,14 +14071,53 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   </div>
                 </div>
 
-                {/* Centered Formation & Terrain Suitability Box */}
-                <div className="flex items-center justify-center gap-3 py-1.5 px-2 rounded bg-[#15100C]/95 border border-[#A88652]/80 text-[12px] font-bold text-[#FAF0DC]">
-                  <span className="inline-flex items-center gap-1">
-                    <FormationShapeIcon formationId={uFormId} active className="w-3.5 h-3.5" />
-                    {FORMATIONS[uFormId].name.replace(/\s*\(.*?\)/, '')}
-                  </span>
-                  <span className="text-[#8E7348]">·</span>
-                  <span className="text-[#E6D2A2]">{getFormationTerrainLabel(uFormId)}</span>
+                {/* Centered Formation & Terrain Suitability Box + Live Formation Switcher for Allies */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded bg-[#15100C]/95 border border-[#A88652]/80 text-[11.5px] font-bold text-[#FAF0DC]">
+                    <span className="inline-flex items-center gap-1">
+                      <FormationShapeIcon formationId={uFormId} active className="w-3.5 h-3.5" />
+                      {FORMATIONS[uFormId].name.replace(/\s*\(.*?\)/, '')}
+                    </span>
+                    {isSpecialFormation(uFormId) && (
+                      <span className="px-1 py-[0.5px] rounded-[2px] bg-[#78350F]/90 border border-[#FCD34D] text-[8.5px] font-black text-[#FEF3C7]">
+                        특수
+                      </span>
+                    )}
+                    <span className="text-[#8E7348]">·</span>
+                    <span className="text-[#E6D2A2]">{getFormationTerrainLabel(uFormId)}</span>
+                  </div>
+                  {!isEnemyCard && phase === 'ALLY' && u.hp > 0 && (
+                    <div
+                      data-testid="live-formation-switcher"
+                      className="rounded bg-[#12161A]/92 border border-[#3E6278]/80 p-1 space-y-1"
+                    >
+                      <div className="text-[9.5px] font-bold text-[#93C5FD] flex items-center justify-between px-0.5">
+                        <span>전장 진형 전환</span>
+                        <span className="text-[#64748B]">즉시 반영</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {Array.from(new Set<FormationId>(['PURSUIT', ...(unlockedFormations ?? []), uFormId])).map((fid) => {
+                          const isCur = fid === uFormId;
+                          return (
+                            <button
+                              key={`live_f_${fid}`}
+                              type="button"
+                              onClick={() => handleSwitchUnitFormation(u.uid, fid)}
+                              className={`flex items-center justify-center gap-0.5 px-1 py-0.5 rounded border text-[9.5px] font-bold cursor-pointer transition-colors ${
+                                isCur
+                                  ? 'bg-[#1D6B99] border-[#7DD3FC] text-white'
+                                  : 'bg-[#1E2730] border-[#384B5C] text-[#A8BDD1] hover:border-[#7DD3FC] hover:text-white'
+                              }`}
+                              title={`${FORMATIONS[fid].name} · ${FORMATIONS[fid].description}`}
+                            >
+                              <FormationShapeIcon formationId={fid} active={isCur} className="w-2.5 h-2.5 shrink-0" />
+                              <span className="truncate">{FORMATIONS[fid].name.replace('진', '')}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Detailed Current Location / Terrain Tactical Panel */}
@@ -14018,54 +14194,132 @@ export const BattleView: React.FC<BattleViewProps> = ({
                   )}
                 </div>
 
-                {/* 병종 착용 · 의병 · 명장 버프 현황 카드 */}
+                {/* Independent Enemy System Panel (enemies) vs Player Regiment/Prestige Panel (allies) */}
                 {(() => {
+                  if (u.team === 'ENEMY') {
+                    return (
+                      <div
+                        data-testid="inspector-enemy-system-panel"
+                        className="rounded bg-[#1B1011]/95 border px-2 py-1.5 space-y-1 text-[10px]"
+                        style={{ borderColor: u.enemyCorpsColor ?? '#991B1B' }}
+                      >
+                        <div className="flex items-center justify-between gap-1 border-b border-white/10 pb-1">
+                          <span className="font-black text-[#FCA5A5] tracking-wide">적군 고유 편제</span>
+                          <span
+                            className="px-1.5 py-[0.5px] rounded-[2px] text-[9px] font-black"
+                            style={{
+                              backgroundColor: u.enemyCorpsColor ?? '#7F1D1D',
+                              color: u.enemyCorpsTextColor ?? '#FFF5F5',
+                              border: `1px solid ${u.enemyCorpsTrimColor ?? '#FCA5A5'}`,
+                            }}
+                          >
+                            {u.enemyCorpsCrest ? `${u.enemyCorpsCrest} · ` : ''}
+                            {u.enemyCorpsTierLabel ?? '정규군'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[#D6B9B9] font-bold shrink-0">적 군단</span>
+                          <span
+                            className="font-black truncate"
+                            style={{ color: u.enemyCorpsLightColor ?? '#FCA5A5' }}
+                          >
+                            {u.enemyCorpsName ?? '토벌 정규군'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[#D6B9B9] font-bold shrink-0">전술 교리</span>
+                          <span className="font-bold text-[#FDE68A] truncate">
+                            {u.enemyDoctrineTag ?? '전열 교전'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[#D6B9B9] font-bold shrink-0">진형 등급</span>
+                          <span
+                            className={`font-bold truncate ${
+                              u.enemySpecialFormation ? 'text-[#FCD34D]' : 'text-[#E5E7EB]'
+                            }`}
+                          >
+                            {u.enemyFormationTierLabel ?? '표준진형'}
+                          </span>
+                        </div>
+                        {getEnemyCorpsDamageReductionPct(u.enemyCorpsId) > 0 && (
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[#D6B9B9] font-bold shrink-0">편제 피감</span>
+                            <span className="font-mono-num font-bold text-[#93C5FD]">
+                              -{getEnemyCorpsDamageReductionPct(u.enemyCorpsId)}%
+                            </span>
+                          </div>
+                        )}
+                        {u.enemyDoctrineTraits && u.enemyDoctrineTraits.length > 0 && (
+                          <div className="pt-0.5 space-y-0.5 border-t border-white/10">
+                            {u.enemyDoctrineTraits.map((tr, i) => (
+                              <div key={`et_${i}`} className="text-[9px] text-[#F1DADA] leading-snug">
+                                · <strong className="text-[#FDBA74]">{tr.name}</strong>: {tr.desc}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
                   const uMilitia = computeUnitMilitiaInfo(u);
                   const uMaster = getUnitMasterBuffInfo(u);
                   const regDef = u.specialRegimentId ? SPECIAL_REGIMENT_MAP[u.specialRegimentId] : null;
+                  const regTheme = getSpecialRegimentBannerTheme(u.specialRegimentId);
+                  const prestige = getHeroPrestigeBadge(u.heroId, u.team);
                   return (
                     <div
                       data-testid="inspector-troop-master-panel"
                       className="rounded bg-[#15100C]/92 border border-[#7C613B]/80 px-2 py-1.5 space-y-1 text-[10.5px]"
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[#CBB692] font-bold shrink-0">병종 착용</span>
+                        <span className="text-[#CBB692] font-bold shrink-0">병영 착용</span>
                         <span
-                          className={`font-bold truncate ${
-                            regDef && u.specialRegimentHeirloomActive
-                              ? 'text-[#FDE047]'
-                              : regDef
-                              ? 'text-[#F5C584]'
-                              : 'text-[#EAE2D0]'
-                          }`}
+                          className="font-bold truncate flex items-center gap-1"
+                          style={{
+                            color: regDef && u.specialRegimentHeirloomActive
+                              ? '#FDE047'
+                              : regTheme
+                              ? regTheme.light
+                              : '#9CA3AF',
+                          }}
                         >
+                          {regTheme && (
+                            <span
+                              className="inline-block w-2.5 h-2.5 rounded-[2px] border shrink-0"
+                              style={{ backgroundColor: regTheme.main, borderColor: regTheme.trim }}
+                            />
+                          )}
                           {regDef
-                            ? `⚔${regDef.name} Lv.${u.specialRegimentLevel ?? 1}${u.specialRegimentHeirloomActive ? '·전승' : ''}`
-                            : TROOP_CLASSES[u.troopClass].name}
+                            ? `${regDef.name} Lv.${u.specialRegimentLevel ?? 1}${u.specialRegimentHeirloomActive ? '·전승' : ''}`
+                            : '미착용 (기본 병과)'}
                         </span>
                       </div>
                       {uMilitia.militiaHp > 0 && (
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[#CBB692] font-bold shrink-0">
-                            {u.team === 'ENEMY' ? '적 의병' : '의병 추가'}
-                          </span>
+                          <span className="text-[#CBB692] font-bold shrink-0">의병 추가</span>
                           <span
                             title={uMilitia.sourceLabel}
-                            className={`font-mono-num font-bold ${
-                              uMilitia.isMilitiaLineage ? 'text-[#86EFAC]' : 'text-[#FCA5A5]'
-                            }`}
+                            className="font-mono-num font-bold text-[#86EFAC]"
                           >
                             +{uMilitia.militiaHp.toLocaleString()}명 (기본 {uMilitia.baseHp.toLocaleString()})
                           </span>
                         </div>
                       )}
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[#CBB692] font-bold shrink-0">명장 버프</span>
+                        <span className="text-[#CBB692] font-bold shrink-0">특수 등급</span>
                         <span
                           title={uMaster?.tooltip}
-                          className={`font-bold truncate ${uMaster ? 'text-[#FDE047]' : 'text-[#9CA3AF]'}`}
+                          className="font-bold truncate"
+                          style={{
+                            color: prestige ? prestige.border : uMaster ? '#FDE047' : '#9CA3AF',
+                          }}
                         >
-                          {uMaster ? `★${uMaster.label}` : '미적용'}
+                          {prestige
+                            ? `${prestige.label}${uMaster ? ` · ${uMaster.label}` : ''}`
+                            : uMaster
+                            ? `★${uMaster.label}`
+                            : '일반 무장'}
                         </span>
                       </div>
                     </div>
@@ -14663,10 +14917,21 @@ export const BattleView: React.FC<BattleViewProps> = ({
                         {infoUnit.specialRegimentId && (() => {
                           const rDef = getSpecialRegimentDef(infoUnit.specialRegimentId);
                           if (!rDef) return null;
+                          const rTheme = getSpecialRegimentBannerTheme(infoUnit.specialRegimentId);
                           return (
                             <div className="rounded bg-[#1D150E] border border-[#6E532F] px-2 py-1 text-[10.5px] flex items-center justify-between gap-2">
-                              <span className="text-[#F5D68E] font-bold truncate">
-                                특수 병종: {rDef.name} Lv.{infoUnit.specialRegimentLevel ?? 1}
+                              <span className="text-[#F5D68E] font-bold truncate flex items-center gap-1.5">
+                                {rTheme && (
+                                  <span
+                                    className="inline-flex items-center justify-center w-4 h-4 rounded-[2px] border text-[9px] font-black shrink-0"
+                                    style={{ backgroundColor: rTheme.main, borderColor: rTheme.trim, color: rTheme.text }}
+                                  >
+                                    {rTheme.crest}
+                                  </span>
+                                )}
+                                <span className="truncate">
+                                  특수 병종: {rDef.name} Lv.{infoUnit.specialRegimentLevel ?? 1}
+                                </span>
                               </span>
                               <span className={`truncate ${infoUnit.specialRegimentHeirloomActive ? 'text-[#5CE07E] font-bold' : 'text-[#C7B390]'}`}>
                                 {infoUnit.specialRegimentHeirloomActive ? `전승 · ${rDef.heirloomFeatureName}` : '일반 편제'}
@@ -14695,27 +14960,89 @@ export const BattleView: React.FC<BattleViewProps> = ({
                           );
                         })()}
 
-                        {/* 진형 Section with Geometric Formation Icons (IMG_8737) */}
+                        {/* Independent Enemy Corps System Card in Detail Modal */}
+                        {infoUnit.team === 'ENEMY' && (
+                          <div
+                            data-testid="modal-enemy-system-card"
+                            className="rounded-lg bg-[#231214]/95 border p-2 space-y-1 text-[10.5px]"
+                            style={{ borderColor: infoUnit.enemyCorpsColor ?? '#991B1B' }}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-black text-[#FCA5A5]">
+                                적군 자체 편제 · {infoUnit.enemyCorpsName ?? '토벌 정규군'}
+                                {infoUnit.enemyCorpsHanja ? ` (${infoUnit.enemyCorpsHanja})` : ''}
+                              </span>
+                              <span
+                                className="px-1.5 py-[1px] rounded text-[9.5px] font-black"
+                                style={{
+                                  backgroundColor: infoUnit.enemyCorpsColor ?? '#7F1D1D',
+                                  color: infoUnit.enemyCorpsTextColor ?? '#FFF5F5',
+                                  border: `1px solid ${infoUnit.enemyCorpsTrimColor ?? '#FCA5A5'}`,
+                                }}
+                              >
+                                {infoUnit.enemyCorpsTierLabel ?? '정규군'}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-[#E6CFCF] leading-snug">
+                              {infoUnit.enemyDoctrineSummary ?? '적군 고유 편제 및 전술 교리로 운용되는 독립 부대입니다.'}
+                            </p>
+                            <div className="flex flex-wrap gap-1 pt-0.5">
+                              <span className="px-1.5 py-[1px] rounded bg-black/40 border border-white/10 text-[9.5px] font-bold text-[#FDE68A]">
+                                {infoUnit.enemyFormationTierLabel ?? '표준진형'}
+                              </span>
+                              {getEnemyCorpsDamageReductionPct(infoUnit.enemyCorpsId) > 0 && (
+                                <span className="px-1.5 py-[1px] rounded bg-[#1E3A5F]/80 border border-[#60A5FA]/50 text-[9.5px] font-bold text-[#BFDBFE]">
+                                  편제 피감 -{getEnemyCorpsDamageReductionPct(infoUnit.enemyCorpsId)}%
+                                </span>
+                              )}
+                              {infoUnit.enemyDoctrineTraits?.map((tr, i) => (
+                                <span
+                                  key={`md_et_${i}`}
+                                  className="px-1.5 py-[1px] rounded bg-[#3B181A] border border-[#F87171]/40 text-[9.5px] text-[#FED7AA]"
+                                >
+                                  {tr.name}: {tr.desc}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 진형 Section with Interactive Live Formation Switcher for Allies */}
                         <div className="space-y-1">
                           <div className="flex items-center justify-between">
-                            <span className="text-[10.5px] font-bold text-[#D7C29D]">진형</span>
+                            <span className="text-[10.5px] font-bold text-[#D7C29D]">
+                              진형 {infoUnit.team === 'ALLY' && phase === 'ALLY' ? '(클릭하여 즉시 전환)' : ''}
+                            </span>
                             <span className="text-[10px] text-[#B79D74]">
-                              {FORMATIONS[(infoUnit.formationId ?? formationId)].name} · {getFormationTerrainLabel(infoUnit.formationId ?? formationId)}
+                              {isSpecialFormation(infoUnit.formationId ?? (infoUnit.team === 'ENEMY' ? enemyFormationId : formationId)) ? '[특수] ' : ''}
+                              {FORMATIONS[infoUnit.formationId ?? (infoUnit.team === 'ENEMY' ? enemyFormationId : formationId)].name} ·{' '}
+                              {getFormationTerrainLabel(infoUnit.formationId ?? (infoUnit.team === 'ENEMY' ? enemyFormationId : formationId))}
                             </span>
                           </div>
                           <div className="grid grid-cols-4 gap-1">
                             {(Object.keys(FORMATIONS) as FormationId[]).map((fid) => {
                               const active = (infoUnit.formationId ?? formationId) === fid;
+                              const isUnlocked =
+                                infoUnit.team === 'ALLY'
+                                  ? fid === 'PURSUIT' || (unlockedFormations ?? []).includes(fid) || active
+                                  : false;
+                              const canSwitch = infoUnit.team === 'ALLY' && phase === 'ALLY' && infoUnit.hp > 0 && isUnlocked;
                               return (
-                                <div
+                                <button
+                                  type="button"
                                   key={fid}
+                                  disabled={!canSwitch}
+                                  onClick={() => canSwitch && handleSwitchUnitFormation(infoUnit.uid, fid)}
                                   className={`flex items-center justify-center gap-1 px-1.5 ${
                                     compact ? 'py-0.5 text-[10px]' : 'py-1 text-[11px]'
-                                  } rounded border font-bold truncate ${
+                                  } rounded border font-bold truncate transition-colors ${
                                     active
                                       ? 'bg-gradient-to-b from-[#1A73A8] to-[#0E4A73] border-[#78D7FF] text-white shadow'
-                                      : 'bg-[#222B35] border-[#384656] text-[#8E9EB2]'
+                                      : canSwitch
+                                      ? 'bg-[#222B35] border-[#4A6078] text-[#CFE0F0] hover:border-[#78D7FF] hover:text-white cursor-pointer'
+                                      : 'bg-[#1B2128] border-[#2C3642] text-[#64748B] opacity-70 cursor-default'
                                   }`}
+                                  title={`${FORMATIONS[fid].name} · ${FORMATIONS[fid].description}`}
                                 >
                                   <FormationShapeIcon
                                     formationId={fid}
@@ -14723,7 +15050,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                                     className="w-3.5 h-3.5 shrink-0"
                                   />
                                   <span className="truncate">{FORMATIONS[fid].name.replace('진', '')}</span>
-                                </div>
+                                </button>
                               );
                             })}
                           </div>

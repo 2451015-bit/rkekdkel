@@ -1512,6 +1512,24 @@ export interface BattleUnit {
   bossSkillMechanicId?: BossSkillMechanicId;
   enemyMilitiaHp?: number;
   enemyMilitiaLabel?: string;
+  /** Independent Enemy System metadata (decoupled from player regiments/items) */
+  enemyCorpsId?: string;
+  enemyCorpsName?: string;
+  enemyCorpsHanja?: string;
+  enemyCorpsTier?: 'MILITIA' | 'REGULAR' | 'ELITE' | 'IMPERIAL' | 'MYTHIC';
+  enemyCorpsTierLabel?: string;
+  enemyCorpsColor?: string;
+  enemyCorpsDarkColor?: string;
+  enemyCorpsLightColor?: string;
+  enemyCorpsTrimColor?: string;
+  enemyCorpsTextColor?: string;
+  enemyCorpsCrest?: string;
+  enemyDoctrineTag?: string;
+  enemyDoctrineSummary?: string;
+  enemyDoctrineTraits?: { name: string; desc: string }[];
+  enemyFormationTierLabel?: string;
+  enemySpecialFormation?: boolean;
+  enemyFormationNote?: string;
   hardCcChainCount?: number;
   hardCcImmunityTurns?: number;
   hardCcDrResetTurns?: number;

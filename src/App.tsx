@@ -1068,13 +1068,7 @@ function createEmptySave(): GameSaveState {
     seasonalEvents: normalizeSeasonalEventsState(undefined),
     paladinSanctuary: createDefaultPaladinSanctuaryState(),
     legendarySecretArts: createDefaultLegendarySecretArtsState(),
-    horses: [
-      createRandomBasicHorse({
-        id: 'horse_starter_1',
-        breedName: '서량 준마',
-        name: '질풍총',
-      }),
-    ],
+    horses: [],
     horseItems: normalizeHorseItems(undefined),
     orbBag: normalizeOrbBag(),
     activeCitadelEdicts: [],

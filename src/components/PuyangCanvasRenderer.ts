@@ -23,10 +23,19 @@ import {
   puyangValueNoise,
 } from './puyangMapData';
 
-/** Module-level caches for the remastered 2400×1800 painterly terrain, 6 tree sprites, and 2× citadels */
+/** Module-level caches for the remastered painterly terrain, 6 tree sprites, and 2× citadels */
 let cachedTerrainCanvas: HTMLCanvasElement | null = null;
+let cachedTerrainKey = '';
 let cachedTreeAtlas: HTMLCanvasElement[] | null = null;
 let cachedFortressSprites: Record<'ALLY' | 'ENEMY', HTMLCanvasElement> | null = null;
+
+/** Frees cached offscreen battlefield canvases (call on battle exit/unmount if needed). */
+export function clearPuyangRendererCache(): void {
+  cachedTerrainCanvas = null;
+  cachedTerrainKey = '';
+  cachedTreeAtlas = null;
+  cachedFortressSprites = null;
+}
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -83,12 +92,11 @@ function riverInfoAt(wx: number, wy: number): { inWater: boolean; bankDist: numb
   const sSigned = Math.abs(wy - sy) + jitter - sh;
 
   let nSigned = 9999;
-  if (wx > 1360) {
+  if (wx > 1060) {
     const ny = getPuyangNorthRiverY(wx);
-    if (ny > -80) {
+    if (ny > -60) {
       const nh = getPuyangNorthRiverHalfWidth(wx);
-      const nBandSigned = Math.abs(wy - ny) + jitter - nh;
-      nSigned = wy < ny && wx > 1940 && wy < 240 ? Math.min(nBandSigned, -22 + jitter * 0.35) : nBandSigned;
+      nSigned = Math.abs(wy - ny) + jitter - nh;
     }
   }
 
@@ -846,7 +854,7 @@ function drawWoodenBridge(ctx: CanvasRenderingContext2D, rect: WorldRect): void 
 }
 
 /**
- * Generates & caches the full 2400×1800 multi-layer painterly daylight battlefield ONCE.
+ * Generates & caches the full 1800×1320 multi-layer painterly daylight battlefield ONCE.
  * Matching the reference screenshot:
  *  - Bright natural daylight olive, yellow-green, and mossy grass patches via multi-frequency FBM
  *  - Irregular feathered ochre dirt roads overlaid with cart-wheel ruts, pebbles & dry soil blotches
@@ -855,17 +863,20 @@ function drawWoodenBridge(ctx: CanvasRenderingContext2D, rect: WorldRect): void 
  *  - Unified top-left sunlight → bottom-right shadow across 6 painterly tree sprites & faceted cliffs
  */
 export function getOrCreatePuyangTerrainCanvas(meta: PuyangMapMeta): HTMLCanvasElement {
-  if (cachedTerrainCanvas) return cachedTerrainCanvas;
+  const worldW = meta.worldW || PUYANG_WORLD_W;
+  const worldH = meta.worldH || PUYANG_WORLD_H;
+  const cacheKey = `${worldW}x${worldH}:${meta.enemySpawnRect.x},${meta.enemySpawnRect.y}`;
+  if (cachedTerrainCanvas && cachedTerrainKey === cacheKey) return cachedTerrainCanvas;
 
   const canvas = document.createElement('canvas');
-  canvas.width = PUYANG_WORLD_W;
-  canvas.height = PUYANG_WORLD_H;
+  canvas.width = worldW;
+  canvas.height = worldH;
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
 
-  // High-resolution painterly albedo synthesis at 1000×750, smoothly upscaled onto 2400×1800
-  const texW = 1000;
-  const texH = 750;
+  // Higher-density painterly albedo synthesis (960×704 onto 1800×1320 = 1.78× sharper per world unit!)
+  const texW = 960;
+  const texH = 704;
   const texCanvas = document.createElement('canvas');
   texCanvas.width = texW;
   texCanvas.height = texH;
@@ -874,11 +885,11 @@ export function getOrCreatePuyangTerrainCanvas(meta: PuyangMapMeta): HTMLCanvasE
   const data = img.data;
 
   for (let py = 0; py < texH; py++) {
-    const wy = (py / texH) * PUYANG_WORLD_H;
+    const wy = (py / texH) * worldH;
     for (let px = 0; px < texW; px++) {
-      const wx = (px / texW) * PUYANG_WORLD_W;
+      const wx = (px / texW) * worldW;
 
-      const macro = fbm(wx * 0.0024, wy * 0.0024, 5);
+      const macro = fbm(wx * 0.0031, wy * 0.0031, 5);
       const mid = fbm(wx * 0.0095 + 17.3, wy * 0.0095 + 5.1, 4);
       const micro = fbm(wx * 0.036 + 31.7, wy * 0.036 + 9.3, 3);
       const fine = puyangNoise(px * 1.27, py * 1.63);
@@ -895,11 +906,12 @@ export function getOrCreatePuyangTerrainCanvas(meta: PuyangMapMeta): HTMLCanvasE
       g = lerp(g, 82, forestPatch * 0.52);
       b = lerp(b, 26, forestPatch * 0.45);
 
-      // Natural warm sunlit dry-grass meadows
-      const sunMeadow = smoothstep(0.64, 0.86, mid * 0.65 + (1 - macro) * 0.35);
-      r = lerp(r, 166, sunMeadow * 0.34);
-      g = lerp(g, 176, sunMeadow * 0.28);
-      b = lerp(b, 86, sunMeadow * 0.26);
+      // Natural warm sunlit dry-grass meadows with subtle directional top-left daylight boost
+      const sunGrad = 1 - clamp01((wx / worldW) * 0.5 + (wy / worldH) * 0.5);
+      const sunMeadow = smoothstep(0.60, 0.85, mid * 0.62 + (1 - macro) * 0.38);
+      r = lerp(r, 174, sunMeadow * 0.36) + sunGrad * 8;
+      g = lerp(g, 184, sunMeadow * 0.30) + sunGrad * 7;
+      b = lerp(b, 88, sunMeadow * 0.25) + sunGrad * 2;
 
       // 2) Dusty gray-lavender muddy swamp border (4th blend stage along river bends!)
       const swB = swampBlendAt(wx, wy);
@@ -984,27 +996,27 @@ export function getOrCreatePuyangTerrainCanvas(meta: PuyangMapMeta): HTMLCanvasE
   }
   tctx.putImageData(img, 0, 0);
 
-  // Smooth high-quality painterly draw onto full 2400×1800 canvas
+  // Smooth high-quality painterly draw onto full battlefield canvas
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(texCanvas, 0, 0, PUYANG_WORLD_W, PUYANG_WORLD_H);
+  ctx.drawImage(texCanvas, 0, 0, worldW, worldH);
 
-  // Stage D: Crisp painted turquoise river wave highlights & curved currents
+  // Stage D: Crisp painted turquoise river wave highlights & curved sunlit caustics
   ctx.save();
-  for (let i = 0; i < 190; i++) {
-    const wx = puyangNoise(i * 3.1, 1.7) * PUYANG_WORLD_W;
+  for (let i = 0; i < 165; i++) {
+    const wx = puyangNoise(i * 3.1, 1.7) * worldW;
     const isMain = i % 4 !== 0;
     const cy = isMain ? getPuyangSouthRiverY(wx) : getPuyangNorthRiverY(wx);
     const hw = isMain ? getPuyangSouthRiverHalfWidth(wx) : getPuyangNorthRiverHalfWidth(wx);
-    const wy = cy + (puyangNoise(i * 5.3, 8.2) - 0.5) * hw * 1.32;
+    const wy = cy + (puyangNoise(i * 5.3, 8.2) - 0.5) * hw * 1.28;
     if (!riverInfoAt(wx, wy).inWater) continue;
-    const len = 34 + puyangNoise(i, 4.4) * 74;
-    ctx.strokeStyle = i % 3 === 0 ? 'rgba(202, 250, 246, 0.36)' : 'rgba(98, 224, 214, 0.28)';
-    ctx.lineWidth = i % 3 === 0 ? 2.4 : 1.7;
+    const len = 26 + puyangNoise(i, 4.4) * 58;
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(218, 252, 248, 0.42)' : 'rgba(104, 232, 222, 0.30)';
+    ctx.lineWidth = i % 3 === 0 ? 2.2 : 1.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(wx, wy);
-    ctx.quadraticCurveTo(wx + len * 0.5, wy - 7, wx + len, wy - 1.5);
+    ctx.quadraticCurveTo(wx + len * 0.5, wy - 5.5, wx + len, wy - 1.2);
     ctx.stroke();
   }
   ctx.restore();
@@ -1029,11 +1041,11 @@ export function getOrCreatePuyangTerrainCanvas(meta: PuyangMapMeta): HTMLCanvasE
   ctx.restore();
 
   // Fine painterly road pebbles, dry earth patches, wildflowers & sunlit grass blade tufts
-  for (let i = 0; i < 950; i++) {
-    const wx = puyangNoise(i * 7.3, 2.9) * PUYANG_WORLD_W;
-    const wy = puyangNoise(3.7, i * 11.1) * PUYANG_WORLD_H;
+  for (let i = 0; i < 720; i++) {
+    const wx = puyangNoise(i * 7.3, 2.9) * worldW;
+    const wy = puyangNoise(3.7, i * 11.1) * worldH;
     if (riverInfoAt(wx, wy).inWater || isInPuyangRockyCliff(wx, wy)) continue;
-    const onRoad = distanceToPuyangRoad(wx, wy) < 52;
+    const onRoad = distanceToPuyangRoad(wx, wy) < 42;
     if (onRoad && i % 2 === 0) {
       // Road gravel & dry soil blotch
       ctx.fillStyle = i % 4 === 0 ? 'rgba(136, 114, 72, 0.52)' : 'rgba(222, 206, 162, 0.48)';
@@ -1064,17 +1076,15 @@ export function getOrCreatePuyangTerrainCanvas(meta: PuyangMapMeta): HTMLCanvasE
   // Multi-circle soft ochre brush stamps blending dirt clearings organically around the main road (zero straight lines!)
   ctx.save();
   const dirtAnchors: { x: number; y: number }[] = [
-    { x: 516, y: 205 },
-    { x: 640, y: 310 },
-    { x: 775, y: 425 },
-    { x: 920, y: 565 },
-    { x: 1090, y: 710 },
-    { x: 1185, y: 760 },
-    { x: 1185, y: 1055 },
-    { x: 1320, y: 1175 },
-    { x: 1495, y: 1330 },
-    { x: 1690, y: 1495 },
-    { x: 1875, y: 1645 },
+    { x: 420, y: 185 },
+    { x: 520, y: 260 },
+    { x: 635, y: 365 },
+    { x: 765, y: 485 },
+    { x: 896, y: 560 },
+    { x: 896, y: 765 },
+    { x: 1020, y: 885 },
+    { x: 1185, y: 1015 },
+    { x: 1385, y: 1145 },
   ];
   for (let i = 0; i < dirtAnchors.length - 1; i++) {
     const a = dirtAnchors[i];
@@ -1101,72 +1111,77 @@ export function getOrCreatePuyangTerrainCanvas(meta: PuyangMapMeta): HTMLCanvasE
   ctx.restore();
 
   // Wooden plank bridge with plank gaps, nails, rail shadows & water reflections
-  drawWoodenBridge(ctx, PUYANG_BRIDGE_RECT);
+  drawWoodenBridge(ctx, meta.bridgeRect ?? PUYANG_BRIDGE_RECT);
 
-  // Soft rolling layered hills & weathered rocky cliff silhouettes (outside both spawn corners — NO sharp triangles!)
+  // Soft rolling layered hills & weathered rocky cliff silhouettes (outside spawn corners)
   drawRollingHillCluster(ctx, [
-    { x: 88, y: 920, rx: 145, ry: 122, rot: -0.22, seed: 1.7 },
-    { x: 168, y: 1065, rx: 132, ry: 104, rot: 0.18, seed: 5.3 },
-    { x: 64, y: 1125, rx: 98, ry: 82, rot: -0.1, seed: 9.1 },
-    { x: 2308, y: 1125, rx: 152, ry: 126, rot: 0.24, seed: 3.4 },
-    { x: 2218, y: 1265, rx: 138, ry: 108, rot: -0.16, seed: 7.8 },
-    { x: 2335, y: 1320, rx: 102, ry: 88, rot: 0.12, seed: 11.2 },
+    { x: 68, y: 675, rx: 110, ry: 90, rot: -0.22, seed: 1.7 },
+    { x: 126, y: 782, rx: 98, ry: 78, rot: 0.18, seed: 5.3 },
+    { x: 50, y: 825, rx: 74, ry: 62, rot: -0.1, seed: 9.1 },
+    { x: 1732, y: 825, rx: 112, ry: 94, rot: 0.24, seed: 3.4 },
+    { x: 1664, y: 928, rx: 102, ry: 80, rot: -0.16, seed: 7.8 },
+    { x: 1752, y: 968, rx: 78, ry: 64, rot: 0.12, seed: 11.2 },
   ]);
 
-  // Reference-style low rough-leaf woodland belts (3–6 overlapping varying-size clusters hugging riverbanks, hills & roadsides)
+  // Low rough-leaf woodland belts hugging riverbanks, hills & roadsides
   const treeSprites = getOrCreateTreeSprites();
   const treePlacements: { x: number; y: number; v: number; s: number }[] = [];
 
-  for (let gIdx = 0; gIdx < 245; gIdx++) {
-    const gx = puyangNoise(gIdx * 13.7, 6.3) * PUYANG_WORLD_W;
-    const gy = puyangNoise(9.1, gIdx * 19.3) * PUYANG_WORLD_H;
+  for (let gIdx = 0; gIdx < 165; gIdx++) {
+    const gx = puyangNoise(gIdx * 13.7, 6.3) * worldW;
+    const gy = puyangNoise(9.1, gIdx * 19.3) * worldH;
 
     const rvInfo = riverInfoAt(gx, gy);
-    if (rvInfo.inWater || rvInfo.bankDist < 12) continue;
+    if (rvInfo.inWater || rvInfo.bankDist < 10) continue;
     if (isInPuyangBridge(gx, gy)) continue;
     const rDist = distanceToPuyangRoad(gx, gy);
-    if (rDist < 62) continue;
-    if (isNearAnyPuyangFortress(gx, gy, 42)) continue;
+    if (rDist < 50) continue;
+    if (isNearAnyPuyangFortress(gx, gy, 36, meta.fortresses)) continue;
     if (swampBlendAt(gx, gy) > 0.36) continue;
-    if (isInRect(gx, gy, PUYANG_ALLY_SPAWN_RECT, 26) || isInRect(gx, gy, PUYANG_ENEMY_SPAWN_RECT, 26)) {
+    if (
+      isInRect(gx, gy, meta.allySpawnRect ?? PUYANG_ALLY_SPAWN_RECT, 20) ||
+      isInRect(gx, gy, meta.enemySpawnRect ?? PUYANG_ENEMY_SPAWN_RECT, 20)
+    ) {
       continue;
     }
 
-    const tx = Math.max(0, Math.min(meta.cols - 1, Math.floor((gx / PUYANG_WORLD_W) * meta.cols)));
-    const ty = Math.max(0, Math.min(meta.rows - 1, Math.floor((gy / PUYANG_WORLD_H) * meta.rows)));
+    const tx = Math.max(0, Math.min(meta.cols - 1, Math.floor((gx / worldW) * meta.cols)));
+    const ty = Math.max(0, Math.min(meta.rows - 1, Math.floor((gy / worldH) * meta.rows)));
     const tile = meta.tiles[ty]?.[tx] ?? 'PLAIN';
-    const nearBankBelt = rvInfo.bankDist >= 12 && rvInfo.bankDist <= 145;
-    const nearRoadBelt = rDist >= 64 && rDist <= 165;
+    const nearBankBelt = rvInfo.bankDist >= 10 && rvInfo.bankDist <= 110;
+    const nearRoadBelt = rDist >= 52 && rDist <= 125;
     const nearHillEdge = isInPuyangRockyCliff(gx, gy);
     const roll = puyangNoise(gx * 0.13, gy * 0.17);
-    // Favor continuous lush belts along rivers, hill shoulders, forests, and loose roadsides
     if (tile === 'PLAIN' && !nearBankBelt && !nearRoadBelt && !nearHillEdge && roll > 0.24) continue;
     if (tile === 'PLAIN' && (nearBankBelt || nearRoadBelt) && roll > 0.62) continue;
 
-    // 3 to 6 irregularly overlapping varying-size trees & low shrubs per natural woodland belt cluster
     const count =
       tile === 'FOREST' || nearHillEdge
-        ? 4 + Math.floor(puyangNoise(gIdx, 7.1) * 3)
-        : 3 + Math.floor(puyangNoise(gIdx, 3.3) * 3);
+        ? 4 + Math.floor(puyangNoise(gIdx, 7.1) * 2)
+        : 3 + Math.floor(puyangNoise(gIdx, 3.3) * 2);
     for (let k = 0; k < count; k++) {
       const ang = puyangNoise(gIdx * 5 + k, 2.7) * Math.PI * 2;
-      const dist = k === 0 ? 4 : 14 + puyangNoise(k * 9, gIdx * 3) * 44;
+      const dist = k === 0 ? 4 : 12 + puyangNoise(k * 9, gIdx * 3) * 34;
       const wx = gx + Math.cos(ang) * dist;
       const wy = gy + Math.sin(ang) * dist * 0.68;
-      if (wx < 10 || wx > PUYANG_WORLD_W - 10 || wy < 10 || wy > PUYANG_WORLD_H - 10) continue;
-      if (riverInfoAt(wx, wy).bankDist < 10) continue;
-      if (distanceToPuyangRoad(wx, wy) < 52) continue;
-      if (isNearAnyPuyangFortress(wx, wy, 36)) continue;
-      if (isInRect(wx, wy, PUYANG_ALLY_SPAWN_RECT, 10) || isInRect(wx, wy, PUYANG_ENEMY_SPAWN_RECT, 10)) continue;
+      if (wx < 10 || wx > worldW - 10 || wy < 10 || wy > worldH - 10) continue;
+      if (riverInfoAt(wx, wy).bankDist < 8) continue;
+      if (distanceToPuyangRoad(wx, wy) < 42) continue;
+      if (isNearAnyPuyangFortress(wx, wy, 30, meta.fortresses)) continue;
+      if (
+        isInRect(wx, wy, meta.allySpawnRect ?? PUYANG_ALLY_SPAWN_RECT, 8) ||
+        isInRect(wx, wy, meta.enemySpawnRect ?? PUYANG_ENEMY_SPAWN_RECT, 8)
+      ) {
+        continue;
+      }
 
-      // Mix low shrubs generously with irregular low woodland trees
       const isShrubRoll = puyangNoise(gIdx * 2.1 + k, 15.8);
       const vIdx = isShrubRoll > 0.64 ? 5 : Math.floor(puyangNoise(gIdx * 3 + k, 11.4) * 5);
       treePlacements.push({
         x: wx,
         y: wy,
         v: vIdx % treeSprites.length,
-        s: 0.46 + puyangNoise(gIdx * 2.3 + k, 4.1) * 0.44,
+        s: 0.42 + puyangNoise(gIdx * 2.3 + k, 4.1) * 0.36,
       });
     }
   }
@@ -1182,6 +1197,7 @@ export function getOrCreatePuyangTerrainCanvas(meta: PuyangMapMeta): HTMLCanvasE
   }
 
   cachedTerrainCanvas = canvas;
+  cachedTerrainKey = cacheKey;
   return canvas;
 }
 
@@ -1214,10 +1230,11 @@ export function renderPuyangSpawnZone(
       const cy = rect.y + r * cellH + pad;
       const cw = cellW - pad * 2;
       const ch = cellH - pad * 2;
+      const rad = Math.max(0, Math.min(5, cw * 0.25, ch * 0.25));
 
       ctx.fillStyle = 'rgba(220, 46, 30, 0.14)';
       ctx.beginPath();
-      ctx.roundRect(cx, cy, cw, ch, 5);
+      ctx.roundRect(cx, cy, cw, ch, rad);
       ctx.fill();
 
       ctx.strokeStyle = 'rgba(255, 112, 72, 0.44)';
@@ -1247,10 +1264,15 @@ export function renderPuyangFortresses(
   ctx.imageSmoothingQuality = 'high';
   for (const f of fortresses) {
     const spr = sprites[f.faction];
-    const dw = 180;
-    const dh = 150;
+    const dw = 164;
+    const dh = 136;
     const cx = f.x + f.w / 2;
     const cy = f.y + f.h / 2 - 4;
+    // Soft grounded shadow anchoring each citadel cleanly to the 30×22 terrain
+    ctx.fillStyle = 'rgba(10, 12, 8, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 5, cy + dh * 0.35, dw * 0.44, dh * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.drawImage(spr, cx - dw / 2, cy - dh / 2, dw, dh);
   }
   ctx.restore();
