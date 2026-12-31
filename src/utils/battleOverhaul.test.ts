@@ -114,6 +114,12 @@ test('Shingi and Master prestige badges resolve properly (including caoxing)', (
   }
   assert.equal(isMasterEligibleHeroId('caoxing'), true);
   assert.equal(getHeroPrestigeBadge('caoxing', 'ALLY')?.kind, 'MASTER');
+  assert.equal(isMasterEligibleHeroId('yisunsin'), true);
+  assert.equal(getHeroPrestigeBadge('yisunsin', 'ALLY')?.kind, 'MASTER');
+  assert.equal(isMasterEligibleHeroId('charles_valois'), false);
+  assert.equal(isMasterEligibleHeroId('suriya_racha'), false);
+  assert.equal(isMasterEligibleHeroId('granan_prince'), false);
+  assert.equal(isMasterEligibleHeroId('xishi'), false);
   assert.equal(getHeroPrestigeBadge('unknown_militia', 'ALLY'), null);
 });
 

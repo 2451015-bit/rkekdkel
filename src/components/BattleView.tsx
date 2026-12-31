@@ -4706,7 +4706,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
       skill.id === 'tac_cheongi_yedan' ||
       skill.id === 'tac_cheongyeon_pajin' ||
       skill.id === 'tac_lyujun_hwageuk' ||
-      skill.id === 'tac_caoxing_blind_volley'
+      skill.id === 'tac_caoxing_blind_volley' ||
+      skill.id === 'tac_yisunsin_hakikjin'
     );
   };
 

@@ -897,14 +897,19 @@ test('generateSandboxMissions outputs 24 missions across 4 battlefield categorie
   }
 });
 
-test('Legacy multi-hero Master / Zhao Yun awakening flags no longer alter stats; only gongsunzan, zhangliang, guojia, suyeonhwa, lyujun, and caoxing are Master-eligible', () => {
-  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa', 'lyujun', 'caoxing']);
+test('Legacy multi-hero Master / Zhao Yun awakening flags no longer alter stats; only gongsunzan, zhangliang, guojia, suyeonhwa, lyujun, caoxing, and yisunsin are Master-eligible', () => {
+  assert.deepEqual([...MASTER_ELIGIBLE_HERO_IDS], ['gongsunzan', 'zhangliang', 'guojia', 'suyeonhwa', 'lyujun', 'caoxing', 'yisunsin']);
   assert.equal(isMasterEligibleHero('gongsunzan'), true);
   assert.equal(isMasterEligibleHero('zhangliang'), true);
   assert.equal(isMasterEligibleHero('guojia'), true);
   assert.equal(isMasterEligibleHero('suyeonhwa'), true);
   assert.equal(isMasterEligibleHero('lyujun'), true);
   assert.equal(isMasterEligibleHero('caoxing'), true);
+  assert.equal(isMasterEligibleHero('yisunsin'), true);
+  assert.equal(isMasterEligibleHero('charles_valois'), false);
+  assert.equal(isMasterEligibleHero('suriya_racha'), false);
+  assert.equal(isMasterEligibleHero('granan_prince'), false);
+  assert.equal(isMasterEligibleHero('xishi'), false);
   assert.equal(isMasterEligibleHero('huangzhong'), false);
   assert.equal(isMasterEligibleHero('xuchu'), false);
   assert.equal(isMasterEligibleHero('zhaoyun'), false);

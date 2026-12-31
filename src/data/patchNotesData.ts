@@ -467,6 +467,22 @@ export const PATCH_WAVES: PatchWaveRelease[] = [
       { id: 308, waveId: 'wave_2026_12_26_0500', category: '안정성·성능', impact: 'MAJOR', title: '치소 하위 패널 4종 React.memo 및 의존성 축소', detail: 'ChisoIndustryPanel · CaravanRivalryPreviewPanel · StableFeedStoragePanel · GukgiBenefitPanel의 불필요한 리렌더와 세금 재계산을 차단했습니다.' },
     ],
   },
+  {
+    waveId: 'wave_2027_01_01_0000',
+    version: 'v5.0.0',
+    date: '2027-01-01',
+    time: '00:00',
+    timestampIso: '2027-01-01T00:00:00',
+    headline: '2027 신년 기념 대형 업데이트 · 신규 장수 5인 & 신년 명검 2종',
+    summary: '명장 이순신 장군님과 천명(EX) 샤를 드 발루아 · 수리야 라차, 설화(UR) 그라난 세자 · 서시까지 신규 장수 5인(전용 초상화·열전·스킬·인연·전집)과 영웅/전설 신규 무기 2종을 추가했습니다.',
+    patches: [
+      { id: 309, waveId: 'wave_2027_01_01_0000', category: '시나리오·콘텐츠', impact: 'MAJOR', title: '신규 명장(Master): 충무공 이순신 합류', detail: '신규 5인 중 유일한 명장 등급으로, [학익파랑 · 거북화포진](90레벨/8성급) 명장 시스템과 [명량필사 · 일격파해] 고유기, 전용 초상화·열전을 탑재했습니다.' },
+      { id: 310, waveId: 'wave_2027_01_01_0000', category: '시나리오·콘텐츠', impact: 'MAJOR', title: '천명(EX) 2인: 샤를 드 발루아 · 수리야 라차 추가', detail: '프랑스 왕실 귀족 기사와 태국(시암) 왕족 백상 장군이 전용 초상화·스킬·열전과 함께 합류했습니다.' },
+      { id: 311, waveId: 'wave_2027_01_01_0000', category: '시나리오·콘텐츠', impact: 'MAJOR', title: '설화(UR) 2인: 그라난 세자 · 절세미인 서시 추가', detail: '그라난 왕국 세자와 4대 미녀 필두 침어 서시가 전용 초상화·고유기·열전과 함께 등용 가능해졌습니다.' },
+      { id: 312, waveId: 'wave_2027_01_01_0000', category: 'RPG·육성', impact: 'MAJOR', title: '신년 기념 무기 2종(영웅·전설) 추가', detail: '영웅(EPIC) [백합의 은빛 세검]과 전설(LEGENDARY) [충무사검 · 거북명도](신규 전용 일러스트)가 무기고 상점에 추가되었습니다.' },
+      { id: 313, waveId: 'wave_2027_01_01_0000', category: '시나리오·콘텐츠', impact: 'CORE', title: '신규 인연 4종 · 전집 2종 · 전투 대사 추가', detail: '2027 신년 세계 영걸 전집과 성웅·절세미인 전집, 인물 간 인연·라이벌·전투 대사를 완벽 연동했습니다.' },
+    ],
+  },
 ];
 
 export function getAllTimedPatches(): (TimedPatchItem & {

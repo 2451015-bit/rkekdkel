@@ -66,6 +66,8 @@ import {
   LYUJUN_MASTER_SKILL_META,
   CAOXING_MASTER_SKILL_LEVELS,
   CAOXING_MASTER_SKILL_META,
+  YISUNSIN_MASTER_SKILL_LEVELS,
+  YISUNSIN_MASTER_SKILL_META,
   GUOJIA_REJUVENATED_PORTRAIT_URL,
   GUOJIA_REJUVENATION_ITEM_ID,
   GUOJIA_REJUVENATION_SKILL_ID,
@@ -461,6 +463,8 @@ export function getGongsunMasterSpentTotals(
       ? LYUJUN_MASTER_SKILL_LEVELS
       : hero.id === 'caoxing'
       ? CAOXING_MASTER_SKILL_LEVELS
+      : hero.id === 'yisunsin'
+      ? YISUNSIN_MASTER_SKILL_LEVELS
       : GONGSUNZAN_MASTER_SKILL_LEVELS;
   const rankDefs = getMasterRanksForHero(hero.id);
 
@@ -520,6 +524,11 @@ export function getGongsunMasterDerivedBonuses(
   caoxingEvadeBonus: number;
   caoxingDefPierceBonus: number;
   caoxingDmgRedBonus: number;
+  yisunsinDefBonus: number;
+  yisunsinMagBonus: number;
+  yisunsinEvadeBonus: number;
+  yisunsinDefPierceBonus: number;
+  yisunsinDmgRedBonus: number;
 } {
   if (!isMasterEligibleHero(hero.id)) {
     return {
@@ -557,6 +566,11 @@ export function getGongsunMasterDerivedBonuses(
       caoxingEvadeBonus: 0,
       caoxingDefPierceBonus: 0,
       caoxingDmgRedBonus: 0,
+      yisunsinDefBonus: 0,
+      yisunsinMagBonus: 0,
+      yisunsinEvadeBonus: 0,
+      yisunsinDefPierceBonus: 0,
+      yisunsinDmgRedBonus: 0,
     };
   }
   const tpl = HERO_TEMPLATES[hero.id];
@@ -612,6 +626,11 @@ export function getGongsunMasterDerivedBonuses(
       caoxingEvadeBonus: 0,
       caoxingDefPierceBonus: 0,
       caoxingDmgRedBonus: 0,
+      yisunsinDefBonus: 0,
+      yisunsinMagBonus: 0,
+      yisunsinEvadeBonus: 0,
+      yisunsinDefPierceBonus: 0,
+      yisunsinDmgRedBonus: 0,
     };
   }
 
@@ -657,6 +676,11 @@ export function getGongsunMasterDerivedBonuses(
       caoxingEvadeBonus: 0,
       caoxingDefPierceBonus: 0,
       caoxingDmgRedBonus: 0,
+      yisunsinDefBonus: 0,
+      yisunsinMagBonus: 0,
+      yisunsinEvadeBonus: 0,
+      yisunsinDefPierceBonus: 0,
+      yisunsinDmgRedBonus: 0,
     };
   }
 
@@ -705,6 +729,11 @@ export function getGongsunMasterDerivedBonuses(
       caoxingEvadeBonus: 0,
       caoxingDefPierceBonus: 0,
       caoxingDmgRedBonus: 0,
+      yisunsinDefBonus: 0,
+      yisunsinMagBonus: 0,
+      yisunsinEvadeBonus: 0,
+      yisunsinDefPierceBonus: 0,
+      yisunsinDmgRedBonus: 0,
     };
   }
 
@@ -753,6 +782,11 @@ export function getGongsunMasterDerivedBonuses(
       caoxingEvadeBonus: 0,
       caoxingDefPierceBonus: 0,
       caoxingDmgRedBonus: 0,
+      yisunsinDefBonus: 0,
+      yisunsinMagBonus: 0,
+      yisunsinEvadeBonus: 0,
+      yisunsinDefPierceBonus: 0,
+      yisunsinDmgRedBonus: 0,
     };
   }
 
@@ -800,6 +834,64 @@ export function getGongsunMasterDerivedBonuses(
       caoxingEvadeBonus,
       caoxingDefPierceBonus,
       caoxingDmgRedBonus,
+      yisunsinDefBonus: 0,
+      yisunsinMagBonus: 0,
+      yisunsinEvadeBonus: 0,
+      yisunsinDefPierceBonus: 0,
+      yisunsinDmgRedBonus: 0,
+    };
+  }
+
+  if (hero.id === 'yisunsin') {
+    const yisunsinDefBonus =
+      (rank >= 2 ? 18 : 0) + (rank >= 5 ? 28 : 0) + (rank >= 6 ? Math.round(bonusLdr * 1.2) : 0);
+    const yisunsinMagBonus =
+      (rank >= 5 ? 24 : 0) + (rank >= 6 ? Math.round(bonusLdr * 0.8) : 0);
+    const yisunsinEvadeBonus = rank >= 2 ? 6 : 0;
+    const yisunsinDefPierceBonus = rank >= 1 ? 12 : 0;
+    const hpCapBonus = rank >= 7 ? Math.min(1800, Math.floor(totalBonusCore / 2) * 110) : 0;
+    const yisunsinDmgRedBonus =
+      (rank >= 4 ? 8 : 0) + (rank >= 7 ? 6 : 0) + (rank >= 6 ? Number((bonusLdr * 0.1).toFixed(1)) : 0);
+    return {
+      rank,
+      skillLevel,
+      maxSpBonus,
+      archerAtkBonus: 0,
+      archerDefBonus: 0,
+      nansaArcherAtkBonus: 0,
+      nansaArcherDefBonus: 0,
+      hpCapBonus,
+      staminaCapBonus: 0,
+      strategistMagBonus: 0,
+      zhangliangHpBonus: 0,
+      zhangliangDmgRedBonus: 0,
+      woundedReturnPctBonus: Math.max(0, emblemWoundedBonusPct),
+      guojiaSpdBonus: 0,
+      guojiaCritBonus: 0,
+      guojiaMagDefBonus: 0,
+      guojiaDmgRedBonus: 0,
+      suyeonhwaAtkBonus: 0,
+      suyeonhwaDefBonus: 0,
+      suyeonhwaSpdBonus: 0,
+      suyeonhwaCritBonus: 0,
+      suyeonhwaEvadeBonus: 0,
+      suyeonhwaDmgRedBonus: 0,
+      lyujunAtkBonus: 0,
+      lyujunIntBonus: 0,
+      lyujunMagBonus: 0,
+      lyujunCritDmgBonus: 0,
+      lyujunEvadeBonus: 0,
+      lyujunDmgRedBonus: 0,
+      caoxingAtkBonus: 0,
+      caoxingCritBonus: 0,
+      caoxingEvadeBonus: 0,
+      caoxingDefPierceBonus: 0,
+      caoxingDmgRedBonus: 0,
+      yisunsinDefBonus,
+      yisunsinMagBonus,
+      yisunsinEvadeBonus,
+      yisunsinDefPierceBonus,
+      yisunsinDmgRedBonus,
     };
   }
 
@@ -846,6 +938,11 @@ export function getGongsunMasterDerivedBonuses(
     caoxingEvadeBonus: 0,
     caoxingDefPierceBonus: 0,
     caoxingDmgRedBonus: 0,
+    yisunsinDefBonus: 0,
+    yisunsinMagBonus: 0,
+    yisunsinEvadeBonus: 0,
+    yisunsinDefPierceBonus: 0,
+    yisunsinDmgRedBonus: 0,
   };
 }
 
@@ -9276,12 +9373,14 @@ export function calculateHeroCoreAndDerived(
   let bonusMag =
     gongsunBonuses.strategistMagBonus +
     gongsunBonuses.lyujunMagBonus +
+    gongsunBonuses.yisunsinMagBonus +
     (mtStats?.mag ?? 0) +
     trainingAttrBonus.fameLevelBonus * 2 +
     getShopAmt('MAG');
   let bonusDef =
     gongsunBonuses.archerDefBonus +
     gongsunBonuses.suyeonhwaDefBonus +
+    gongsunBonuses.yisunsinDefBonus +
     (cls.family === 'ARCHER' ? rankOnlyBonuses.bowDefBonus : rankOnlyBonuses.defBonus) +
     (docBonus ? (cls.family === 'ARCHER' ? docBonus.bowDefBonus : docBonus.defBonus) : 0) +
     (mtStats?.def ?? 0) +
@@ -9739,6 +9838,7 @@ export function calculateHeroCoreAndDerived(
         gongsunBonuses.suyeonhwaDmgRedBonus +
         gongsunBonuses.lyujunDmgRedBonus +
         gongsunBonuses.caoxingDmgRedBonus +
+        gongsunBonuses.yisunsinDmgRedBonus +
         (unionBonuses?.dmgReductionPct ?? 0) +
         (fBonus?.dmgRedBonus ?? 0) +
         (tbBuff?.dmgRedBonus ?? 0) +
@@ -9857,6 +9957,7 @@ export function calculateHeroCoreAndDerived(
           gongsunBonuses.suyeonhwaEvadeBonus +
           gongsunBonuses.lyujunEvadeBonus +
           gongsunBonuses.caoxingEvadeBonus +
+          gongsunBonuses.yisunsinEvadeBonus +
           coreThresholds.evadePct +
           (fBonus?.evadeBonus ?? 0) +
           (options?.petBonuses?.evadeBonus ?? 0) +
@@ -9881,6 +9982,7 @@ export function calculateHeroCoreAndDerived(
         paladinBonuses.defPiercePct +
         mythicDefPiercePct +
         gongsunBonuses.caoxingDefPierceBonus +
+        gongsunBonuses.yisunsinDefPierceBonus +
         coreThresholds.defPiercePct +
         (unionBonuses?.defPiercePct ?? 0) +
         (unifiedCol?.armorPiercePct ?? 0)

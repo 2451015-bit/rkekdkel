@@ -27,7 +27,7 @@ export function getMasterHeroPackageId(heroId: string): string {
 }
 
 /**
- * Returns the strictly configured Master-only heroes (공손찬·장량·곽가·소연화·여준·조성).
+ * Returns the strictly configured Master-only heroes (공손찬·장량·곽가·소연화·여준·조성·이순신).
  * Non-master heroes can never enter Master packages.
  */
 export function getConfiguredMasterHeroIds(): string[] {
@@ -44,7 +44,7 @@ export function getMasterPackageCatalog(): MasterPackageDef[] {
     {
       id: MASTER_ALLSTAR_PACKAGE_ID,
       kind: 'ALLSTAR_5',
-      title: '명장 6인 올스타 집결 패키지',
+      title: '명장 7인 올스타 집결 패키지',
       subtitle: '설정된 명장 전용 · 전 명장 조각 & 등용패 특가',
       badge: '한정 올스타',
       goldCost: 2400,

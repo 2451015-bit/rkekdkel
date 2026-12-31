@@ -10,16 +10,17 @@ import {
   resolveMasterPackageById,
 } from './masterPackages';
 
-test('getConfiguredMasterHeroIds returns strictly the 6 configured Master heroes including lyujun and caoxing', () => {
+test('getConfiguredMasterHeroIds returns strictly the 7 configured Master heroes including lyujun, caoxing, and yisunsin', () => {
   const ids = getConfiguredMasterHeroIds();
   assert.deepEqual(ids, [...MASTER_ELIGIBLE_HERO_IDS]);
-  assert.equal(ids.length, 6);
+  assert.equal(ids.length, 7);
   assert.ok(ids.includes('gongsunzan'));
   assert.ok(ids.includes('zhangliang'));
   assert.ok(ids.includes('guojia'));
   assert.ok(ids.includes('suyeonhwa'));
   assert.ok(ids.includes('lyujun'));
   assert.ok(ids.includes('caoxing'));
+  assert.ok(ids.includes('yisunsin'));
   for (const id of ids) {
     assert.equal(isMasterEligibleHero(id), true);
     assert.ok(HERO_TEMPLATES[id], `missing template for ${id}`);
@@ -30,8 +31,8 @@ test('getMasterPackageCatalog contains ONLY configured Master heroes and zero no
   const catalog = getMasterPackageCatalog();
   const configured = new Set(getConfiguredMasterHeroIds());
 
-  // 1 All-Star + 6 individual exclusive + 1 growth books = 8 packages
-  assert.equal(catalog.length, 8);
+  // 1 All-Star + 7 individual exclusive + 1 growth books = 9 packages
+  assert.equal(catalog.length, 9);
 
   const allStar = catalog.find((p) => p.id === MASTER_ALLSTAR_PACKAGE_ID);
   assert.ok(allStar);
@@ -43,7 +44,7 @@ test('getMasterPackageCatalog contains ONLY configured Master heroes and zero no
   assert.ok(growth.masterBooks >= 10 && growth.promotionSeals >= 5);
 
   const exclusives = catalog.filter((p) => p.kind === 'HERO_EXCLUSIVE');
-  assert.equal(exclusives.length, 6);
+  assert.equal(exclusives.length, 7);
   for (const pkg of exclusives) {
     assert.ok(pkg.targetHeroId && configured.has(pkg.targetHeroId));
     assert.equal(pkg.id, getMasterHeroPackageId(pkg.targetHeroId));

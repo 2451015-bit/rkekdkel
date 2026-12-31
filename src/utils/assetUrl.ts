@@ -73,6 +73,12 @@ const ASSETS_WITHOUT_WEBP = new Set<string>([
   'openworld_map_forest_1798444646262.jpg',
   'openworld_map_forest_stream_1798444646387.jpg',
   'openworld_map_full_water_1798444646439.jpg',
+  'hero_yisunsin_master_1798724320991.jpg',
+  'hero_charles_valois_1798724321440.jpg',
+  'hero_suriya_racha_1798724322935.jpg',
+  'hero_granan_prince_1798724324351.jpg',
+  'hero_xishi_beauty_1798724324127.jpg',
+  'wpn_turtle_blade_1798724323243.jpg',
 ]);
 
 export function resolveOptimizedAssetUrl(src?: string): string {
