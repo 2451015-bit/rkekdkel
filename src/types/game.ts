@@ -3,7 +3,6 @@ import type {
   ItemEconomySaveState,
   ItemOriginMeta,
 } from '../systems/items/itemTypes';
-import type { HeroSkinState } from '../data/skinsData';
 
 export type ElementType = 'FIRE' | 'WATER' | 'WOOD' | 'METAL' | 'EARTH';
 
@@ -2399,6 +2398,20 @@ export interface UnifiedBonusSummary {
   };
 }
 
+export type MoonlightBondChoiceKey = 'A' | 'B';
+export type MoonlightBondEndingId = 'flame_twin_stars' | 'moonlit_confidants' | 'blade_and_bow_comrades';
+
+export interface MoonlightBondEventState {
+  clearedChapterIds: string[];
+  choicesByChapter: Record<string, MoonlightBondChoiceKey>;
+  unlockedEndingIds: MoonlightBondEndingId[];
+  activeEndingId?: MoonlightBondEndingId;
+  storyAffinity: number;
+  grandRewardClaimed: boolean;
+  readLetterIds: string[];
+  lastPlayedChapterId?: string;
+}
+
 export interface GameSaveState {
   started: boolean;
   day: number;
@@ -2460,7 +2473,6 @@ export interface GameSaveState {
   specialTalismans?: Record<string, SpecialTalismanState>;
   sacredRelics?: Partial<Record<SacredRelicId, SacredRelicState>>;
   seasonalEvents?: SeasonalEventsState;
-  skins?: HeroSkinState;
   horses?: HorseInstance[];
   horseItems?: HorseItemBag;
   orbBag?: OrbBag;
@@ -2558,6 +2570,7 @@ export interface GameSaveState {
   itemEconomy?: ItemEconomySaveState;
   paladinSanctuary?: PaladinSanctuaryState;
   destinySoul?: DestinySoulState; // 동심연혼(同心緣魂) · 낙랑공주 & 호동왕자 쌍성 인연 공명
+  moonlightBondEvent?: MoonlightBondEventState; // 홍염과 백봉 · 손상향 × 여준 월하 인연전 특별 이벤트
   legendarySecretArts?: Partial<Record<LegendarySecretArtId, LegendarySecretArtState>>;
   pets?: PetSystemState;
   jinhaeNamMokCount?: number;
@@ -3111,9 +3124,6 @@ export interface SeasonalEventsState {
   imperialBanquetFeastCount: number;
   imperialBanquetLastToastDay: number;
   claimedBanquetMilestones: number[];
-  newYearItemBoxes?: number;
-  newYearBoxesOpened?: number;
-  winterLimitedLastClaimDay?: number;
 }
 
 export type DuelStanceId = 'POWER' | 'STRATAGEM' | 'COUNTER' | 'ULTIMATE';

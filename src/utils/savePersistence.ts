@@ -53,6 +53,19 @@ export function shouldFlushSaveImmediately(
   ) {
     return true;
   }
+  if (
+    prev.moonlightBondEvent !== next.moonlightBondEvent &&
+    (
+      (prev.moonlightBondEvent?.clearedChapterIds?.length ?? 0) !==
+        (next.moonlightBondEvent?.clearedChapterIds?.length ?? 0) ||
+      Boolean(prev.moonlightBondEvent?.grandRewardClaimed) !==
+        Boolean(next.moonlightBondEvent?.grandRewardClaimed) ||
+      (prev.moonlightBondEvent?.unlockedEndingIds?.length ?? 0) !==
+        (next.moonlightBondEvent?.unlockedEndingIds?.length ?? 0)
+    )
+  ) {
+    return true;
+  }
   if (prev.dailyQuests?.claimed !== next.dailyQuests?.claimed) {
     const pc = prev.dailyQuests?.claimed;
     const nc = next.dailyQuests?.claimed;

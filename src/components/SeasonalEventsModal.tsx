@@ -36,10 +36,8 @@ import {
   normalizeSeasonalEventsState,
 } from '../data/seasonalEvents';
 import { ALL_SPECIAL_REGIMENTS } from '../data/specialRegiments';
-import { HERO_SKINS, normalizeHeroSkinState } from '../data/skinsData';
 import {
   GameSaveState,
-  ItemTemplate,
   SeasonalEventFortuneId,
   SeasonalEventId,
   SeasonalEventRewardBundle,
@@ -80,10 +78,7 @@ interface SeasonalEventsModalProps {
   onDrawBanquetFeast: (count: 1 | 5) => void;
   onClaimBanquetMilestone: (milestoneCount: number) => void;
   onOpenTroopHall: () => void;
-  onOpenSkinModal?: () => void;
-  onClaimWinterTicketDaily?: () => void;
-  onOpenNewYearItemBox?: (count: 1 | 5) => void;
-  lastNewYearBoxDrops?: Array<{ template: ItemTemplate; rarity: 'COMMON' | 'RARE' | 'EPIC' }>;
+  onOpenMoonlightEvent?: () => void;
 }
 
 type EventSubTab = 'SPECIAL' | 'CHECKIN' | 'MISSIONS' | 'SHOP';
@@ -145,10 +140,7 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
   onDrawBanquetFeast,
   onClaimBanquetMilestone,
   onOpenTroopHall,
-  onOpenSkinModal,
-  onClaimWinterTicketDaily,
-  onOpenNewYearItemBox,
-  lastNewYearBoxDrops = [],
+  onOpenMoonlightEvent,
 }) => {
   const [activeEventId, setActiveEventId] = useState<SeasonalEventId>('winter_fever');
   const [subTab, setSubTab] = useState<EventSubTab>('SPECIAL');
@@ -167,12 +159,6 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
     () => normalizeSeasonalEventsState(save.seasonalEvents),
     [save.seasonalEvents]
   );
-  const skinState = useMemo(
-    () => normalizeHeroSkinState(save.skins),
-    [save.skins]
-  );
-  const canClaimDailyWinterTicket = skinState.lastDailyTicketDay < save.day;
-  const newYearBoxes = evState.newYearItemBoxes ?? 0;
 
   const meta = SEASONAL_EVENT_META[activeEventId];
   const currencyBal = evState.currencies[meta.currencyKey] ?? 0;
@@ -278,6 +264,43 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {onOpenMoonlightEvent && (
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-[#7E5D36] bg-gradient-to-r from-[#2E1712] via-[#271822] to-[#1A152C]">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="flex items-center -space-x-1.5 shrink-0">
+                <div className="w-6 h-6 rounded-full overflow-hidden border border-[#FB923C]">
+                  <SmartImg
+                    src="/src/assets/images/sunshangxiang_patch_hd_1798127996965.webp"
+                    alt="손상향"
+                    className="w-full h-full object-cover object-top"
+                  />
+                </div>
+                <div className="w-6 h-6 rounded-full overflow-hidden border border-[#A78BFA]">
+                  <SmartImg
+                    src="/src/assets/images/hero_lyujun_1796747145905.webp"
+                    alt="여준"
+                    className="w-full h-full object-cover object-top"
+                  />
+                </div>
+              </div>
+              <div className="text-xs min-w-0 truncate">
+                <strong className="text-[#FFE4A6]">특별 서사 이벤트:</strong>{' '}
+                <span className="text-[#F5E6D3]">손상향 × 여준 「홍염과 백봉 · 월하 인연전」 (5막 · 3엔딩 · 후일담 서신)</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                playSfx('tab_switch');
+                onOpenMoonlightEvent();
+              }}
+              className="shrink-0 px-3 py-1 rounded-lg bg-gradient-to-b from-[#E5B85C] to-[#AD7E2B] border border-[#FFE199] text-[#1A1108] text-[11px] font-black cursor-pointer hover:brightness-110"
+            >
+              인연전 입장 →
+            </button>
+          </div>
+        )}
 
         {/* First-time Welcome Gift Strip */}
         {!evState.welcomeClaimed && (
@@ -577,49 +600,6 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
                     </div>
                   );
                 })}
-              </div>
-
-              {/* 겨울 한정 설야 스킨 특전 */}
-              <div className="rounded-xl border border-[#7DD3FC]/55 bg-gradient-to-r from-[#112438] via-[#152031] to-[#1A162B] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Snowflake className="w-4 h-4 text-[#7DD3FC]" />
-                    <span className="text-sm font-black text-[#E0F2FE]">
-                      겨울 한정 설야 패딩 스킨 이벤트
-                    </span>
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded bg-[#0C4A6E] text-[#BAE6FD] border border-[#7DD3FC]/40">
-                      수집 {skinState.ownedSkinIds.length}/{HERO_SKINS.length}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#C2D5E8]">
-                    매일 무료 <strong>눈꽃 스킨 티켓 +1</strong>을 받아 손상향·여준(여운 매칭) 겨울 패딩 스킨을 뽑아보세요. 2종 모두 달성 시 HP +12% · 통솔 최대치 +1!
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {onClaimWinterTicketDaily && (
-                    <button
-                      type="button"
-                      disabled={!canClaimDailyWinterTicket}
-                      onClick={onClaimWinterTicketDaily}
-                      className={`px-3 py-2 rounded-lg border text-xs font-black transition-all ${
-                        canClaimDailyWinterTicket
-                          ? 'border-[#7DD3FC] bg-[#1E538E] text-[#E0F2FE] hover:brightness-110 cursor-pointer'
-                          : 'border-[#334155] bg-[#18202C] text-[#64748B] cursor-not-allowed'
-                      }`}
-                    >
-                      {canClaimDailyWinterTicket ? '티켓 +1 받기' : '오늘 수령 완료'}
-                    </button>
-                  )}
-                  {onOpenSkinModal && (
-                    <button
-                      type="button"
-                      onClick={onOpenSkinModal}
-                      className="px-3 py-2 rounded-lg border border-[#F5C451] bg-gradient-to-b from-[#9E6E1E] to-[#573A0B] text-[#FFF8DC] text-xs font-black hover:brightness-110 cursor-pointer"
-                    >
-                      스킨 메뉴 열기
-                    </button>
-                  )}
-                </div>
               </div>
             </div>
           )}
@@ -997,43 +977,6 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
                   ))}
                 </div>
               </div>
-
-              <div className="rounded-xl border border-[#7DD3FC]/55 bg-gradient-to-r from-[#112438] via-[#152031] to-[#1A162B] p-3.5 @md:col-span-12 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5">
-                  <div className="text-sm font-black text-[#E0F2FE] flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-[#7DD3FC]" />
-                    겨울 한정 패딩 스킨 (손상향 · 여준/여운 매칭)
-                  </div>
-                  <p className="text-xs text-[#C2D5E8]">
-                    보유 {skinState.ownedSkinIds.length}/{HERO_SKINS.length} · 티켓 {skinState.winterTickets}장 · 2종 달성 시 HP +12% &amp; 통솔 최대치 +1
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {onClaimWinterTicketDaily && (
-                    <button
-                      type="button"
-                      disabled={!canClaimDailyWinterTicket}
-                      onClick={onClaimWinterTicketDaily}
-                      className={`px-3 py-2 rounded-lg border text-xs font-black ${
-                        canClaimDailyWinterTicket
-                          ? 'border-[#7DD3FC] bg-[#1E538E] text-[#E0F2FE] hover:brightness-110 cursor-pointer'
-                          : 'border-[#334155] bg-[#18202C] text-[#64748B] cursor-not-allowed'
-                      }`}
-                    >
-                      {canClaimDailyWinterTicket ? '일일 티켓 +1' : '오늘 수령 완료'}
-                    </button>
-                  )}
-                  {onOpenSkinModal && (
-                    <button
-                      type="button"
-                      onClick={onOpenSkinModal}
-                      className="px-3 py-2 rounded-lg border border-[#F5C451] bg-gradient-to-b from-[#9E6E1E] to-[#573A0B] text-[#FFF8DC] text-xs font-black hover:brightness-110 cursor-pointer"
-                    >
-                      스킨 뽑기 이동
-                    </button>
-                  )}
-                </div>
-              </div>
             </div>
           )}
 
@@ -1122,89 +1065,6 @@ export const SeasonalEventsModal: React.FC<SeasonalEventsModalProps> = ({
                     ? '새해 세뱃돈 받기'
                     : '오늘 세배 완료'}
                 </button>
-              </div>
-
-              {/* 신년 아이템 상자 (전장 클리어 확정 드랍 · 최대 영웅 등급) */}
-              <div className="rounded-xl border border-[#C084FC]/60 bg-gradient-to-r from-[#241633] via-[#1B1726] to-[#1A202C] p-4 @md:col-span-12 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h4 className="font-display text-base font-black text-[#F3E8FF] flex items-center gap-1.5">
-                      <Gift className="w-4 h-4 text-[#C084FC]" />
-                      신년 아이템 상자 (전장 클리어 확정 +1)
-                    </h4>
-                    <p className="text-xs text-[#D3C6E2] mt-0.5">
-                      전장을 승리할 때마다 <strong>신년 아이템 상자 1개</strong>가 확정 지급됩니다. 일반~<strong>영웅(EPIC)</strong> 등급 무기·투구·방어구가 균형 확률로 드랍됩니다.
-                    </p>
-                  </div>
-                  <div className="shrink-0 flex items-center gap-2">
-                    <span className="px-3 py-1 rounded-lg border border-[#C084FC]/50 bg-[#1B1028] font-mono-num text-xs font-black text-[#E9D5FF]">
-                      보유 {newYearBoxes}개
-                    </span>
-                    <span className="text-[11px] text-[#A89BB8] font-mono-num">
-                      누적 개봉 {evState.newYearBoxesOpened ?? 0}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] rounded-lg border border-white/10 bg-black/30 px-3 py-2">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <span className="text-[#93C5FD] font-bold">희귀 75%</span>
-                    <span className="text-[#D8B4FE] font-bold">영웅 25%</span>
-                    <span className="text-[#94A3B8]">전설·신화·전용 아이템 미포함(밸런스 보호)</span>
-                  </div>
-                  {onOpenNewYearItemBox && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        data-testid="ny-open-box-1"
-                        disabled={newYearBoxes < 1}
-                        onClick={() => onOpenNewYearItemBox(1)}
-                        className={`px-3 py-1.5 rounded-lg border text-xs font-black ${
-                          newYearBoxes >= 1
-                            ? 'border-[#C084FC] bg-[#581C87] text-[#F3E8FF] hover:brightness-110 cursor-pointer'
-                            : 'border-[#33363E] bg-[#1C1E24] text-[#6C707A] cursor-not-allowed'
-                        }`}
-                      >
-                        1개 개봉
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="ny-open-box-5"
-                        disabled={newYearBoxes < 5}
-                        onClick={() => onOpenNewYearItemBox(5)}
-                        className={`px-3 py-1.5 rounded-lg border text-xs font-black ${
-                          newYearBoxes >= 5
-                            ? 'border-[#F5C451] bg-gradient-to-b from-[#9B6A1F] to-[#593A0C] text-[#FFF7DC] hover:brightness-110 cursor-pointer'
-                            : 'border-[#3D3324] bg-[#1D1A15] text-[#6E6352] cursor-not-allowed'
-                        }`}
-                      >
-                        5개 연속 개봉
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {lastNewYearBoxDrops.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                    {lastNewYearBoxDrops.map((drop, i) => (
-                      <div
-                        key={`${drop.template.id}_${i}`}
-                        className={`rounded-lg border px-2.5 py-1.5 text-xs flex items-center justify-between gap-2 ${
-                          drop.rarity === 'EPIC'
-                            ? 'border-[#C084FC]/80 bg-[#2E1A45] text-[#F3E8FF]'
-                            : drop.rarity === 'RARE'
-                            ? 'border-[#60A5FA]/80 bg-[#142A47] text-[#DBEAFE]'
-                            : 'border-white/15 bg-[#1B1F27] text-[#E5E7EB]'
-                        }`}
-                      >
-                        <span className="font-bold truncate">{drop.template.name}</span>
-                        <span className="text-[10px] font-black shrink-0">
-                          {drop.rarity === 'EPIC' ? '영웅' : drop.rarity === 'RARE' ? '희귀' : '일반'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
           )}

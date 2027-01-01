@@ -1411,9 +1411,6 @@ export function createInitialSeasonalEventsState(): SeasonalEventsState {
     imperialBanquetFeastCount: 0,
     imperialBanquetLastToastDay: 0,
     claimedBanquetMilestones: [],
-    newYearItemBoxes: 1,
-    newYearBoxesOpened: 0,
-    winterLimitedLastClaimDay: 0,
   };
 }
 
@@ -1471,9 +1468,6 @@ export function normalizeSeasonalEventsState(
     claimedFeverMilestones: Array.isArray(raw.claimedFeverMilestones)
       ? Array.from(new Set(raw.claimedFeverMilestones.filter((n) => typeof n === 'number')))
       : [],
-    newYearItemBoxes: Math.max(0, Math.floor(Number(raw.newYearItemBoxes) || 0)),
-    newYearBoxesOpened: Math.max(0, Math.floor(Number(raw.newYearBoxesOpened) || 0)),
-    winterLimitedLastClaimDay: Math.max(0, Math.floor(Number(raw.winterLimitedLastClaimDay) || 0)),
     goldChariotSpinCount: Math.max(0, Math.floor(Number(raw.goldChariotSpinCount) || 0)),
     goldChariotLastStampDay: Math.max(0, Math.floor(Number(raw.goldChariotLastStampDay) || 0)),
     goldChariotStampCount: Math.max(0, Math.floor(Number(raw.goldChariotStampCount) || 0)),

@@ -152,6 +152,8 @@ interface InteractionViewProps {
   onClaimCollectionReward?: (collectionId: string) => { ok: boolean; message: string };
   onClaimUnionReward?: (unionId: string) => { ok: boolean; message: string };
   onOpenRecruit: () => void;
+  onOpenMoonlightEvent?: () => void;
+  moonlightBadgeCount?: number;
 }
 
 const BOND_LEVEL_NAMES: Record<number, { label: string; color: string }> = {
@@ -380,6 +382,8 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
   onClaimCollectionReward,
   onClaimUnionReward,
   onOpenRecruit,
+  onOpenMoonlightEvent,
+  moonlightBadgeCount = 0,
 }) => {
   const { inspectHero, inspectGeneric } = useDetailInspect();
   const recruitedIds = useMemo(() => Object.keys(roster), [roster]);
@@ -775,6 +779,50 @@ export const InteractionView: React.FC<InteractionViewProps> = ({
           </span>
         </div>
       </div>
+
+      {onOpenMoonlightEvent && (
+        <button
+          type="button"
+          data-testid="open-moonlight-bond-event"
+          onClick={onOpenMoonlightEvent}
+          className="shrink-0 w-full flex items-center justify-between gap-3 rounded-xl border border-[#C49652]/85 bg-gradient-to-r from-[#2D1812] via-[#261923] to-[#1A162B] px-3 py-2 text-left hover:border-[#FFE099] transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center -space-x-1.5 shrink-0">
+              <div className="w-7 h-7 rounded-full overflow-hidden border border-[#FB923C]">
+                <SmartImg
+                  src="/src/assets/images/sunshangxiang_patch_hd_1798127996965.webp"
+                  alt="손상향"
+                  className="w-full h-full object-cover object-top"
+                />
+              </div>
+              <div className="w-7 h-7 rounded-full overflow-hidden border border-[#A78BFA]">
+                <SmartImg
+                  src="/src/assets/images/hero_lyujun_1796747145905.webp"
+                  alt="여준"
+                  className="w-full h-full object-cover object-top"
+                />
+              </div>
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-black text-[#FFF1D2] truncate">
+                특별 인연 이벤트 · 홍염과 백봉 「손상향 × 여준 월하 인연전」
+              </div>
+              <div className="text-[10.5px] text-[#DECBB4] truncate">
+                5막 분기 스토리 · 3종 멀티 엔딩 · 후일담 서신 · 완주 대포상
+              </div>
+            </div>
+          </div>
+          <span className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-b from-[#E5B85C] to-[#A97A27] text-[#1A1108] text-[11px] font-black">
+            <span>감상하기</span>
+            {moonlightBadgeCount > 0 && (
+              <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white font-mono-num text-[10px] leading-4 text-center font-black">
+                {moonlightBadgeCount}
+              </span>
+            )}
+          </span>
+        </button>
+      )}
 
       {subTab === 'HUB' && (
         <HistoricalBondUnionHub

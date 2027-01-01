@@ -1,10 +1,5 @@
 import { buildInventoryMap } from './itemIntegrity';
 import {
-  WINTER_SKIN_SET_LDR_CAP_BONUS,
-  getActiveEquippedSkinUrl,
-  isWinterSkinSetCompleteRuntime,
-} from '../data/skinsData';
-import {
   CASTLE_BUILDINGS,
   CITADEL_ADJACENCY_LINKS,
   CITADEL_BUILDING_GOVERNANCE,
@@ -2733,9 +2728,7 @@ export function getHeroNaturalStatCapAtTier(
   promotionTier: HeroPromotionTier
 ): number {
   const tier0 = getHeroTier0NaturalCap(heroId, statKey);
-  const skinLdrBonus =
-    statKey === 'ldr' && isWinterSkinSetCompleteRuntime() ? WINTER_SKIN_SET_LDR_CAP_BONUS : 0;
-  return tier0 + getPromotionCapBonus(promotionTier) + skinLdrBonus;
+  return tier0 + getPromotionCapBonus(promotionTier);
 }
 
 export function getHeroNaturalStatCapForBase(baseStat: number): number {
@@ -6181,15 +6174,10 @@ export function resolveHeroPortraitUrl(
     inventory?: InventoryItem[];
     specialRegiments?: Record<string, SpecialRegimentState>;
     fallbackUrl?: string;
-    equippedSkinUrls?: Record<string, string>;
   }
 ): string {
   const heroId = typeof heroOrId === 'string' ? heroOrId : heroOrId?.id;
   if (!heroId) return ctx?.fallbackUrl ?? DEFAULT_HERO_PORTRAIT;
-  const equippedSkinUrl = ctx?.equippedSkinUrls?.[heroId] ?? getActiveEquippedSkinUrl(heroId);
-  if (equippedSkinUrl) {
-    return equippedSkinUrl;
-  }
   const rejuv = evaluateGuojiaRegimentRejuvenation(
     heroOrId,
     ctx?.inventory ?? [],

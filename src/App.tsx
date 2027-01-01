@@ -766,21 +766,23 @@ const RecruitModal = React.lazy(() => import('./components/RecruitModal').then((
 const StarterCampModal = React.lazy(() => import('./components/RecruitModal').then((m) => ({ default: m.StarterCampModal })));
 const QuestsAchievementsModal = React.lazy(() => import('./components/QuestsAchievementsModal').then((m) => ({ default: m.QuestsAchievementsModal })));
 const SeasonalEventsModal = React.lazy(() => import('./components/SeasonalEventsModal').then((m) => ({ default: m.SeasonalEventsModal })));
-const SkinModal = React.lazy(() => import('./components/SkinModal').then((m) => ({ default: m.SkinModal })));
 const WarLedgerModal = React.lazy(() => import('./components/WarLedgerModal').then((m) => ({ default: m.WarLedgerModal })));
 const StrategyTechModal = React.lazy(() => import('./components/StrategyTechModal').then((m) => ({ default: m.StrategyTechModal })));
 const ImperialEventModal = React.lazy(() => import('./components/ImperialEventModal').then((m) => ({ default: m.ImperialEventModal })));
 const PetNurtureModal = React.lazy(() => import('./components/PetNurtureModal').then((m) => ({ default: m.PetNurtureModal })));
 const DestinySoulModal = React.lazy(() => import('./components/DestinySoulModal').then((m) => ({ default: m.DestinySoulModal })));
-import type { SkinGachaReveal } from './components/SkinModal';
+const MoonlightBondEventModal = React.lazy(() => import('./components/MoonlightBondEventModal').then((m) => ({ default: m.MoonlightBondEventModal })));
 import {
-  WINTER_SKIN_SET_HP_PCT,
-  WINTER_SKIN_SET_LDR_CAP_BONUS,
-  normalizeHeroSkinState,
-  rollNewYearItemBox,
-  rollWinterSkinGacha,
-  syncActiveSkinRuntimeState,
-} from './data/skinsData';
+  MOONLIGHT_CHAPTERS,
+  MOONLIGHT_EVENT_PAIR_IDS,
+  MOONLIGHT_GRAND_REWARD,
+  MoonlightRewardBundle,
+  computeMoonlightEnding,
+  formatMoonlightRewardSummary,
+  getMoonlightUnclaimedCount,
+  normalizeMoonlightBondState,
+} from './data/specialBondEventData';
+import type { MoonlightBondChoiceKey, MoonlightBondEndingId } from './types/game';
 import {
   DESTINY_SOUL_HERO_IDS,
   DESTINY_SOUL_RING_BY_TEMPLATE_ID,
@@ -2226,16 +2228,11 @@ export default function App() {
   const [showEventModal, setShowEventModal] = useState(false);
   const [showPetModal, setShowPetModal] = useState(false);
   const [showDestinySoul, setShowDestinySoul] = useState(false);
+  const [showMoonlightBondModal, setShowMoonlightBondModal] = useState(false);
   const [showCommandModal, setShowCommandModal] = useState(false);
   const [showPatchNotesModal, setShowPatchNotesModal] = useState(false);
   const [showWarCouncilModal, setShowWarCouncilModal] = useState(false);
   const [showSeasonalEventsModal, setShowSeasonalEventsModal] = useState(false);
-  const [showSkinModal, setShowSkinModal] = useState(false);
-  const [lastSkinReveal, setLastSkinReveal] = useState<SkinGachaReveal | null>(null);
-  const skinRevealSeqRef = useRef(0);
-  const [lastNewYearBoxDrops, setLastNewYearBoxDrops] = useState<
-    Array<{ template: (typeof ITEM_TEMPLATES)[string]; rarity: 'COMMON' | 'RARE' | 'EPIC' }>
-  >([]);
   const [lastEventReveal, setLastEventReveal] = useState<EventRewardReveal | null>(null);
   const eventRevealSeqRef = useRef(0);
   const [lastReadPatchWaveId, setLastReadPatchWaveId] = useState<string | null>(() =>
@@ -2413,7 +2410,6 @@ export default function App() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.key === 'Escape') {
-        if (showSkinModal) { setShowSkinModal(false); return; }
         if (showSeasonalEventsModal) { setShowSeasonalEventsModal(false); return; }
         if (showPatchNotesModal) { setShowPatchNotesModal(false); return; }
         if (showWarCouncilModal) { setShowWarCouncilModal(false); return; }
@@ -2426,6 +2422,7 @@ export default function App() {
         if (showEventModal) { setShowEventModal(false); return; }
         if (showPetModal) { setShowPetModal(false); return; }
         if (showDestinySoul) { setShowDestinySoul(false); return; }
+        if (showMoonlightBondModal) { setShowMoonlightBondModal(false); return; }
         return;
       }
 
@@ -2488,17 +2485,13 @@ export default function App() {
     showPatchNotesModal,
     showPetModal,
     showDestinySoul,
+    showMoonlightBondModal,
     showQuestsModal,
     showRecruit,
     showSeasonalEventsModal,
-    showSkinModal,
     showTechModal,
     showWarCouncilModal,
   ]);
-
-  useEffect(() => {
-    syncActiveSkinRuntimeState(save.skins);
-  }, [save.skins]);
 
   const unclaimedSeasonalEventCount = useMemo(
     () => countClaimableSeasonalEventBadges(save),
@@ -5764,6 +5757,173 @@ export default function App() {
     });
   };
 
+  const applyMoonlightRewardBundle = (
+    prev: GameSaveState,
+    rewards: MoonlightRewardBundle
+  ): GameSaveState => {
+    const pairKey = makePairKey(MOONLIGHT_EVENT_PAIR_IDS.sunshangxiang, MOONLIGHT_EVENT_PAIR_IDS.lyujun);
+    const nextRoster = { ...prev.roster };
+    if (rewards.heroAffection && rewards.heroAffection > 0) {
+      for (const hid of [MOONLIGHT_EVENT_PAIR_IDS.sunshangxiang, MOONLIGHT_EVENT_PAIR_IDS.lyujun]) {
+        const hero = nextRoster[hid];
+        if (!hero) continue;
+        const cap = getHeroAffectionCap(hid);
+        nextRoster[hid] = {
+          ...hero,
+          affection: Math.min(cap, (hero.affection ?? 0) + rewards.heroAffection),
+        };
+      }
+    }
+
+    const existingBond = prev.bonds[pairKey];
+    const baseAffinity = existingBond?.affinity ?? 150;
+    const nextAffinity = Math.min(300, baseAffinity + (rewards.bondAffinity ?? 0));
+    const nextBondLevel: 0 | 1 | 2 | 3 =
+      nextAffinity >= 240 ? 3 : nextAffinity >= 150 ? 2 : nextAffinity >= 70 ? 1 : 0;
+    const nextBonds = rewards.bondAffinity
+      ? {
+          ...prev.bonds,
+          [pairKey]: existingBond
+            ? { ...existingBond, affinity: nextAffinity, level: nextBondLevel }
+            : {
+                pairKey,
+                heroes: [MOONLIGHT_EVENT_PAIR_IDS.lyujun, MOONLIGHT_EVENT_PAIR_IDS.sunshangxiang] as [string, string],
+                affinity: nextAffinity,
+                level: nextBondLevel,
+                category: 'OATH' as const,
+                title: '홍염과 백봉 · 월하의 맹세',
+                bonusLabel: '동시 출정 시 공격·치명타 +9% · 화속성 공명 상승',
+              },
+        }
+      : prev.bonds;
+
+    return {
+      ...prev,
+      gold: prev.gold + (rewards.gold ?? 0),
+      food: (prev.food ?? 0) + (rewards.food ?? 0),
+      fame: prev.fame + (rewards.fame ?? 0),
+      giftWine: prev.giftWine + (rewards.giftWine ?? 0),
+      refinementStones: prev.refinementStones + (rewards.refinementStones ?? 0),
+      recruitTickets: prev.recruitTickets + (rewards.recruitTickets ?? 0),
+      promotionSeals: prev.promotionSeals + (rewards.promotionSeals ?? 0),
+      masterBooks: prev.masterBooks + (rewards.masterBooks ?? 0),
+      roster: nextRoster,
+      bonds: nextBonds,
+    };
+  };
+
+  const handleCompleteMoonlightChapter = (
+    chapterId: string,
+    choice: MoonlightBondChoiceKey
+  ): {
+    ok: boolean;
+    firstClear: boolean;
+    unlockedNewEndingId?: MoonlightBondEndingId;
+    message: string;
+  } => {
+    const ch = MOONLIGHT_CHAPTERS.find((c) => c.id === chapterId);
+    if (!ch) {
+      return { ok: false, firstClear: false, message: '해당 막을 찾을 수 없습니다.' };
+    }
+    const prevState = normalizeMoonlightBondState(save.moonlightBondEvent);
+    const firstClear = !prevState.clearedChapterIds.includes(chapterId);
+    const nextChoices = { ...prevState.choicesByChapter, [chapterId]: choice };
+    const nextCleared = firstClear
+      ? [...prevState.clearedChapterIds, chapterId]
+      : prevState.clearedChapterIds;
+    const allDone = nextCleared.length >= MOONLIGHT_CHAPTERS.length;
+    const computedEnding = allDone ? computeMoonlightEnding(nextChoices) : undefined;
+    const unlockedNewEndingId =
+      computedEnding && !prevState.unlockedEndingIds.includes(computedEnding)
+        ? computedEnding
+        : undefined;
+    const nextUnlockedEndings =
+      computedEnding && !prevState.unlockedEndingIds.includes(computedEnding)
+        ? [...prevState.unlockedEndingIds, computedEnding]
+        : prevState.unlockedEndingIds;
+    const storyAffinityGain = firstClear ? ch.choices[choice].affinityGain : 0;
+
+    setSave((prev) => {
+      const cur = normalizeMoonlightBondState(prev.moonlightBondEvent);
+      const isFirst = !cur.clearedChapterIds.includes(chapterId);
+      const updatedChoices = { ...cur.choicesByChapter, [chapterId]: choice };
+      const updatedCleared = isFirst
+        ? [...cur.clearedChapterIds, chapterId]
+        : cur.clearedChapterIds;
+      const doneAll = updatedCleared.length >= MOONLIGHT_CHAPTERS.length;
+      const ending = doneAll ? computeMoonlightEnding(updatedChoices) : undefined;
+      const updatedEndings =
+        ending && !cur.unlockedEndingIds.includes(ending)
+          ? [...cur.unlockedEndingIds, ending]
+          : cur.unlockedEndingIds;
+      const base = isFirst ? applyMoonlightRewardBundle(prev, ch.firstClearRewards) : prev;
+      return {
+        ...base,
+        moonlightBondEvent: {
+          ...cur,
+          clearedChapterIds: updatedCleared,
+          choicesByChapter: updatedChoices,
+          unlockedEndingIds: updatedEndings,
+          activeEndingId: ending ?? cur.activeEndingId,
+          storyAffinity: cur.storyAffinity + (isFirst ? ch.choices[choice].affinityGain : 0),
+          lastPlayedChapterId: chapterId,
+        },
+      };
+    });
+
+    const msg = firstClear
+      ? `최초 보상 수령: ${formatMoonlightRewardSummary(ch.firstClearRewards)} (서사 인연도 +${storyAffinityGain})`
+      : `선택 기록이 [${ch.choices[choice].toneBadge}](으)로 갱신되었습니다.`;
+    pushToast(
+      firstClear
+        ? `월하 인연전 제${ch.actNumber}막 완료! ${formatMoonlightRewardSummary(ch.firstClearRewards)}`
+        : `월하 인연전 제${ch.actNumber}막 선택지가 갱신되었습니다.`,
+      'success',
+      3800
+    );
+    playSfx(firstClear ? 'victory' : 'seal_stamp');
+    return { ok: true, firstClear, unlockedNewEndingId, message: msg };
+  };
+
+  const handleClaimMoonlightGrandReward = (): { ok: boolean; message: string } => {
+    const cur = normalizeMoonlightBondState(save.moonlightBondEvent);
+    if (cur.clearedChapterIds.length < MOONLIGHT_CHAPTERS.length) {
+      return { ok: false, message: '다섯 막을 모두 완료한 뒤 수령할 수 있습니다.' };
+    }
+    if (cur.grandRewardClaimed) {
+      return { ok: false, message: '이미 완주 특전을 수령했습니다.' };
+    }
+    setSave((prev) => {
+      const p = normalizeMoonlightBondState(prev.moonlightBondEvent);
+      if (p.grandRewardClaimed || p.clearedChapterIds.length < MOONLIGHT_CHAPTERS.length) return prev;
+      const rewarded = applyMoonlightRewardBundle(prev, MOONLIGHT_GRAND_REWARD);
+      return {
+        ...rewarded,
+        moonlightBondEvent: {
+          ...p,
+          grandRewardClaimed: true,
+        },
+      };
+    });
+    const summary = formatMoonlightRewardSummary(MOONLIGHT_GRAND_REWARD);
+    pushToast(`월하 인연전 완주 특전 수령! ${summary}`, 'success', 4500);
+    return { ok: true, message: summary };
+  };
+
+  const handleMarkMoonlightLetterRead = (letterId: string) => {
+    setSave((prev) => {
+      const cur = normalizeMoonlightBondState(prev.moonlightBondEvent);
+      if (cur.readLetterIds.includes(letterId)) return prev;
+      return {
+        ...prev,
+        moonlightBondEvent: {
+          ...cur,
+          readLetterIds: [...cur.readLetterIds, letterId],
+        },
+      };
+    });
+  };
+
   const handleClaimEventWelcome = () => {
     const ev = normalizeSeasonalEventsState(save.seasonalEvents);
     if (ev.welcomeClaimed) {
@@ -5972,130 +6132,6 @@ export default function App() {
         : `성야의 선물 ${count}회 뽑기 완료!`,
       bestRarity === 'LEGENDARY' ? 'success' : 'loot',
       3400
-    );
-  };
-
-  const handleClaimWinterTicketDaily = () => {
-    const skinState = normalizeHeroSkinState(save.skins);
-    if (skinState.lastDailyTicketDay >= save.day) {
-      playSfx('select');
-      pushToast('오늘은 이미 눈꽃 스킨 티켓을 수령했습니다.', 'warning');
-      return;
-    }
-    setSave((prev) => {
-      const pSkin = normalizeHeroSkinState(prev.skins);
-      if (pSkin.lastDailyTicketDay >= prev.day) return prev;
-      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
-      return {
-        ...prev,
-        skins: {
-          ...pSkin,
-          winterTickets: pSkin.winterTickets + 1,
-          lastDailyTicketDay: prev.day,
-        },
-        seasonalEvents: {
-          ...pEv,
-          winterLimitedLastClaimDay: prev.day,
-        },
-      };
-    });
-    playSfx('levelup');
-    pushToast('겨울 한정 눈꽃 스킨 티켓 +1 획득!', 'success', 3000);
-  };
-
-  const handleDrawWinterSkin = (count: 1 | 5, useTickets: boolean) => {
-    const result = rollWinterSkinGacha(save.skins, count, useTickets, save.gold);
-    if ('error' in result) {
-      playSfx('select');
-      pushToast(result.error, 'warning');
-      return;
-    }
-    syncActiveSkinRuntimeState(result.nextState);
-    setSave((prev) => ({
-      ...prev,
-      gold: Math.max(0, prev.gold - result.goldSpent + result.goldBonusTotal),
-      refinementStones: prev.refinementStones + result.refinementStonesBonusTotal,
-      skins: result.nextState,
-    }));
-    skinRevealSeqRef.current += 1;
-    setLastSkinReveal({
-      pulls: result.pulls,
-      setJustCompleted: result.setJustCompleted,
-      nonce: skinRevealSeqRef.current,
-    });
-    playSfx(
-      result.setJustCompleted || result.newlyUnlockedSkinIds.length > 0 ? 'victory' : 'combo'
-    );
-    if (result.setJustCompleted) {
-      pushToast(
-        `겨울 패딩 스킨 2종 달성! 아군 HP +${WINTER_SKIN_SET_HP_PCT}% · 통솔 최대치 +${WINTER_SKIN_SET_LDR_CAP_BONUS} 적용!`,
-        'success',
-        4500
-      );
-    } else if (result.newlyUnlockedSkinIds.length > 0) {
-      pushToast(`겨울 한정 스킨 ${result.newlyUnlockedSkinIds.length}종 획득!`, 'success', 3600);
-    } else {
-      pushToast(`스킨 뽑기 ${count}회 완료!`, 'loot', 2600);
-    }
-  };
-
-  const handleEquipHeroSkin = (heroId: string, skinId: string | null) => {
-    setSave((prev) => {
-      const pSkin = normalizeHeroSkinState(prev.skins);
-      const nextEquipped = { ...pSkin.equippedByHero };
-      if (skinId && pSkin.ownedSkinIds.includes(skinId)) {
-        nextEquipped[heroId] = skinId;
-      } else {
-        delete nextEquipped[heroId];
-      }
-      const nextState = { ...pSkin, equippedByHero: nextEquipped };
-      syncActiveSkinRuntimeState(nextState);
-      return { ...prev, skins: nextState };
-    });
-    pushToast(skinId ? '겨울 한정 스킨을 착용했습니다.' : '기본 초상화로 복원했습니다.', 'info', 2200);
-  };
-
-  const handleOpenNewYearItemBox = (count: 1 | 5) => {
-    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
-    const ownedBoxes = ev.newYearItemBoxes ?? 0;
-    if (ownedBoxes < count) {
-      playSfx('select');
-      pushToast(`신년 아이템 상자가 부족합니다. (보유 ${ownedBoxes}개)`, 'warning');
-      return;
-    }
-    const drops: NonNullable<ReturnType<typeof rollNewYearItemBox>>[] = [];
-    for (let i = 0; i < count; i += 1) {
-      const d = rollNewYearItemBox(ITEM_TEMPLATES, Math.random, save.day);
-      if (d) drops.push(d);
-    }
-    if (drops.length === 0) {
-      pushToast('상자에서 꺼낼 수 있는 아이템이 없습니다.', 'warning');
-      return;
-    }
-    setSave((prev) => {
-      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
-      const cur = pEv.newYearItemBoxes ?? 0;
-      if (cur < drops.length) return prev;
-      return {
-        ...prev,
-        inventory: [...prev.inventory, ...drops.map((d) => d.inventoryItem)],
-        seasonalEvents: {
-          ...pEv,
-          newYearItemBoxes: cur - drops.length,
-          newYearBoxesOpened: (pEv.newYearBoxesOpened ?? 0) + drops.length,
-        },
-      };
-    });
-    setLastNewYearBoxDrops(drops.map((d) => ({ template: d.template, rarity: d.rarity })));
-    const hasEpic = drops.some((d) => d.rarity === 'EPIC');
-    playSfx(hasEpic ? 'levelup' : 'combo');
-    pushToast(
-      `신년 아이템 상자 ${drops.length}개 개봉! (${drops
-        .slice(0, 2)
-        .map((d) => d.template.name)
-        .join(', ')}${drops.length > 2 ? ` 외 ${drops.length - 2}종` : ''})`,
-      hasEpic ? 'success' : 'loot',
-      3800
     );
   };
 
@@ -14079,17 +14115,6 @@ export default function App() {
         }).save;
       }
 
-      if (result.victory) {
-        const curEvForBox = normalizeSeasonalEventsState(afterBattle.seasonalEvents);
-        afterBattle = {
-          ...afterBattle,
-          seasonalEvents: {
-            ...curEvForBox,
-            newYearItemBoxes: (curEvForBox.newYearItemBoxes ?? 0) + 1,
-          },
-        };
-      }
-
       afterBattle = {
         ...afterBattle,
         warChronicle: syncWarChronicleMilestones({
@@ -14100,9 +14125,6 @@ export default function App() {
 
       return advanceDayNow ? applyAdvanceDayState(afterBattle) : afterBattle;
     });
-    if (result.victory) {
-      pushToast('신년 이벤트 보상: [신년 아이템 상자] +1 확정 획득!', 'loot', 3400);
-    }
     if (result.victory && result.mission.id.startsWith('wg_')) {
       const m = result.mission.id.match(/^wg_(.+)_w(\d+)$/);
       if (m) {
@@ -14667,11 +14689,6 @@ export default function App() {
     setShowSeasonalEventsModal(true);
   }, []);
 
-  const handleHeaderOpenSkins = useCallback(() => {
-    playSfx('scroll_open');
-    setShowSkinModal(true);
-  }, []);
-
   const handleHeaderOpenDestinySoul = useCallback(() => {
     playSfx('scroll_open');
     setShowDestinySoul(false);
@@ -15037,8 +15054,6 @@ export default function App() {
             onToggleForcedLandscape={handleHeaderToggleLandscape}
             onOpenRecruit={handleHeaderOpenRecruit}
             onOpenDestinySoul={handleHeaderOpenDestinySoul}
-            onOpenSkins={handleHeaderOpenSkins}
-            winterSkinTickets={save.skins?.winterTickets ?? 0}
           />
         )}
 
@@ -15883,6 +15898,11 @@ export default function App() {
                   onClaimCollectionReward={handleClaimCollectionReward}
                   onClaimUnionReward={handleClaimUnionReward}
                   onOpenRecruit={() => setShowRecruit(true)}
+                  onOpenMoonlightEvent={() => {
+                    playSfx('scroll_open');
+                    setShowMoonlightBondModal(true);
+                  }}
+                  moonlightBadgeCount={getMoonlightUnclaimedCount(save.moonlightBondEvent)}
                 />
               )}
 
@@ -16472,22 +16492,24 @@ export default function App() {
             setTroopHallScopeNonce((n) => n + 1);
             setActiveTab('TROOP_HALL');
           }}
-          onOpenSkinModal={() => {
+          onOpenMoonlightEvent={() => {
             setShowSeasonalEventsModal(false);
-            setShowSkinModal(true);
+            playSfx('scroll_open');
+            setShowMoonlightBondModal(true);
           }}
-          onClaimWinterTicketDaily={handleClaimWinterTicketDaily}
-          onOpenNewYearItemBox={handleOpenNewYearItemBox}
-          lastNewYearBoxDrops={lastNewYearBoxDrops}
         />
-        <SkinModal
-          open={showSkinModal}
+      </Suspense>
+      <Suspense fallback={null}>
+        <MoonlightBondEventModal
+          open={showMoonlightBondModal}
           save={save}
-          lastReveal={lastSkinReveal}
-          onClose={() => setShowSkinModal(false)}
-          onDrawSkin={handleDrawWinterSkin}
-          onEquipSkin={handleEquipHeroSkin}
-          onClaimDailyTicket={handleClaimWinterTicketDaily}
+          compact={isPhoneViewport || isCompactLandscape}
+          onClose={() => setShowMoonlightBondModal(false)}
+          onCompleteChapter={handleCompleteMoonlightChapter}
+          onClaimGrandReward={handleClaimMoonlightGrandReward}
+          onMarkLetterRead={handleMarkMoonlightLetterRead}
+          onOpenRecruit={() => setShowRecruit(true)}
+          onOpenInteractionCamp={() => setActiveTab('INTERACTION')}
         />
       </Suspense>
       <RpgToastStack

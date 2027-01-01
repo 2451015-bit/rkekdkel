@@ -1,5 +1,5 @@
 import React from 'react';
-import { Gift, RotateCw, Sparkles, UserPlus } from 'lucide-react';
+import { Gift, RotateCw, UserPlus } from 'lucide-react';
 import { GameSaveState } from '../types/game';
 import { SquadReadinessTooltip } from './SquadReadinessTooltip';
 
@@ -41,8 +41,6 @@ interface AppHeaderBarProps<T extends string> {
   onToggleForcedLandscape: () => void;
   onOpenRecruit: () => void;
   onOpenDestinySoul?: () => void;
-  onOpenSkins?: () => void;
-  winterSkinTickets?: number;
 }
 
 interface HeaderBrandButtonProps {
@@ -178,8 +176,6 @@ function AppHeaderBarInner<T extends string>({
   onToggleForcedLandscape,
   onOpenRecruit,
   onOpenDestinySoul,
-  onOpenSkins,
-  winterSkinTickets = 0,
 }: AppHeaderBarProps<T>) {
   const utilityCluster = (
     <div className={`shrink-0 flex items-center ${isCompactLandscape ? 'gap-1' : 'gap-1.5'}`}>
@@ -212,27 +208,6 @@ function AppHeaderBarInner<T extends string>({
           </span>
         )}
       </button>
-      {onOpenSkins && (
-        <button
-          type="button"
-          data-testid="open-skins-modal"
-          onClick={onOpenSkins}
-          title="스킨: 손상향·여준(여운) 겨울 패딩 뽑기 및 세트 효과"
-          className={`rpg-btn-press relative inline-flex items-center gap-1 rounded-lg border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-            winterSkinTickets > 0
-              ? 'bg-[#12263A] border-[#7DD3FC] text-[#E0F2FE] hover:border-[#BAE6FD]'
-              : 'bg-[#18202B] border-[#4A6482] text-[#D2E4F6] hover:border-[#7DD3FC]'
-          } ${isCompactLandscape ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1.5 text-xs'}`}
-        >
-          <Sparkles className={isCompactLandscape ? 'w-3 h-3 text-[#7DD3FC]' : 'w-3.5 h-3.5 text-[#7DD3FC]'} />
-          <span>스킨</span>
-          {winterSkinTickets > 0 && (
-            <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#0284C7] text-white font-mono-num text-[10px] leading-4 text-center font-black">
-              {winterSkinTickets}
-            </span>
-          )}
-        </button>
-      )}
       <button
         type="button"
         data-testid="open-war-council-modal"
