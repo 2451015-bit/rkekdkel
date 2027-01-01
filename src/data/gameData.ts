@@ -166,7 +166,6 @@ export const MASTER_ELIGIBLE_HERO_IDS = [
   'suyeonhwa',
   'lyujun',
   'caoxing',
-  'yisunsin',
 ] as const;
 
 export function isMasterEligibleHero(heroId: string): boolean {
@@ -176,8 +175,7 @@ export function isMasterEligibleHero(heroId: string): boolean {
     heroId === 'guojia' ||
     heroId === 'suyeonhwa' ||
     heroId === 'lyujun' ||
-    heroId === 'caoxing' ||
-    heroId === 'yisunsin'
+    heroId === 'caoxing'
   );
 }
 
@@ -1393,205 +1391,12 @@ export const CAOXING_BIOGRAPHY = {
   ],
 };
 
-// === 신년 기념 신규 명장(名將): 충무공 이순신(李舜臣) ===
-export const YISUNSIN_BASE_MASTER_TRAIT = {
-  title: '명장 특성',
-  description:
-    '임의의 병종을 장착해도 주장 효과를 획득하며, 수변·전선에서 아군의 방어·통솔·사기를 끌어올리고 [사기 저하]·[둔화] 적에게 추가 피해를 입힙니다.',
-} as const;
-
-export const YISUNSIN_MASTER_SKILL_META = {
-  id: 'tac_yisunsin_hakikjin',
-  name: '학익파랑 · 거북화포진',
-  spCost: 100,
-  cooldown: 3,
-  range: 4,
-  aoeRadius: 2,
-  maxLevel: 90,
-  baseNonAdaptivePct: 26.0,
-  baseAdaptivePct: 18.0,
-} as const;
-
-export const YISUNSIN_MASTER_RANKS: GongsunMasterRankDef[] = [
-  {
-    rank: 1,
-    badgeLabel: '이순신',
-    starCount: 1,
-    tierTone: 'COPPER',
-    displayName: '이순신 ★ (동 1성)',
-    costType: 'SHARD',
-    costCount: 1,
-    prevSkillCap: 10,
-    nextSkillCap: 20,
-    traitTitle: '한산 학익진',
-    traitDescription: '[학익파랑 · 거북화포진]의 범위 내 적에게 2턴 [사기 저하]·[둔화]를 부여하고 방어 관통력이 +12% 증가합니다.',
-  },
-  {
-    rank: 2,
-    badgeLabel: '이순신',
-    starCount: 2,
-    tierTone: 'COPPER',
-    displayName: '이순신 ★★ (동 2성)',
-    costType: 'FACTION',
-    costCount: 1,
-    prevSkillCap: 20,
-    nextSkillCap: 30,
-    traitTitle: '삼도수군 통제령',
-    traitDescription: '전투 개시 시 개전 기력 SP +18, 방어력 +18, 회피율 +6%를 획득합니다.',
-  },
-  {
-    rank: 3,
-    badgeLabel: '이순신',
-    starCount: 0,
-    tierTone: 'GOLD',
-    displayName: '이순신 (금 무별)',
-    costType: 'SHARD',
-    costCount: 2,
-    prevSkillCap: 30,
-    nextSkillCap: 40,
-    traitTitle: '필사즉생의 기백',
-    traitDescription: '[학익파랑 · 거북화포진] 시전 후 자신의 SP +16을 회복하고 2턴 [방어 상승]·[보호막]을 얻습니다.',
-  },
-  {
-    rank: 4,
-    badgeLabel: '이순신',
-    starCount: 1,
-    tierTone: 'GOLD',
-    displayName: '이순신 ★ (금 1성)',
-    costType: 'FACTION',
-    costCount: 1,
-    prevSkillCap: 40,
-    nextSkillCap: 50,
-    traitTitle: '십이척 불패신화',
-    traitDescription: '피격 피해 감소 +8%를 얻고 병력이 60% 이하일 때 공격·책략 피해가 +16% 증가합니다.',
-  },
-  {
-    rank: 5,
-    badgeLabel: '이순신',
-    starCount: 2,
-    tierTone: 'GOLD',
-    displayName: '이순신 ★★ (금 2성)',
-    costType: 'SHARD',
-    costCount: 2,
-    prevSkillCap: 50,
-    nextSkillCap: 60,
-    traitTitle: '철갑 거북선진',
-    traitDescription: '방어 +28 · 책략 +24 · 통솔 +10을 추가로 얻으며 적 포위 피해에 강한 저항력을 발휘합니다.',
-  },
-  {
-    rank: 6,
-    badgeLabel: '이순신',
-    starCount: 0,
-    tierTone: 'RED',
-    displayName: '이순신 (적 무별)',
-    costType: 'SHARD',
-    costCount: 2,
-    prevSkillCap: 60,
-    nextSkillCap: 70,
-    traitTitle: '충무 통솔 승화',
-    traitDescription: '추가 통솔 1당 방어 +1.2 · 책략 +0.8 · 피격 경감 +0.1%가 추가로 상승합니다.',
-  },
-  {
-    rank: 7,
-    badgeLabel: '이순신',
-    starCount: 1,
-    tierTone: 'RED',
-    displayName: '이순신 ★ (적 1성)',
-    costType: 'FACTION',
-    costCount: 3,
-    prevSkillCap: 70,
-    nextSkillCap: 80,
-    traitTitle: '옥포·사천 제해권',
-    traitDescription: '추가 속성 2포인트당 최대 병력 +110(최대 +1800) 증가하고 피격 경감 +6%를 추가 획득합니다.',
-  },
-  {
-    rank: 8,
-    badgeLabel: '이순신',
-    starCount: 2,
-    tierTone: 'RED',
-    displayName: '이순신 ★★ (적 2성)',
-    costType: 'SHARD',
-    costCount: 2,
-    prevSkillCap: 80,
-    nextSkillCap: 90,
-    traitTitle: '노량대첩 · 천지파랑',
-    traitDescription: '[학익파랑 · 거북화포진] 적중 후 주위 1칸 아군에게 보호막과 사기 진작을 전파하고 적에게 52% 위력의 2차 화포 일제사격을 가합니다.',
-  },
-];
-
-export const YISUNSIN_MASTER_SKILL_LEVELS: GongsunMasterSkillLevelDef[] = (() => {
-  const list: GongsunMasterSkillLevelDef[] = [];
-  let nonAdapt = 26.0;
-  let adapt = 18.0;
-  let nonMileStep = 0;
-
-  for (let lv = 1; lv <= 90; lv++) {
-    if (lv === 1) {
-      list.push({
-        level: 1,
-        bookCost: 0,
-        nonAdaptivePct: 26.0,
-        adaptivePct: 18.0,
-        deltaNonAdaptivePct: 0,
-        deltaAdaptivePct: 0,
-        isMilestonePassive: false,
-        effectText:
-          '사거리 4칸 내 적진 반경 2칸에 학익진과 거북선 화포 일제사격을 퍼부어 광역 피해와 2턴 [사기 저하]·[둔화]를 부여합니다.',
-      });
-      continue;
-    }
-    const isMile = lv % 10 === 0;
-    const bookCost = computeGongsunBookCost(lv);
-    if (isMile) {
-      const milestoneText = '분노치 상한이 10 증가하고 학익파랑 · 거북화포진의 방어 관통과 아군 수호 효율이 크게 강화됩니다.';
-      list.push({
-        level: lv,
-        bookCost,
-        nonAdaptivePct: Number(nonAdapt.toFixed(1)),
-        adaptivePct: Number(adapt.toFixed(1)),
-        deltaNonAdaptivePct: 0,
-        deltaAdaptivePct: 0,
-        isMilestonePassive: true,
-        milestoneText,
-        effectText: milestoneText,
-      });
-    } else {
-      nonMileStep += 1;
-      const dNon = 0.7;
-      const dAdapt = nonMileStep % 2 === 0 ? 0.5 : 0.4;
-      nonAdapt = Number((nonAdapt + dNon).toFixed(1));
-      adapt = Number((adapt + dAdapt).toFixed(1));
-      list.push({
-        level: lv,
-        bookCost,
-        nonAdaptivePct: nonAdapt,
-        adaptivePct: adapt,
-        deltaNonAdaptivePct: dNon,
-        deltaAdaptivePct: dAdapt,
-        isMilestonePassive: false,
-        effectText: `학익파랑 · 거북화포진 피해율(비적응 +${dNon.toFixed(1)}% / 적응 +${dAdapt.toFixed(1)}%) 및 수군 화력이 강화됩니다.`,
-      });
-    }
-  }
-  return list;
-})();
-
-export const YISUNSIN_BIOGRAPHY = {
-  title: '충무공 이순신(李舜臣 · 여해) 명장 열전',
-  era: '조선 중기 · 삼도수군통제사 · 23전 23승 불패의 성웅',
-  paragraphs: [
-    '이순신은 자가 여해(汝諧)로, 임진왜란과 정유재란의 절체절명 위기 속에서 조선 수군을 이끌고 옥포·한산도·명량·노량 등 스물세 번의 해전을 단 한 번의 패배도 없이 승리로 이끈 불세출의 명장이다.',
-    '철갑 거북선을 창안하고 학익진과 치밀한 조류·지형 전술로 바다를 제압했으며, “신에게는 아직 열두 척의 배가 있습니다”라는 불굴의 결단으로 전군의 사기를 드높였다.',
-  ],
-};
-
 export function getMasterBaseTrait(heroId: string) {
   if (heroId === 'zhangliang') return ZHANGLIANG_BASE_MASTER_TRAIT;
   if (heroId === 'guojia') return GUOJIA_BASE_MASTER_TRAIT;
   if (heroId === 'suyeonhwa') return SUYEONHWA_BASE_MASTER_TRAIT;
   if (heroId === 'lyujun') return LYUJUN_BASE_MASTER_TRAIT;
   if (heroId === 'caoxing') return CAOXING_BASE_MASTER_TRAIT;
-  if (heroId === 'yisunsin') return YISUNSIN_BASE_MASTER_TRAIT;
   return GONGSUNZAN_BASE_MASTER_TRAIT;
 }
 
@@ -1601,7 +1406,6 @@ export function getMasterSkillMeta(heroId: string) {
   if (heroId === 'suyeonhwa') return SUYEONHWA_MASTER_SKILL_META;
   if (heroId === 'lyujun') return LYUJUN_MASTER_SKILL_META;
   if (heroId === 'caoxing') return CAOXING_MASTER_SKILL_META;
-  if (heroId === 'yisunsin') return YISUNSIN_MASTER_SKILL_META;
   return GONGSUNZAN_MASTER_SKILL_META;
 }
 
@@ -1611,7 +1415,6 @@ export function getMasterRanksForHero(heroId: string): GongsunMasterRankDef[] {
   if (heroId === 'suyeonhwa') return SUYEONHWA_MASTER_RANKS;
   if (heroId === 'lyujun') return LYUJUN_MASTER_RANKS;
   if (heroId === 'caoxing') return CAOXING_MASTER_RANKS;
-  if (heroId === 'yisunsin') return YISUNSIN_MASTER_RANKS;
   return GONGSUNZAN_MASTER_RANKS;
 }
 
@@ -1622,7 +1425,6 @@ export function getMasterSkillLevelDef(heroId: string, level: number): GongsunMa
   if (heroId === 'suyeonhwa') return SUYEONHWA_MASTER_SKILL_LEVELS[safe - 1];
   if (heroId === 'lyujun') return LYUJUN_MASTER_SKILL_LEVELS[safe - 1];
   if (heroId === 'caoxing') return CAOXING_MASTER_SKILL_LEVELS[safe - 1];
-  if (heroId === 'yisunsin') return YISUNSIN_MASTER_SKILL_LEVELS[safe - 1];
   return GONGSUNZAN_MASTER_SKILL_LEVELS[safe - 1];
 }
 
@@ -1632,7 +1434,6 @@ export function getMasterBiography(heroId: string) {
   if (heroId === 'suyeonhwa') return SUYEONHWA_BIOGRAPHY;
   if (heroId === 'lyujun') return LYUJUN_BIOGRAPHY;
   if (heroId === 'caoxing') return CAOXING_BIOGRAPHY;
-  if (heroId === 'yisunsin') return YISUNSIN_BIOGRAPHY;
   return GONGSUNZAN_BIOGRAPHY;
 }
 
@@ -8156,174 +7957,6 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     scalingDetail: 'ATK × 2.08 (사거리 4 단일) + 치명 +28% + [사기 저하] 2턴',
     learnableFamilies: 'ALL',
   },
-  // === 2027 신년 기념 신규 장수 5인 & 신규 무기 2종 스킬 ===
-  tac_yisunsin_hakikjin: {
-    id: 'tac_yisunsin_hakikjin',
-    name: '학익파랑 · 거북화포진',
-    baseGrade: 'SS',
-    gradeLabel: '이순신 명장 스킬',
-    exclusiveHeroId: 'yisunsin',
-    levelSystem: 'NONE',
-    type: 'STRATAGEM',
-    element: 'WATER',
-    spCost: 100,
-    cooldown: 3,
-    range: 4,
-    aoeRadius: 2,
-    powerRatio: 1.54,
-    statusEffect: 'MORALE_DOWN',
-    statusDuration: 2,
-    critRateBonus: 20,
-    isNewSkill: true,
-    description:
-      '이순신 전용 명장 전술. 학익진과 철갑 거북선 화포 일제사격으로 반경 2칸 적진에 막대한 수·책략 피해와 2턴 [사기 저하]·[둔화]를 부여합니다.',
-    scalingDetail: '명장비결 레벨에 따라 비적응(26.0%~) · 적응(18.0%~) 피해율 강화 · 사거리 4 반경 2',
-    learnableFamilies: 'ALL',
-  },
-  sig_yisunsin_myeongnyang: {
-    id: 'sig_yisunsin_myeongnyang',
-    name: '명량필사 · 일격파해',
-    baseGrade: 'SS',
-    isNewSkill: true,
-    exclusiveHeroId: 'yisunsin',
-    type: 'PHYSICAL',
-    element: 'WATER',
-    spCost: 24,
-    cooldown: 2,
-    range: 3,
-    aoeRadius: 1,
-    powerRatio: 2.18,
-    statusEffect: 'STUN',
-    statusDuration: 1,
-    critRateBonus: 18,
-    description:
-      '이순신 고유기. 필사즉생의 결단으로 격류를 가르며 적진 반경 1칸을 강타해 1턴 [기절]을 가하고 전군의 기세를 드높입니다.',
-    scalingDetail: 'ATK × 2.18 (사거리 3 · 반경 1) + 치명 +18% + [기절] 1턴',
-    learnableFamilies: 'ALL',
-  },
-  sig_charles_fleur_lance: {
-    id: 'sig_charles_fleur_lance',
-    name: '백합의 결투 · 황금 돌격',
-    baseGrade: 'S',
-    isNewSkill: true,
-    exclusiveHeroId: 'charles_valois',
-    type: 'PHYSICAL',
-    element: 'METAL',
-    spCost: 22,
-    cooldown: 2,
-    range: 2,
-    aoeRadius: 1,
-    powerRatio: 2.08,
-    statusEffect: 'MORALE_DOWN',
-    statusDuration: 2,
-    critRateBonus: 24,
-    description:
-      '샤를 드 발루아(천명 EX) 고유기. 백합 문장의 기사단을 이끌고 우아하고 날카로운 연격 돌격으로 적에게 2턴 [사기 저하]를 가합니다.',
-    scalingDetail: 'ATK × 2.08 (사거리 2 · 반경 1) + 치명 +24% + [사기 저하] 2턴',
-    learnableFamilies: 'ALL',
-  },
-  sig_suriya_white_elephant: {
-    id: 'sig_suriya_white_elephant',
-    name: '백상왕권 · 천둥답파',
-    baseGrade: 'S',
-    isNewSkill: true,
-    exclusiveHeroId: 'suriya_racha',
-    type: 'PHYSICAL',
-    element: 'WOOD',
-    spCost: 24,
-    cooldown: 2,
-    range: 2,
-    aoeRadius: 1,
-    powerRatio: 2.16,
-    statusEffect: 'STUN',
-    statusDuration: 1,
-    critRateBonus: 16,
-    description:
-      '수리야 라차(천명 EX) 고유기. 황금 백상 근위대의 위압으로 적 전열을 짓밟아 큰 피해와 1턴 [기절]을 부여합니다.',
-    scalingDetail: 'ATK × 2.16 (사거리 2 · 반경 1) + 치명 +16% + [기절] 1턴',
-    learnableFamilies: 'ALL',
-  },
-  sig_granan_sunset_bastion: {
-    id: 'sig_granan_sunset_bastion',
-    name: '석양성채 · 왕세자의 맹세',
-    baseGrade: 'SS',
-    isNewSkill: true,
-    exclusiveHeroId: 'granan_prince',
-    type: 'PHYSICAL',
-    element: 'FIRE',
-    spCost: 25,
-    cooldown: 2,
-    range: 3,
-    aoeRadius: 1,
-    powerRatio: 2.12,
-    statusEffect: 'SHIELD',
-    statusDuration: 2,
-    critRateBonus: 18,
-    description:
-      '그라난 세자(설화 UR) 고유기. 석양빛 태양 성채의 깃발 아래 광역 화염 강타를 가하고 아군에게 2턴 [보호막]의 기세를 부여합니다.',
-    scalingDetail: 'ATK × 2.12 (사거리 3 · 반경 1) + 치명 +18% + [보호막] 2턴',
-    learnableFamilies: 'ALL',
-  },
-  sig_xishi_sinking_fish: {
-    id: 'sig_xishi_sinking_fish',
-    name: '침어수월 · 만파현혹',
-    baseGrade: 'SS',
-    isNewSkill: true,
-    exclusiveHeroId: 'xishi',
-    type: 'HEAL',
-    element: 'WATER',
-    spCost: 24,
-    cooldown: 2,
-    range: 3,
-    aoeRadius: 2,
-    powerRatio: 0.96,
-    statusEffect: 'CONFUSION',
-    statusDuration: 1,
-    description:
-      '서시(설화 UR) 고유기. 물고기마저 헤엄을 잊고 가라앉았다는 절세의 자태로 광역 아군을 치유·정화하고 적진에 파동 [혼란]을 퍼뜨립니다.',
-    scalingDetail: '반경 2칸 아군 치유 (MAG × 0.96) + 정화 + 적 [혼란] 1턴',
-    learnableFamilies: 'ALL',
-  },
-  wpn_fleur_thrust: {
-    id: 'wpn_fleur_thrust',
-    name: '백합 유성찌르기',
-    baseGrade: 'S',
-    isNewSkill: true,
-    type: 'PHYSICAL',
-    element: 'METAL',
-    spCost: 20,
-    cooldown: 2,
-    range: 2,
-    aoeRadius: 0,
-    powerRatio: 2.04,
-    statusEffect: 'MORALE_DOWN',
-    statusDuration: 2,
-    critRateBonus: 22,
-    description:
-      '[백합의 은빛 세검] 전용 검기. 갑주의 틈새를 정확히 찌르는 고속 연타로 2턴 [사기 저하]를 부여합니다.',
-    scalingDetail: 'ATK × 2.04 (사거리 2 단일) + 치명 +22% + [사기 저하] 2턴',
-    learnableFamilies: 'ALL',
-  },
-  wpn_turtle_wave_slash: {
-    id: 'wpn_turtle_wave_slash',
-    name: '노량파해 · 수룡일섬',
-    baseGrade: 'SS',
-    isNewSkill: true,
-    type: 'PHYSICAL',
-    element: 'WATER',
-    spCost: 24,
-    cooldown: 2,
-    range: 3,
-    aoeRadius: 1,
-    powerRatio: 2.22,
-    statusEffect: 'SLOW',
-    statusDuration: 2,
-    critRateBonus: 20,
-    description:
-      '[충무사검 · 거북명도] 전용 검술. 푸른 파도와 수룡의 기운을 실은 광역 일섬으로 반경 1칸 적에게 2턴 [둔화]를 가합니다.',
-    scalingDetail: 'ATK × 2.22 (사거리 3 · 반경 1) + 치명 +20% + [둔화] 2턴',
-    learnableFamilies: 'ALL',
-  },
   // === 신규 신화 장비 8종 전용 액티브 스킬 ===
   hrs_mythic_chitu_inferno_charge: {
     id: 'hrs_mythic_chitu_inferno_charge',
@@ -8480,6 +8113,45 @@ export const SKILLS: Record<string, SkillDef> = enrichSkillsRecord({
     description:
       '신화 방어구 [백호금강전갑] 전용기. 자신과 반경 1칸 아군에 2턴 [방어 상승]·[공격 상승]·[보호막]을 걸고 주변 적 사기를 꺾습니다.',
     scalingDetail: '반경 1칸 [공격·방어 상승]·[보호막] 2턴 + 적 사기 저하',
+    learnableFamilies: 'ALL',
+  },
+  // === 겨울 한정 & 신규 전술 스킬 2종 ===
+  skl_winter_volley: {
+    id: 'skl_winter_volley',
+    name: '한설 연사',
+    baseGrade: 'A',
+    isNewSkill: true,
+    type: 'PHYSICAL',
+    element: 'WATER',
+    spCost: 16,
+    cooldown: 2,
+    range: 3,
+    aoeRadius: 0,
+    powerRatio: 1.38,
+    statusEffect: 'SLOW',
+    statusDuration: 1,
+    description:
+      '차디찬 눈보라를 얹은 화살을 연속 발사해 적에게 수(水) 속성 물리 피해를 주고 1턴간 [이동 둔화]를 겁니다.',
+    scalingDetail: 'ATK × 1.38 · 사거리 3 · [둔화] 1턴',
+    learnableFamilies: 'ALL',
+  },
+  skl_frost_bastion: {
+    id: 'skl_frost_bastion',
+    name: '빙벽 수호진',
+    baseGrade: 'A',
+    isNewSkill: true,
+    type: 'SUPPORT',
+    element: 'EARTH',
+    spCost: 18,
+    cooldown: 3,
+    range: 1,
+    aoeRadius: 1,
+    powerRatio: 1.2,
+    statusEffect: 'DEF_UP',
+    statusDuration: 2,
+    description:
+      '단단한 서리 방벽을 세워 자신과 인접 아군에게 2턴간 [방어 상승]을 부여하고 전열을 굳건히 지킵니다.',
+    scalingDetail: '반경 1칸 아군 [방어 상승] 2턴',
     learnableFamilies: 'ALL',
   },
   ...TRAINING_GROUND_SKILLS,
@@ -8831,91 +8503,6 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     specialEffect: '근접 영웅 · 이동 +1 · [빠른 창 돌격] · [난참(1단계)] 단계 성장 개방',
     description:
       '백만 대군 속을 종횡무진 누빈 전설의 은창입니다. 가벼운 창대와 백마총 술이 어우러져 전장을 가르며 회전 창격으로 주변 적을 휩씁니다.',
-  },
-  // === 2027 신년 기념 신규 무기 2종 (영웅 EPIC · 전설 LEGENDARY) ===
-  wpn_newyear_golden_rapier: {
-    id: 'wpn_newyear_golden_rapier',
-    name: '백합의 은빛 세검',
-    slot: 'WEAPON',
-    weaponType: 'SWORD',
-    equipmentCategory: 'MELEE',
-    rarity: 'EPIC',
-    imageUrl: '/src/assets/images/wpn_twin_swords_1795913693188.jpg',
-    elementAffinity: 'METAL',
-    grantedSkillIds: ['wpn_fleur_thrust'],
-    treasureSkills: [
-      {
-        id: 'ts_fleur_thrust',
-        name: '백합 유성찌르기',
-        typeLabel: '보물',
-        kind: 'ACTIVE',
-        linkedSkillId: 'wpn_fleur_thrust',
-        description:
-          '신년 기념 유럽 왕실 기사 세검 전용기 [백합 유성찌르기]를 개방합니다. 사거리 2칸 적의 급소를 꿰뚫어 2턴 [사기 저하]를 가합니다.',
-        maxPreviewDescription:
-          '높은 치명타 보정과 민첩 상승으로 기동형 기사·귀족 장수에게 최적의 연격 효율을 제공합니다.',
-      },
-      {
-        id: 'ts_fleur_grace',
-        name: '귀족의 보법',
-        typeLabel: '보물',
-        kind: 'PASSIVE',
-        description:
-          '전장 이동력을 +1 증가시키고 치명타 확률 +12%, 민첩 +11, 공격력 +29를 부여해 선제 타격력을 극대화합니다.',
-        maxPreviewDescription:
-          '이동력 +1과 치명 +12%가 결합되어 적 후열 책사·궁수를 단번에 제압합니다.',
-      },
-    ],
-    baseStats: { str: 8, agi: 11, atk: 29, crit: 12, move: 1 },
-    price: 1160,
-    weaponFeatureTitle: '유성찌르기 & 귀족의 보법',
-    weaponFeatureDesc:
-      '[신년 기념 영웅 무기] 이동 +1 · 치명 +12% · [백합 유성찌르기](사거리 2 단일·사기 저하) 개방',
-    specialEffect: '근접 영웅 · 신년 기념 · 이동 +1 · 치명 +12% · [백합 유성찌르기]',
-    description:
-      '신년을 기념해 유럽 왕실 명장인이 벼려낸 백합 문장의 은빛 세검입니다. 가벼운 칼날과 황금 호패가 어우러져 눈보다 빠른 유성 일격을 펼칩니다.',
-  },
-  wpn_newyear_turtle_blade: {
-    id: 'wpn_newyear_turtle_blade',
-    name: '충무사검 · 거북명도',
-    slot: 'WEAPON',
-    weaponType: 'SWORD',
-    equipmentCategory: 'MELEE',
-    rarity: 'LEGENDARY',
-    imageUrl: '/src/assets/images/wpn_turtle_blade_1798724323243.jpg',
-    elementAffinity: 'WATER',
-    grantedSkillIds: ['wpn_turtle_wave_slash'],
-    treasureSkills: [
-      {
-        id: 'ts_turtle_wave_slash',
-        name: '노량파해 · 수룡일섬',
-        typeLabel: '보물',
-        kind: 'ACTIVE',
-        linkedSkillId: 'wpn_turtle_wave_slash',
-        description:
-          '신년 기념 전설 보검 전용기 [노량파해 · 수룡일섬]을 개방합니다. 사거리 3칸 반경 1칸 적진에 푸른 파도 참격과 2턴 [둔화]를 부여합니다.',
-        maxPreviewDescription:
-          '수룡의 기운으로 광역 적진을 묶고 전열을 안정시키는 공수겸비 전설 명검입니다.',
-      },
-      {
-        id: 'ts_turtle_iron_hull',
-        name: '거북선 철갑 가호',
-        typeLabel: '보물',
-        kind: 'PASSIVE',
-        description:
-          '공격 +40, 방어 +14, 최대 병력 +130, 통솔 +10, 지력 +8, 치명 +12%를 제공해 어떠한 격전에서도 흔들리지 않는 제해권을 완성합니다.',
-        maxPreviewDescription:
-          '무력·지력·통솔·방어·병력을 모두 끌어올려 명장 이순신은 물론 모든 전열 지휘관과 완벽한 시너지를 냅니다.',
-      },
-    ],
-    baseStats: { str: 12, int: 8, ldr: 10, atk: 40, def: 14, hp: 130, crit: 12 },
-    price: 1620,
-    weaponFeatureTitle: '수룡일섬 & 철갑 가호',
-    weaponFeatureDesc:
-      '[신년 기념 전설 무기] 공격 +40 · 방어 +14 · 병력 +130 · [노량파해 · 수룡일섬](사거리 3·반경 1·둔화) 개방',
-    specialEffect: '근접 전설 · 신년 기념 · 공·방·지·통 균형 · [노량파해 · 수룡일섬]',
-    description:
-      '청동 용두 코등이와 육각 거북등 폼멜이 새겨진 신년 기념 전설의 사검입니다. 칼날에 서린 푸른 물결과 황금빛 기운이 파도처럼 적진을 갈라냅니다.',
   },
   wpn_feather_fan: {
     id: 'wpn_feather_fan',
@@ -9361,6 +8948,42 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     specialEffect: '신기 무기 · 초선(신기) 전용 · [월화쌍절 · 유성참] 개방 · 무력 +10 · 민첩 +8',
     description:
       '무예까지 출중했던 신기 각성 초선의 애용 쌍절도입니다. 우아한 곡선 날 끝에 적의 갑주를 찢는 날카로운 예기가 깃들어 있습니다.',
+  },
+  // === 신규 균형 무기 2종 (희귀·영웅) ===
+  wpn_hanbing_bow: {
+    id: 'wpn_hanbing_bow',
+    name: '한빙 각궁',
+    slot: 'WEAPON',
+    weaponType: 'BOW',
+    equipmentCategory: 'RANGED',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'WATER',
+    grantedSkillIds: ['skl_winter_volley'],
+    baseStats: { str: 4, agi: 5, atk: 18, crit: 6 },
+    price: 620,
+    weaponFeatureTitle: '한설 연사 · 서리 명궁',
+    weaponFeatureDesc: '[한설 연사] 개방 · 사거리 3 · ATK×1.38 + 둔화 1턴',
+    specialEffect: '희귀 무기 · [한설 연사] 개방 · 무력 +4 · 민첩 +5 · 치명 +6%',
+    description:
+      '북방의 찬바람을 견디며 길들인 각궁입니다. 시위에서 떠난 화살이 적의 기동력을 떨어뜨립니다.',
+  },
+  wpn_iron_frost_halberd: {
+    id: 'wpn_iron_frost_halberd',
+    name: '설철 장극',
+    slot: 'WEAPON',
+    weaponType: 'SPEAR',
+    equipmentCategory: 'MELEE',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'METAL',
+    baseStats: { str: 7, ldr: 4, atk: 24, def: 6, crit: 5 },
+    price: 960,
+    weaponFeatureTitle: '겨울 강철 · 균형 장극',
+    weaponFeatureDesc: '안정적인 공격력·방어력 보정으로 선봉 장수에게 적합',
+    specialEffect: '영웅 무기 · 무력 +7 · 통솔 +4 · 공격 +24 · 방어 +6',
+    description:
+      '차갑게 벼려 낸 설철을 얹은 정예 장극입니다. 지나치지 않으면서도 듬직한 공방 균형을 자랑합니다.',
   },
 
   // === 상점 방어구 무기고: 중갑 · 경갑 · 도포 · 방패갑 5종 (ARMOR 슬롯) ===
@@ -10179,6 +9802,76 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     specialEffect: '투구 희귀 · [상태 정화 & 방어] 정화+방어↑ · 모든 피격 -6%',
     description:
       '가벼운 청동 투구에 붉은 술을 달아 시야와 균형을 해치지 않으면서 급소를 보호하는 장교용 투구입니다.',
+  },
+  // === 신규 균형 투구 2종 & 방어구 2종 (희귀·영웅) ===
+  hlm_frost_fox_cap: {
+    id: 'hlm_frost_fox_cap',
+    name: '설호 방한모',
+    slot: 'HELMET',
+    weaponType: 'HELMET',
+    equipmentCategory: 'HELMET',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'WATER',
+    baseStats: { ldr: 4, agi: 4, def: 14, hp: 90 },
+    price: 540,
+    weaponFeatureTitle: '겨울 기동 방한모',
+    weaponFeatureDesc: '혹한 속에서도 시야와 통솔력을 유지하는 실속형 투구',
+    specialEffect: '희귀 투구 · 통솔 +4 · 민첩 +4 · 방어 +14 · 병력 +90',
+    description:
+      '따뜻한 설호 모피와 가죽 보강재를 덧댄 겨울용 방한 투구입니다. 원정군의 피로를 크게 줄여 줍니다.',
+  },
+  hlm_iron_bulwark_helm: {
+    id: 'hlm_iron_bulwark_helm',
+    name: '철벽 성관투구',
+    slot: 'HELMET',
+    weaponType: 'HELMET',
+    equipmentCategory: 'HELMET',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'EARTH',
+    grantedSkillIds: ['skl_frost_bastion'],
+    baseStats: { str: 4, ldr: 6, def: 21, hp: 135 },
+    price: 920,
+    weaponFeatureTitle: '빙벽 수호진 · 성관투구',
+    weaponFeatureDesc: '[빙벽 수호진] 개방 · 반경 1칸 아군 방어 상승 2턴',
+    specialEffect: '영웅 투구 · [빙벽 수호진] 개방 · 통솔 +6 · 방어 +21 · 병력 +135',
+    description:
+      '성벽 수비장의 명을 기려 만든 견고한 철제 투구입니다. 무리 없는 방어력과 수호 전술을 제공합니다.',
+  },
+  arm_snow_wolf_mail: {
+    id: 'arm_snow_wolf_mail',
+    name: '설랑 경갑',
+    slot: 'ARMOR',
+    weaponType: 'LIGHT_ARMOR',
+    equipmentCategory: 'ARMOR',
+    rarity: 'RARE',
+    imageUrl: '',
+    elementAffinity: 'WATER',
+    baseStats: { agi: 5, ldr: 3, def: 15, hp: 100 },
+    price: 580,
+    weaponFeatureTitle: '설원 기동 경갑',
+    weaponFeatureDesc: '기동성과 생존력을 고루 보강하는 북방 정찰갑',
+    specialEffect: '희귀 방어구 · 민첩 +5 · 통솔 +3 · 방어 +15 · 병력 +100',
+    description:
+      '눈밭에서도 가볍게 움직일 수 있도록 무두질한 늑대 가죽과 철편을 엮어 만든 경갑입니다.',
+  },
+  arm_northern_steel_plate: {
+    id: 'arm_northern_steel_plate',
+    name: '북진 철린갑',
+    slot: 'ARMOR',
+    weaponType: 'HEAVY_ARMOR',
+    equipmentCategory: 'ARMOR',
+    rarity: 'EPIC',
+    imageUrl: '',
+    elementAffinity: 'METAL',
+    baseStats: { ldr: 6, str: 4, def: 23, hp: 155 },
+    price: 950,
+    weaponFeatureTitle: '북진 방어 중갑',
+    weaponFeatureDesc: '높은 방어력과 병력 보강으로 전열 유지에 특화',
+    specialEffect: '영웅 방어구 · 통솔 +6 · 무력 +4 · 방어 +23 · 병력 +155',
+    description:
+      '북방 변경을 지키던 군사들의 제식 철린갑을 정련해 만든 영웅 등급 갑옷입니다.',
   },
 
   gnt_bawang_gauntlet: {
@@ -14196,126 +13889,126 @@ export const HERO_TEMPLATES: Record<string, HeroTemplate> = {
     quote: '팔건장 조성의 시위는 한 번도 빗나간 적이 없다! 눈을 크게 뜨고 내 화살을 지켜보아라!',
     bio: '여포 휘하 팔건장 가운데 최고의 궁술을 뽐내던 신궁 명장. 소패 전투에서 하후돈의 왼눈을 단 한 발로 명중시켜 전장에 전설을 남겼으며, 어떤 병종을 이끌어도 주장 효과와 [팔건만시 · 절안파군] 명장 비결을 발휘합니다.',
   },
-  // === 2027 신년 기념 신규 장수 5인 (명장 1인: 이순신 / 천명 EX 2인 / 설화 UR 2인) ===
-  yisunsin: {
-    id: 'yisunsin',
-    name: '이순신',
-    courtesyName: '여해',
-    title: '충무공 · 삼도수군통제사 명장',
-    faction: 'WARLORD',
+  // === 신규 삼국지 역사 장수 5인: 하후연 · 등애 · 육항 · 마대 · 장임 ===
+  xiahouyuan: {
+    id: 'xiahouyuan',
+    name: '하후연',
+    courtesyName: '묘재',
+    title: '삼일에 오백 리 · 정군의 질풍명궁',
+    faction: 'WEI',
     baseGrade: 'S',
-    portraitUrl: '/src/assets/images/hero_yisunsin_master_1798724320991.jpg',
-    element: 'WATER',
-    defaultClass: 'halberdier',
-    aptitude: { GUARDIAN: 'S', ARCHER: 'S', SPEAR: 'S', STRATEGIST: 'S', CAVALRY: 'A' },
-    baseStats: { str: 26, int: 28, ldr: 34, agi: 24 },
-    growthPerLevel: { str: 4, int: 5, ldr: 6, agi: 4 },
-    affectionCap: 100,
-    statCapBonus: { ldr: 30, int: 24, str: 18 },
-    innateTraits: ['iron_bulwark', 'divine_stratagem'],
-    awakenableTraits: ['loyal_guardian', 'benevolent_aura'],
-    signatureSkillId: 'sig_yisunsin_myeongnyang',
-    startingSkills: ['tac_spear_wall', 'tac_calm'],
-    recruitCostGold: 980,
-    recruitRequiredFame: 140,
-    quote: '신에게는 아직 열두 척의 배가 있습니다! 필사즉생의 각오로 이 바다와 백성을 끝까지 지키리라!',
-    bio: '임진왜란과 정유재란에서 23전 23승 불패의 신화를 쓴 성웅 충무공 이순신. 신규 5인 중 유일한 명장(Master) 등급 영웅으로, 임의의 병종을 이끌어도 주장 효과와 [학익파랑 · 거북화포진] 명장 비결을 발휘합니다.',
-  },
-  charles_valois: {
-    id: 'charles_valois',
-    name: '샤를 드 발루아',
-    courtesyName: '백합공',
-    title: '천명(EX) 프랑스 왕실 귀족 · 백합의 기사',
-    faction: 'WARLORD',
-    baseGrade: 'EX',
-    portraitUrl: '/src/assets/images/hero_charles_valois_1798724321440.jpg',
-    element: 'METAL',
-    defaultClass: 'light_cavalry',
-    aptitude: { CAVALRY: 'S', SPEAR: 'S', GUARDIAN: 'A', ARCHER: 'A', STRATEGIST: 'A' },
-    baseStats: { str: 28, int: 23, ldr: 27, agi: 29 },
-    growthPerLevel: { str: 5, int: 3, ldr: 4, agi: 5 },
-    affectionCap: 95,
-    statCapBonus: { agi: 24, str: 22, ldr: 16 },
-    innateTraits: ['phantom_step', 'swift_raid'],
-    awakenableTraits: ['sharp_eye', 'cold_calculation'],
-    signatureSkillId: 'sig_charles_fleur_lance',
-    startingSkills: ['tac_crit_focus', 'tac_charge_break'],
-    recruitCostGold: 860,
-    recruitRequiredFame: 125,
-    quote: '백합 문장의 명예를 걸고 맹세하오. 이 은빛 세검의 궤적 앞에 비겁한 퇴로는 없소이다.',
-    bio: '신년을 맞아 합류한 프랑스 왕실 귀족 출신의 기사. 빼어난 기품과 정밀한 기병 돌격술을 겸비한 천명(EX) 등급의 기동 에이스로, [백합의 은빛 세검]과 최고의 조화를 이룹니다.',
-  },
-  suriya_racha: {
-    id: 'suriya_racha',
-    name: '수리야 라차',
-    courtesyName: '백상공',
-    title: '천명(EX) 시암 왕족 · 황금 백상의 장군',
-    faction: 'WARLORD',
-    baseGrade: 'EX',
-    portraitUrl: '/src/assets/images/hero_suriya_racha_1798724322935.jpg',
-    element: 'WOOD',
-    defaultClass: 'heavy_cavalry',
-    aptitude: { CAVALRY: 'S', SPEAR: 'S', GUARDIAN: 'S', ARCHER: 'A', STRATEGIST: 'B' },
-    baseStats: { str: 30, int: 22, ldr: 29, agi: 24 },
-    growthPerLevel: { str: 5, int: 3, ldr: 5, agi: 4 },
-    affectionCap: 95,
-    statCapBonus: { str: 26, ldr: 22, agi: 14 },
-    innateTraits: ['one_vs_thousand', 'iron_bulwark'],
-    awakenableTraits: ['unstoppable_might', 'loyal_guardian'],
-    signatureSkillId: 'sig_suriya_white_elephant',
-    startingSkills: ['tac_iron_breaker', 'tac_spear_wall'],
-    recruitCostGold: 860,
-    recruitRequiredFame: 125,
-    quote: '황금 백상의 발걸음이 울리면 적의 성벽도 고개를 숙일 것이다. 왕족의 이름으로 전진하라!',
-    bio: '태국(시암) 고대 왕조의 신성한 백상을 수호 문장으로 삼은 왕족 무장. 천명(EX) 등급의 묵직한 선봉 돌파력과 높은 통솔·방어로 전열을 단단히 책임집니다.',
-  },
-  granan_prince: {
-    id: 'granan_prince',
-    name: '그라난 세자',
-    courtesyName: '성운세자',
-    title: '설화(UR) 그라난 왕국 세자 · 석양 요새의 계승자',
-    faction: 'WARLORD',
-    baseGrade: 'UR',
-    portraitUrl: '/src/assets/images/hero_granan_prince_1798724324351.jpg',
+    portraitUrl: '/src/assets/images/hero_xiahouyuan_1798761463008.jpg',
     element: 'FIRE',
-    defaultClass: 'spearman',
-    aptitude: { SPEAR: 'S', CAVALRY: 'S', STRATEGIST: 'S', GUARDIAN: 'A', ARCHER: 'A' },
-    baseStats: { str: 29, int: 28, ldr: 30, agi: 26 },
-    growthPerLevel: { str: 5, int: 4, ldr: 5, agi: 4 },
-    affectionCap: 100,
-    statCapBonus: { ldr: 26, str: 24, int: 20 },
-    innateTraits: ['benevolent_aura', 'one_vs_thousand'],
-    awakenableTraits: ['divine_stratagem', 'iron_bulwark'],
-    signatureSkillId: 'sig_granan_sunset_bastion',
-    startingSkills: ['tac_fire_ploy', 'tac_iron_aegis'],
-    recruitCostGold: 950,
-    recruitRequiredFame: 145,
-    quote: '해가 지는 성벽 위에서도 희망의 불꽃은 꺼지지 않는다! 그라난 왕국의 이름으로 승리를 맹세한다!',
-    bio: '불타는 노을의 대성채를 다스리는 그라난 왕국의 정통 왕세자. 카리스마 있는 통솔과 공수겸비 창술, 아군 보호막 전술을 겸비한 설화(UR) 등급 영웅입니다.',
+    defaultClass: 'archer',
+    aptitude: { ARCHER: 'S', CAVALRY: 'S', SPEAR: 'A', GUARDIAN: 'B', STRATEGIST: 'B' },
+    baseStats: { str: 24, int: 14, ldr: 20, agi: 24 },
+    growthPerLevel: { str: 4, int: 2, ldr: 3, agi: 4 },
+    affectionCap: 95,
+    statCapBonus: { str: 14, agi: 16, ldr: 8 },
+    innateTraits: ['sharp_eye', 'swift_raid'],
+    awakenableTraits: ['phantom_step', 'cold_calculation'],
+    signatureSkillId: 'tac_rain_arrows',
+    startingSkills: ['skl_winter_volley', 'tac_rain_arrows'],
+    recruitCostGold: 560,
+    recruitRequiredFame: 85,
+    quote: '전쟁은 속도다! 적이 숨을 고르기 전에 내 화살이 먼저 닿을 것이다!',
+    bio: '조조 휘하 최고의 기동 명장. 사흘에 오백 리, 엿새에 천 리를 달려 적의 허를 찌르는 신속한 궁기병 전술로 서량과 한중을 평정했습니다.',
   },
-  xishi: {
-    id: 'xishi',
-    name: '서시',
-    courtesyName: '침어',
-    title: '설화(UR) 천하제일 침어의 미녀 · 월나라 절세가희',
-    faction: 'WARLORD',
-    baseGrade: 'UR',
-    portraitUrl: '/src/assets/images/hero_xishi_beauty_1798724324127.jpg',
+  dengai: {
+    id: 'dengai',
+    name: '등애',
+    courtesyName: '사재',
+    title: '음평의 기병 · 진군의 철벽지장',
+    faction: 'WEI',
+    baseGrade: 'S',
+    portraitUrl: '/src/assets/images/hero_dengai_1798761463769.jpg',
+    element: 'EARTH',
+    defaultClass: 'shield_infantry',
+    aptitude: { GUARDIAN: 'S', SPEAR: 'S', STRATEGIST: 'S', CAVALRY: 'A', ARCHER: 'A' },
+    baseStats: { str: 20, int: 22, ldr: 23, agi: 17 },
+    growthPerLevel: { str: 3, int: 4, ldr: 4, agi: 3 },
+    affectionCap: 95,
+    statCapBonus: { ldr: 14, int: 14, str: 8 },
+    innateTraits: ['iron_bulwark', 'cold_calculation'],
+    awakenableTraits: ['divine_stratagem', 'fighting_spirit'],
+    signatureSkillId: 'tac_spear_wall',
+    startingSkills: ['skl_frost_bastion', 'tac_spear_wall'],
+    recruitCostGold: 580,
+    recruitRequiredFame: 90,
+    quote: '지형을 읽고 험지를 건너면, 어떤 견고한 성문도 반드시 열린다.',
+    bio: '촉한의 강유를 거듭 막아 내고 끝내 음평 험로를 돌파해 성도를 함락한 위나라 말기의 걸출한 명장. 내정과 축성, 기습에 모두 능합니다.',
+  },
+  lukang: {
+    id: 'lukang',
+    name: '육항',
+    courtesyName: '유절',
+    title: '오나라 최후의 명장 · 서릉의 지략가',
+    faction: 'WU',
+    baseGrade: 'S',
+    portraitUrl: '/src/assets/images/hero_lukang_1798761464164.jpg',
     element: 'WATER',
     defaultClass: 'strategist',
-    aptitude: { STRATEGIST: 'S', GUARDIAN: 'S', ARCHER: 'A', SPEAR: 'B', CAVALRY: 'B' },
-    baseStats: { str: 14, int: 33, ldr: 26, agi: 28 },
-    growthPerLevel: { str: 2, int: 6, ldr: 4, agi: 5 },
-    affectionCap: 100,
-    statCapBonus: { int: 30, agi: 22, ldr: 18 },
-    innateTraits: ['benevolent_aura', 'phantom_step'],
-    awakenableTraits: ['divine_stratagem', 'cold_calculation'],
-    signatureSkillId: 'sig_xishi_sinking_fish',
-    startingSkills: ['tac_calm', 'tac_confusion_ploy'],
-    recruitCostGold: 960,
-    recruitRequiredFame: 145,
-    quote: '맑은 연못에 비친 달빛처럼, 제 작은 지혜와 마음으로 이 난세의 파도를 잠재우겠습니다.',
-    bio: '중국 4대 미녀의 필두이자 물고기마저 헤엄을 멈추고 가라앉았다는 [침어(沈魚)]의 절세미인 서시. 뛰어난 지력과 치유·정화·혼란 계략을 겸비한 설화(UR) 최상급 전략가입니다.',
+    aptitude: { STRATEGIST: 'S', ARCHER: 'A', GUARDIAN: 'A', SPEAR: 'A', CAVALRY: 'B' },
+    baseStats: { str: 15, int: 25, ldr: 23, agi: 18 },
+    growthPerLevel: { str: 2, int: 4, ldr: 4, agi: 3 },
+    affectionCap: 95,
+    statCapBonus: { int: 16, ldr: 14 },
+    innateTraits: ['divine_stratagem', 'benevolent_aura'],
+    awakenableTraits: ['iron_bulwark', 'cold_calculation'],
+    signatureSkillId: 'tac_confusion_ploy',
+    startingSkills: ['skl_frost_bastion', 'tac_confusion_ploy'],
+    recruitCostGold: 580,
+    recruitRequiredFame: 90,
+    quote: '군사는 신의와 치밀한 수성 위에 서야 비로소 천하를 지킬 수 있소.',
+    bio: '육손의 아들로, 서릉 전투에서 양호의 공세를 격퇴하고 강동의 국경을 끝까지 지켜 낸 오나라의 마지막 명재상 겸 대도독입니다.',
+  },
+  madai: {
+    id: 'madai',
+    name: '마대',
+    courtesyName: '백첨',
+    title: '서량 철기의 후예 · 평북장군',
+    faction: 'SHU',
+    baseGrade: 'A',
+    portraitUrl: '/src/assets/images/hero_madai_1798761463834.jpg',
+    element: 'METAL',
+    defaultClass: 'light_cavalry',
+    aptitude: { CAVALRY: 'S', SPEAR: 'A', ARCHER: 'A', GUARDIAN: 'B', STRATEGIST: 'B' },
+    baseStats: { str: 21, int: 14, ldr: 18, agi: 22 },
+    growthPerLevel: { str: 3, int: 2, ldr: 3, agi: 4 },
+    affectionCap: 95,
+    statCapBonus: { str: 10, agi: 12 },
+    innateTraits: ['phantom_step', 'loyal_guardian'],
+    awakenableTraits: ['swift_raid', 'sharp_eye'],
+    signatureSkillId: 'tac_cavalry_charge',
+    startingSkills: ['tac_cavalry_charge', 'skl_winter_volley'],
+    recruitCostGold: 420,
+    recruitRequiredFame: 60,
+    quote: '형의 뜻을 받들어, 촉한의 기병은 결코 물러서지 않는다!',
+    bio: '마초의 사촌으로 묵묵히 제갈량의 북벌을 수행하며 위연의 반란을 수습한 충의의 장수. 빠른 기병 돌격과 견실한 후방 지원이 강점입니다.',
+  },
+  zhangren: {
+    id: 'zhangren',
+    name: '장임',
+    courtesyName: '공의',
+    title: '익주의 충신 · 낙봉파의 명궁',
+    faction: 'WARLORD',
+    baseGrade: 'A',
+    portraitUrl: '',
+    element: 'EARTH',
+    defaultClass: 'archer',
+    aptitude: { ARCHER: 'S', SPEAR: 'A', GUARDIAN: 'A', CAVALRY: 'A', STRATEGIST: 'B' },
+    baseStats: { str: 20, int: 18, ldr: 20, agi: 20 },
+    growthPerLevel: { str: 3, int: 3, ldr: 3, agi: 3 },
+    affectionCap: 95,
+    statCapBonus: { str: 10, ldr: 10, agi: 10 },
+    innateTraits: ['sharp_eye', 'fighting_spirit'],
+    awakenableTraits: ['iron_bulwark', 'cold_calculation'],
+    signatureSkillId: 'tac_crit_focus',
+    startingSkills: ['skl_winter_volley', 'tac_crit_focus'],
+    recruitCostGold: 430,
+    recruitRequiredFame: 60,
+    quote: '충신은 결코 두 주군을 섬기지 않노라. 이 활시위가 다할 때까지 맞설 뿐!',
+    bio: '유장 휘하의 대표적 충신이자 명장. 낙봉파의 매복으로 봉추 방통을 꺾으며 끝까지 절개를 지켜 역사에 이름을 남긴 인물입니다.',
   },
 };
 
@@ -15129,32 +14822,6 @@ export const HISTORICAL_BONDS: Record<
     title: '동심연혼 · 일편단심 어사출두',
     initialAffinity: 25,
     bonusLabel: '동시 출진+Lv.15+조건 충족 시 동심연혼(Lv.1~10) & 쌍환(옥지환+금환) 공명',
-  },
-  // === 2027 신년 기념 신규 장수 인연 ===
-  [makePairKey('yisunsin', 'zhouyu')]: {
-    category: 'RIVAL',
-    title: '한산도와 적벽 · 두 바다의 명장',
-    initialAffinity: 75,
-    bonusLabel: '수전·화공의 대도독 공명 · 책략·방어·사기 시너지',
-    isRival: true,
-  },
-  [makePairKey('xishi', 'diaochan')]: {
-    category: 'TRUST',
-    title: '침어와 폐월 · 천하절색의 교감',
-    initialAffinity: 60,
-    bonusLabel: '치유·혼란·민첩 시너지 · 절세 미녀 쌍벽',
-  },
-  [makePairKey('charles_valois', 'granan_prince')]: {
-    category: 'OATH',
-    title: '백합과 석양 요새 · 왕가의 맹세',
-    initialAffinity: 55,
-    bonusLabel: '돌격·보호막·치명 시너지 · 왕실 기사 연대',
-  },
-  [makePairKey('suriya_racha', 'yisunsin')]: {
-    category: 'COMRADE',
-    title: '남방 백상과 조선 거북선 · 동서양 명장 교류',
-    initialAffinity: 50,
-    bonusLabel: '방어·통솔·기력 회복 시너지',
   },
   [makePairKey('zhanghe', 'zhangxingcai')]: {
     category: 'RIVAL',
@@ -16074,11 +15741,6 @@ export const HERO_PRIMARY_RIVAL: Record<
   nakrang_princess: { rivalId: 'pyeonggang_princess', title: '낙랑의 자명고와 고구려 공주', offFieldFlavor: '운명을 건 낙랑공주가 평강공주의 지혜를 의식하며 신기 공명과 치유력을 벼립니다.' },
   hodong_prince: { rivalId: 'ondal_general', title: '호동왕자와 온달 · 고구려 무의 쌍벽', offFieldFlavor: '자명고를 향한 결단으로 온달과 자웅을 겨루며 선봉 돌파력을 극한으로 단련합니다.' },
   caoxing: { rivalId: 'taishici', title: '하비의 신사 · 독안을 쏜 명궁', offFieldFlavor: '여포군 제일의 명궁 조성이 신정 명궁 태사자를 상정해 정밀한 저격과 팔건영의 규율을 끊임없이 벼립니다.' },
-  yisunsin: { rivalId: 'zhouyu', title: '한산도와 적벽 · 불패의 수군 명장', offFieldFlavor: '충무공 이순신이 적벽의 대도독 주유와의 해전 승부를 상정해 학익진과 화포 규율을 완성합니다.' },
-  charles_valois: { rivalId: 'machao', title: '백합의 세검 대 서량 은갑기병', offFieldFlavor: '프랑스 귀족 샤를 드 발루아가 금마초의 돌파를 의식하며 유성 기병 검술을 연마합니다.' },
-  suriya_racha: { rivalId: 'guanyu', title: '황금 백상 대 청룡의 무신', offFieldFlavor: '시암 왕족 수리야 라차가 관우의 무위에 경의를 표하며 철벽 돌격력을 끌어올립니다.' },
-  granan_prince: { rivalId: 'caocao', title: '석양 성채와 중원 패업', offFieldFlavor: '그라난 왕국 세자가 난세 군주 조조의 통치력을 의식하며 왕가의 수호와 지략을 벼립니다.' },
-  xishi: { rivalId: 'diaochan', title: '침어와 폐월 · 두 절세미인의 대국', offFieldFlavor: '월나라의 미녀 서시가 초선의 지략과 기품을 의식하며 치유와 현혹의 계책을 가다듬습니다.' },
 };
 
 export const COLLECTIONS: CollectionDef[] = [
@@ -16454,24 +16116,6 @@ export const COLLECTIONS: CollectionDef[] = [
     rewardLabel: '전 아군 물리공격 +8% · 방어 +6% · 치명 +6% · 개전 기력 +7',
     requiredHeroIds: ['lubu', 'chengong', 'gaoshun', 'caoxing'],
     bonuses: { atkPct: 8, defPct: 6, critBonus: 6, startSp: 7 },
-  },
-  {
-    id: 'col_newyear_2027_legends',
-    title: '2027 신년 기념 · 세계의 영걸과 왕족들',
-    category: 'HERO_SET',
-    description: '충무공 이순신·샤를 드 발루아·수리야 라차·그라난 세자·서시 5인을 모두 등용해 신년 기념 대서사를 완성합니다.',
-    rewardLabel: '전 아군 공·책·방 +9% · 최대병력 +12% · 개전 기력 +10',
-    requiredHeroIds: ['yisunsin', 'charles_valois', 'suriya_racha', 'granan_prince', 'xishi'],
-    bonuses: { atkPct: 9, magPct: 9, defPct: 9, hpPct: 12, startSp: 10 },
-  },
-  {
-    id: 'col_newyear_admiral_and_beauty',
-    title: '성웅과 절세미인 · 이순신과 침어 서시',
-    category: 'HERO_SET',
-    description: '명장 이순신과 절세미인 서시를 함께 등용해 수(水) 기운의 방어·치유·제압 공명을 완성합니다.',
-    rewardLabel: '전 아군 책략 +10% · 방어 +8% · 치명 +5% · 개전 기력 +8',
-    requiredHeroIds: ['yisunsin', 'xishi'],
-    bonuses: { magPct: 10, defPct: 8, critBonus: 5, startSp: 8 },
   },
 ];
 
@@ -17695,14 +17339,6 @@ export const DECISIVE_SKILL_DIALOGUES: Record<string, string> = {
   hrs_mythic_chitu_inferno_charge: '불타는 적토의 발굽을 보아라! 패왕 염화돌진!',
   wpn_mythic_houyi_sundrop: '하늘의 태양도 떨어뜨릴 화살이다! 후예낙일 천화저격!',
   wpn_mythic_pancheon_cleave: '반천의 용린이 갑옷째 가른다! 용린일섬!',
-  tac_yisunsin_hakikjin: '전군 학익진을 펼쳐라! 거북선 화포 일제 발사 — 학익파랑!',
-  sig_yisunsin_myeongnyang: '살고자 하면 죽고 죽고자 하면 살리라! 명량필사 일격파해!',
-  sig_charles_fleur_lance: '백합의 기사들이여, 내 검끝을 따르라! 황금 돌격!',
-  sig_suriya_white_elephant: '황금 백상의 포효를 들어라! 천둥답파!',
-  sig_granan_sunset_bastion: '석양 성채의 불꽃은 꺾이지 않는다! 왕세자의 맹세!',
-  sig_xishi_sinking_fish: '연못의 달빛이여, 아군을 어루만지고 적을 현혹하라! 침어수월!',
-  wpn_fleur_thrust: '우아하고도 치명적인 한 줄기 섬광! 백합 유성찌르기!',
-  wpn_turtle_wave_slash: '푸른 파도와 수룡의 검기여! 노량파해 · 수룡일섬!',
 };
 
 export function getDecisiveSkillDialogue(params: {
@@ -17887,26 +17523,6 @@ export const HERO_BATTLE_DIALOGUES: Record<string, { start: string; victory: str
   haozhao: {
     start: '성문을 굳게 걸고 전열을 낮추시오! 적이 아무리 몰려와도 이곳을 넘을 순 없소.',
     victory: '버티고 또 버틴 끝에 거둔 완벽한 수성전이었소. 진창의 군율은 오늘도 살아 있군.',
-  },
-  yisunsin: {
-    start: '두려움을 용기로 바꾸어라! 내 북소리에 맞추어 단 한 치의 흐트러짐 없이 나아간다!',
-    victory: '이 승리는 끝까지 자리를 지킨 장병들과 백성들의 것이다. 사직을 지켜내어 다행이구나.',
-  },
-  charles_valois: {
-    start: '신년의 여명 아래 백합의 명예를 걸고 출진하오. 기품 있고 날카로운 승리를 거둡시다.',
-    victory: '훌륭한 전투였소! 이 승리의 잔을 모든 동지와 함께 들겠소.',
-  },
-  suriya_racha: {
-    start: '백상의 축복이 우리 군단과 함께하노라! 흔들리지 말고 정면으로 제압하라!',
-    victory: '천둥 같은 승리로구나! 황금 왕실의 위엄이 널리 퍼졌도다.',
-  },
-  granan_prince: {
-    start: '그라난의 깃발을 높이 들어라! 모두의 뒤를 내가 직접 지키겠다!',
-    victory: '석양이 다시 떠오르는 새벽으로 물들었군. 모두 수고가 많았다!',
-  },
-  xishi: {
-    start: '고요한 물결처럼 차분히 대응하세요. 제 계책이 아군의 앞길을 밝혀 드릴게요.',
-    victory: '무사히 승리해서 정말 기뻐요. 따뜻한 차라도 한 잔 나누시겠어요?',
   },
   juyi: {
     start: '전열은 방패를 세워라! 선등영의 연주 화살이 천 군을 뚫고 돌격로를 연다!',

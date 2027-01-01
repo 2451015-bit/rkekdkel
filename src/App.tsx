@@ -766,11 +766,21 @@ const RecruitModal = React.lazy(() => import('./components/RecruitModal').then((
 const StarterCampModal = React.lazy(() => import('./components/RecruitModal').then((m) => ({ default: m.StarterCampModal })));
 const QuestsAchievementsModal = React.lazy(() => import('./components/QuestsAchievementsModal').then((m) => ({ default: m.QuestsAchievementsModal })));
 const SeasonalEventsModal = React.lazy(() => import('./components/SeasonalEventsModal').then((m) => ({ default: m.SeasonalEventsModal })));
+const SkinModal = React.lazy(() => import('./components/SkinModal').then((m) => ({ default: m.SkinModal })));
 const WarLedgerModal = React.lazy(() => import('./components/WarLedgerModal').then((m) => ({ default: m.WarLedgerModal })));
 const StrategyTechModal = React.lazy(() => import('./components/StrategyTechModal').then((m) => ({ default: m.StrategyTechModal })));
 const ImperialEventModal = React.lazy(() => import('./components/ImperialEventModal').then((m) => ({ default: m.ImperialEventModal })));
 const PetNurtureModal = React.lazy(() => import('./components/PetNurtureModal').then((m) => ({ default: m.PetNurtureModal })));
 const DestinySoulModal = React.lazy(() => import('./components/DestinySoulModal').then((m) => ({ default: m.DestinySoulModal })));
+import type { SkinGachaReveal } from './components/SkinModal';
+import {
+  WINTER_SKIN_SET_HP_PCT,
+  WINTER_SKIN_SET_LDR_CAP_BONUS,
+  normalizeHeroSkinState,
+  rollNewYearItemBox,
+  rollWinterSkinGacha,
+  syncActiveSkinRuntimeState,
+} from './data/skinsData';
 import {
   DESTINY_SOUL_HERO_IDS,
   DESTINY_SOUL_RING_BY_TEMPLATE_ID,
@@ -2220,6 +2230,12 @@ export default function App() {
   const [showPatchNotesModal, setShowPatchNotesModal] = useState(false);
   const [showWarCouncilModal, setShowWarCouncilModal] = useState(false);
   const [showSeasonalEventsModal, setShowSeasonalEventsModal] = useState(false);
+  const [showSkinModal, setShowSkinModal] = useState(false);
+  const [lastSkinReveal, setLastSkinReveal] = useState<SkinGachaReveal | null>(null);
+  const skinRevealSeqRef = useRef(0);
+  const [lastNewYearBoxDrops, setLastNewYearBoxDrops] = useState<
+    Array<{ template: (typeof ITEM_TEMPLATES)[string]; rarity: 'COMMON' | 'RARE' | 'EPIC' }>
+  >([]);
   const [lastEventReveal, setLastEventReveal] = useState<EventRewardReveal | null>(null);
   const eventRevealSeqRef = useRef(0);
   const [lastReadPatchWaveId, setLastReadPatchWaveId] = useState<string | null>(() =>
@@ -2397,6 +2413,7 @@ export default function App() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.key === 'Escape') {
+        if (showSkinModal) { setShowSkinModal(false); return; }
         if (showSeasonalEventsModal) { setShowSeasonalEventsModal(false); return; }
         if (showPatchNotesModal) { setShowPatchNotesModal(false); return; }
         if (showWarCouncilModal) { setShowWarCouncilModal(false); return; }
@@ -2474,9 +2491,14 @@ export default function App() {
     showQuestsModal,
     showRecruit,
     showSeasonalEventsModal,
+    showSkinModal,
     showTechModal,
     showWarCouncilModal,
   ]);
+
+  useEffect(() => {
+    syncActiveSkinRuntimeState(save.skins);
+  }, [save.skins]);
 
   const unclaimedSeasonalEventCount = useMemo(
     () => countClaimableSeasonalEventBadges(save),
@@ -5950,6 +5972,130 @@ export default function App() {
         : `성야의 선물 ${count}회 뽑기 완료!`,
       bestRarity === 'LEGENDARY' ? 'success' : 'loot',
       3400
+    );
+  };
+
+  const handleClaimWinterTicketDaily = () => {
+    const skinState = normalizeHeroSkinState(save.skins);
+    if (skinState.lastDailyTicketDay >= save.day) {
+      playSfx('select');
+      pushToast('오늘은 이미 눈꽃 스킨 티켓을 수령했습니다.', 'warning');
+      return;
+    }
+    setSave((prev) => {
+      const pSkin = normalizeHeroSkinState(prev.skins);
+      if (pSkin.lastDailyTicketDay >= prev.day) return prev;
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      return {
+        ...prev,
+        skins: {
+          ...pSkin,
+          winterTickets: pSkin.winterTickets + 1,
+          lastDailyTicketDay: prev.day,
+        },
+        seasonalEvents: {
+          ...pEv,
+          winterLimitedLastClaimDay: prev.day,
+        },
+      };
+    });
+    playSfx('levelup');
+    pushToast('겨울 한정 눈꽃 스킨 티켓 +1 획득!', 'success', 3000);
+  };
+
+  const handleDrawWinterSkin = (count: 1 | 5, useTickets: boolean) => {
+    const result = rollWinterSkinGacha(save.skins, count, useTickets, save.gold);
+    if ('error' in result) {
+      playSfx('select');
+      pushToast(result.error, 'warning');
+      return;
+    }
+    syncActiveSkinRuntimeState(result.nextState);
+    setSave((prev) => ({
+      ...prev,
+      gold: Math.max(0, prev.gold - result.goldSpent + result.goldBonusTotal),
+      refinementStones: prev.refinementStones + result.refinementStonesBonusTotal,
+      skins: result.nextState,
+    }));
+    skinRevealSeqRef.current += 1;
+    setLastSkinReveal({
+      pulls: result.pulls,
+      setJustCompleted: result.setJustCompleted,
+      nonce: skinRevealSeqRef.current,
+    });
+    playSfx(
+      result.setJustCompleted || result.newlyUnlockedSkinIds.length > 0 ? 'victory' : 'combo'
+    );
+    if (result.setJustCompleted) {
+      pushToast(
+        `겨울 패딩 스킨 2종 달성! 아군 HP +${WINTER_SKIN_SET_HP_PCT}% · 통솔 최대치 +${WINTER_SKIN_SET_LDR_CAP_BONUS} 적용!`,
+        'success',
+        4500
+      );
+    } else if (result.newlyUnlockedSkinIds.length > 0) {
+      pushToast(`겨울 한정 스킨 ${result.newlyUnlockedSkinIds.length}종 획득!`, 'success', 3600);
+    } else {
+      pushToast(`스킨 뽑기 ${count}회 완료!`, 'loot', 2600);
+    }
+  };
+
+  const handleEquipHeroSkin = (heroId: string, skinId: string | null) => {
+    setSave((prev) => {
+      const pSkin = normalizeHeroSkinState(prev.skins);
+      const nextEquipped = { ...pSkin.equippedByHero };
+      if (skinId && pSkin.ownedSkinIds.includes(skinId)) {
+        nextEquipped[heroId] = skinId;
+      } else {
+        delete nextEquipped[heroId];
+      }
+      const nextState = { ...pSkin, equippedByHero: nextEquipped };
+      syncActiveSkinRuntimeState(nextState);
+      return { ...prev, skins: nextState };
+    });
+    pushToast(skinId ? '겨울 한정 스킨을 착용했습니다.' : '기본 초상화로 복원했습니다.', 'info', 2200);
+  };
+
+  const handleOpenNewYearItemBox = (count: 1 | 5) => {
+    const ev = normalizeSeasonalEventsState(save.seasonalEvents);
+    const ownedBoxes = ev.newYearItemBoxes ?? 0;
+    if (ownedBoxes < count) {
+      playSfx('select');
+      pushToast(`신년 아이템 상자가 부족합니다. (보유 ${ownedBoxes}개)`, 'warning');
+      return;
+    }
+    const drops: NonNullable<ReturnType<typeof rollNewYearItemBox>>[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const d = rollNewYearItemBox(ITEM_TEMPLATES, Math.random, save.day);
+      if (d) drops.push(d);
+    }
+    if (drops.length === 0) {
+      pushToast('상자에서 꺼낼 수 있는 아이템이 없습니다.', 'warning');
+      return;
+    }
+    setSave((prev) => {
+      const pEv = normalizeSeasonalEventsState(prev.seasonalEvents);
+      const cur = pEv.newYearItemBoxes ?? 0;
+      if (cur < drops.length) return prev;
+      return {
+        ...prev,
+        inventory: [...prev.inventory, ...drops.map((d) => d.inventoryItem)],
+        seasonalEvents: {
+          ...pEv,
+          newYearItemBoxes: cur - drops.length,
+          newYearBoxesOpened: (pEv.newYearBoxesOpened ?? 0) + drops.length,
+        },
+      };
+    });
+    setLastNewYearBoxDrops(drops.map((d) => ({ template: d.template, rarity: d.rarity })));
+    const hasEpic = drops.some((d) => d.rarity === 'EPIC');
+    playSfx(hasEpic ? 'levelup' : 'combo');
+    pushToast(
+      `신년 아이템 상자 ${drops.length}개 개봉! (${drops
+        .slice(0, 2)
+        .map((d) => d.template.name)
+        .join(', ')}${drops.length > 2 ? ` 외 ${drops.length - 2}종` : ''})`,
+      hasEpic ? 'success' : 'loot',
+      3800
     );
   };
 
@@ -13933,6 +14079,17 @@ export default function App() {
         }).save;
       }
 
+      if (result.victory) {
+        const curEvForBox = normalizeSeasonalEventsState(afterBattle.seasonalEvents);
+        afterBattle = {
+          ...afterBattle,
+          seasonalEvents: {
+            ...curEvForBox,
+            newYearItemBoxes: (curEvForBox.newYearItemBoxes ?? 0) + 1,
+          },
+        };
+      }
+
       afterBattle = {
         ...afterBattle,
         warChronicle: syncWarChronicleMilestones({
@@ -13943,6 +14100,9 @@ export default function App() {
 
       return advanceDayNow ? applyAdvanceDayState(afterBattle) : afterBattle;
     });
+    if (result.victory) {
+      pushToast('신년 이벤트 보상: [신년 아이템 상자] +1 확정 획득!', 'loot', 3400);
+    }
     if (result.victory && result.mission.id.startsWith('wg_')) {
       const m = result.mission.id.match(/^wg_(.+)_w(\d+)$/);
       if (m) {
@@ -14507,6 +14667,11 @@ export default function App() {
     setShowSeasonalEventsModal(true);
   }, []);
 
+  const handleHeaderOpenSkins = useCallback(() => {
+    playSfx('scroll_open');
+    setShowSkinModal(true);
+  }, []);
+
   const handleHeaderOpenDestinySoul = useCallback(() => {
     playSfx('scroll_open');
     setShowDestinySoul(false);
@@ -14872,6 +15037,8 @@ export default function App() {
             onToggleForcedLandscape={handleHeaderToggleLandscape}
             onOpenRecruit={handleHeaderOpenRecruit}
             onOpenDestinySoul={handleHeaderOpenDestinySoul}
+            onOpenSkins={handleHeaderOpenSkins}
+            winterSkinTickets={save.skins?.winterTickets ?? 0}
           />
         )}
 
@@ -16305,6 +16472,22 @@ export default function App() {
             setTroopHallScopeNonce((n) => n + 1);
             setActiveTab('TROOP_HALL');
           }}
+          onOpenSkinModal={() => {
+            setShowSeasonalEventsModal(false);
+            setShowSkinModal(true);
+          }}
+          onClaimWinterTicketDaily={handleClaimWinterTicketDaily}
+          onOpenNewYearItemBox={handleOpenNewYearItemBox}
+          lastNewYearBoxDrops={lastNewYearBoxDrops}
+        />
+        <SkinModal
+          open={showSkinModal}
+          save={save}
+          lastReveal={lastSkinReveal}
+          onClose={() => setShowSkinModal(false)}
+          onDrawSkin={handleDrawWinterSkin}
+          onEquipSkin={handleEquipHeroSkin}
+          onClaimDailyTicket={handleClaimWinterTicketDaily}
         />
       </Suspense>
       <RpgToastStack

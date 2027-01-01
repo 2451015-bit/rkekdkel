@@ -3,6 +3,7 @@ import type {
   ItemEconomySaveState,
   ItemOriginMeta,
 } from '../systems/items/itemTypes';
+import type { HeroSkinState } from '../data/skinsData';
 
 export type ElementType = 'FIRE' | 'WATER' | 'WOOD' | 'METAL' | 'EARTH';
 
@@ -2459,6 +2460,7 @@ export interface GameSaveState {
   specialTalismans?: Record<string, SpecialTalismanState>;
   sacredRelics?: Partial<Record<SacredRelicId, SacredRelicState>>;
   seasonalEvents?: SeasonalEventsState;
+  skins?: HeroSkinState;
   horses?: HorseInstance[];
   horseItems?: HorseItemBag;
   orbBag?: OrbBag;
@@ -3109,6 +3111,9 @@ export interface SeasonalEventsState {
   imperialBanquetFeastCount: number;
   imperialBanquetLastToastDay: number;
   claimedBanquetMilestones: number[];
+  newYearItemBoxes?: number;
+  newYearBoxesOpened?: number;
+  winterLimitedLastClaimDay?: number;
 }
 
 export type DuelStanceId = 'POWER' | 'STRATAGEM' | 'COUNTER' | 'ULTIMATE';

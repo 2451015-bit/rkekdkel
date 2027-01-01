@@ -1,4 +1,5 @@
 import { buildInventoryMap } from './itemIntegrity';
+import { WINTER_SKIN_SET_HP_PCT, isWinterSkinSetCompleteRuntime } from '../data/skinsData';
 import {
   ENEMY_TEMPLATES,
   GONGSUNZAN_MASTER_SKILL_META,
@@ -815,10 +816,16 @@ export function simulateBattle(
           stunResistPct: 0,
           startSp: 0,
         };
+    const winterSkinHpMult = isWinterSkinSetCompleteRuntime()
+      ? 1 + WINTER_SKIN_SET_HP_PCT / 100
+      : 1;
     const adjustedDerived = destinySoulBonus.active
       ? {
           ...derived,
-          maxHp: Math.max(1, Math.round(derived.maxHp * (1 + destinySoulBonus.hpPct / 100))),
+          maxHp: Math.max(
+            1,
+            Math.round(derived.maxHp * (1 + destinySoulBonus.hpPct / 100) * winterSkinHpMult)
+          ),
           atk: Math.max(1, Math.round(derived.atk * (1 + destinySoulBonus.atkPct / 100))),
           mag: Math.max(1, Math.round(derived.mag * (1 + destinySoulBonus.magPct / 100))),
           def: Math.max(1, Math.round(derived.def * (1 + destinySoulBonus.defPct / 100))),
@@ -828,6 +835,11 @@ export function simulateBattle(
           defPiercePct: (derived.defPiercePct ?? 0) + destinySoulBonus.defPiercePct,
           dmgReductionPct: Math.min(75, (derived.dmgReductionPct ?? 0) + destinySoulBonus.dmgReductionPct),
           stunResistPct: Math.min(90, (derived.stunResistPct ?? 0) + destinySoulBonus.stunResistPct),
+        }
+      : winterSkinHpMult > 1
+      ? {
+          ...derived,
+          maxHp: Math.max(1, Math.round(derived.maxHp * winterSkinHpMult)),
         }
       : derived;
     const paladinBonuses = getPaladinSanctuaryBonuses(preset.paladinSanctuary, slot.heroId);
