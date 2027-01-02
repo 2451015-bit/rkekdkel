@@ -230,7 +230,7 @@ export const MoonlightBondEventModal: React.FC<MoonlightBondEventModalProps> = (
       <div
         data-testid="moonlight-bond-event-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl max-h-[92vh] flex flex-col rounded-2xl bg-[#15100D] border-2 border-[#C49652] shadow-2xl overflow-hidden text-[#F5EBDC]"
+        className="w-full max-w-5xl max-h-[92vh] flex flex-col rounded-2xl bg-[#15100D] border-2 border-[#C49652] shadow-2xl overflow-hidden text-[#F5EBDC] anim-rpg-modal rpg-brass-frame"
       >
         {/* Top Hero Banner */}
         <div className="relative shrink-0 overflow-hidden border-b border-[#6C4E2C] bg-[#1B130E]">
@@ -364,7 +364,7 @@ export const MoonlightBondEventModal: React.FC<MoonlightBondEventModalProps> = (
           {activeTab === 'STORY' && !activeChapter && (
             <div className="space-y-4">
               {/* Mini status bar */}
-              <div className="rounded-xl border border-[#5B4229] bg-[#1C1410] p-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-xl border border-[#5B4229] bg-[#1C1410] p-3 flex flex-wrap items-center justify-between gap-3 rpg-moonlight-crest rpg-parchment-panel">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
                     <span className="font-bold text-[#F7DC9C]">
@@ -374,9 +374,9 @@ export const MoonlightBondEventModal: React.FC<MoonlightBondEventModalProps> = (
                       현재 시너지 Lv.{synergyLevel}/3 · 보유 인연도 {liveBond?.affinity ?? 0}/300
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-[#2C2017] overflow-hidden border border-[#4E3924]">
+                  <div className="h-2 rounded-full overflow-hidden rpg-stat-bar-track">
                     <div
-                      className="h-full bg-gradient-to-r from-[#FB923C] via-[#F2C15A] to-[#A78BFA] transition-all duration-300"
+                      className="h-full bg-gradient-to-r from-[#FB923C] via-[#F2C15A] to-[#A78BFA] rpg-stat-bar-fill"
                       style={{ width: `${Math.round((clearedCount / totalChapters) * 100)}%` }}
                     />
                   </div>

@@ -870,7 +870,9 @@ test('consolidated basic tac_* skills exist cleanly and rollSkillGachaToWarehous
       id !== 'tac_hwanggeon_taepyeong' &&
       id !== 'tac_cheongi_yedan' &&
       id !== 'tac_cheongyeon_pajin' &&
-      id !== 'tac_lyujun_hwageuk'
+      id !== 'tac_lyujun_hwageuk' &&
+      id !== 'tac_caoxing_blind_volley' &&
+      id !== 'tac_yisunsin_hakikjin'
   );
   assert.deepEqual(actualTacIds.sort(), [...expectedClassicIds].sort());
 

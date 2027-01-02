@@ -2618,7 +2618,13 @@ export default function App() {
   useEffect(() => {
     const interval = window.setInterval(() => {
       if (document.hidden) return;
-      setSave((prev) => syncDailySupplyState(prev));
+      setSave((prev) => {
+        const next = syncDailySupplyState(prev);
+        return next.lastSupplyCheckDate === prev.lastSupplyCheckDate &&
+          next.accumulatedSupplyDays === prev.accumulatedSupplyDays
+          ? prev
+          : next;
+      });
     }, 30000);
     return () => window.clearInterval(interval);
   }, []);
@@ -5837,10 +5843,6 @@ export default function App() {
       computedEnding && !prevState.unlockedEndingIds.includes(computedEnding)
         ? computedEnding
         : undefined;
-    const nextUnlockedEndings =
-      computedEnding && !prevState.unlockedEndingIds.includes(computedEnding)
-        ? [...prevState.unlockedEndingIds, computedEnding]
-        : prevState.unlockedEndingIds;
     const storyAffinityGain = firstClear ? ch.choices[choice].affinityGain : 0;
 
     setSave((prev) => {

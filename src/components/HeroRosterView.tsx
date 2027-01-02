@@ -39,6 +39,7 @@ import { SPECIAL_REGIMENTS } from '../data/specialRegiments';
 import { STRATEGIC_FLAGS } from '../data/strategicFlags';
 import { WAR_ARTS } from '../data/warArts';
 import { COMMAND_SEALS } from '../data/commandSeals';
+import { getHeroTacticalEpithet } from '../utils/rpgBalanceAndPolish2027';
 import {
   BondState,
   BuildingId,
@@ -315,7 +316,7 @@ const SLOT_LABELS: Record<ItemSlot, { label: string; subtitle: string; emptyHint
   FLAG: { label: '깃발', subtitle: '전장 군기', emptyHint: '전장 군기를 장착하세요.' },
 };
 
-export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
+const HeroRosterViewInner: React.FC<HeroRosterViewProps> = ({
   roster,
   inventory,
   buildings,
@@ -496,8 +497,6 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
 
   const hero = roster[selectedHeroId] ?? heroes[0];
   const colEval = useMemo(() => evaluateCollections(roster, inventory), [roster, inventory]);
-
-  if (!hero) return null;
 
   const currentIndex = Math.max(0, heroes.findIndex((h) => h.id === hero.id));
   const tpl = HERO_TEMPLATES[hero.id];
@@ -889,11 +888,13 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
               const morale = computeHeroMoraleStatus(hero, day);
               const readiness = evaluateEquipmentReadiness(hero);
               const milestone = computeHeroNextMilestone(hero);
+              const epithet = getHeroTacticalEpithet(hero, heroBonds.length);
               return (
                 <span
                   className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold whitespace-nowrap truncate"
-                  title={`${arch.description} | 사기: ${morale.label}(${morale.flavor}) | 무장 ${readiness.filledSlots}/${readiness.totalSlots} | 다음 목표: ${milestone.title} — ${milestone.reason}`}
+                  title={`${epithet.title} | ${arch.description} | 사기: ${morale.label}(${morale.flavor}) | 무장 ${readiness.filledSlots}/${readiness.totalSlots} | 다음 목표: ${milestone.title} — ${milestone.reason}`}
                 >
+                  <span style={{ color: epithet.color }}>· {epithet.title}</span>
                   <span style={{ color: arch.accentColor }}>· {arch.label}</span>
                   <span style={{ color: morale.accentColor }}>· {morale.label}</span>
                   <span className="hidden @xl:inline font-mono-num text-[#CBB898]">
@@ -2082,3 +2083,9 @@ export const HeroRosterView: React.FC<HeroRosterViewProps> = ({
     </div>
   );
 };
+
+export const HeroRosterView: React.FC<HeroRosterViewProps> = (props) => {
+  if (Object.keys(props.roster).length === 0) return null;
+  return <HeroRosterViewInner {...props} />;
+};
+
